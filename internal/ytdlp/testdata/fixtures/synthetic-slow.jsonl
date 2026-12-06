@@ -1,0 +1,34 @@
+{"ms": 0, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":0,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":20,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 2000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":103448,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":19,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 4000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":206896,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":18,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 6000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":310344,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":17,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 8000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":413793,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":17,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 10000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":517241,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":16,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 12000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":620689,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":15,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 14000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":724137,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":15,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 16000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":827586,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":14,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 18000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":931034,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":13,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 20000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1034482,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":13,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 22000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1137931,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":12,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 24000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1241379,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":11,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 26000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1344827,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":11,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 28000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1448275,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":10,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 30000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1551724,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":9,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 32000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1655172,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":8,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 34000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1758620,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":8,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 36000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1862068,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":7,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 38000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1965517,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":6,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 40000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2068965,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":6,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 42000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2172413,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":5,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 44000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2275862,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":4,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 46000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2379310,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":4,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 48000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2482758,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":3,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 50000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2586206,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":2,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 52000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2689655,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":2,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 54000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2793103,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 56000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2896551,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 58000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"finished\",\"downloaded\":3000000,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 59000, "fd": 2, "line": "YTDLPARR_PP {\"status\":\"started\",\"pp\":\"ExtractAudio\"}"}
+{"ms": 59100, "fd": 2, "line": "YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"ExtractAudio\"}"}
+{"ms": 59200, "fd": 1, "line": "YTDLPARR_F \"{{STAGING}}/Slow Download [sssssssssss].mp3\""}
+{"exit": 101}

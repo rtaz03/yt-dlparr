@@ -53,7 +53,8 @@ func tool(args []string, version string) int {
 }
 
 type options struct {
-	paths, output, url string
+	paths, output, url, cookies string
+	audioOnly                   bool
 }
 
 func ytdlp(args []string) int {
@@ -76,6 +77,10 @@ func ytdlp(args []string) int {
 			o.paths = strings.TrimPrefix(a, "--paths=")
 		case strings.HasPrefix(a, "--output="):
 			o.output = strings.TrimPrefix(a, "--output=")
+		case strings.HasPrefix(a, "--cookies="):
+			o.cookies = strings.TrimPrefix(a, "--cookies=")
+		case a == "-x":
+			o.audioOnly = true
 		}
 		if a == "--" {
 			break
@@ -96,6 +101,16 @@ func ytdlp(args []string) int {
 		return hang(o)
 	case "orphan":
 		return orphan(o)
+	case "cookies-warning":
+		return cookiesWarning(o)
+	case "cookies-check":
+		if code, ok := cookiesCheck(o); !ok {
+			return code
+		}
+		scenario = "video"
+		if o.audioOnly {
+			scenario = "audio"
+		}
 	}
 	file, err := fixture(scenario)
 	if err != nil {
@@ -231,6 +246,29 @@ func jsonInner(s string) string {
 	return string(b[1 : len(b)-1])
 }
 
+func cookiesCheck(o options) (int, bool) {
+	if o.cookies == "" {
+		fmt.Fprintln(os.Stderr, "ERROR: fake: cookies-check needs --cookies")
+		return 1, false
+	}
+	info, err := os.Stat(o.cookies)
+	if err != nil || !info.Mode().IsRegular() {
+		fmt.Fprintln(os.Stderr, "ERROR: fake: cookies-check: the --cookies file does not exist")
+		return 1, false
+	}
+	f, err := os.OpenFile(o.cookies, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake: cookies-check: can't write the cookies file back")
+		return 1, false
+	}
+	_, werr := f.WriteString("# written back by the fake yt-dlp\n")
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake: cookies-check: can't write the cookies file back")
+		return 1, false
+	}
+	return 0, true
+}
+
 func hang(o options) int {
 	signal.Ignore(syscall.SIGTERM)
 	self, err := os.Executable()
@@ -302,4 +340,21 @@ func orphan(o options) int {
 		}
 	}
 	return 0
+}
+
+func cookiesWarning(o options) int {
+	b, err := os.ReadFile(o.cookies)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake: cookies-warning needs a readable --cookies file")
+		return 1
+	}
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "WARNING: skipping cookie file entry due to LoadError('invalid expires at fake'): %q\n", line+"\n")
+	}
+	fmt.Fprintln(os.Stderr, "fake: giving up after the cookie warnings")
+	return 1
 }

@@ -43,17 +43,14 @@ var (
 	videoQualities         = []string{"best", "2160", "1440", "1080", "720", "480"}
 	videoContainers        = []string{"mp4", "mkv", "webm"}
 	audioFormats           = []string{"mp3", "m4a", "opus", "flac", "wav", "best"}
-	audioQualityFormats    = []string{"mp3", "m4a", "opus"}
+	audioQualityFormats    = []string{"mp3", "m4a"}
 	sponsorblockModes      = []string{"off", "cut", "mark"}
 	sponsorblockCategories = []string{"sponsor", "intro", "outro", "selfpromo", "preview", "filler", "interaction", "music_offtopic", "hook"}
 	defaultCategories      = []string{"sponsor", "selfpromo"}
 	subtitleLangRe         = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 )
 
-const (
-	maxSubtitleLangs             = 10
-	errNotSupportedYet UserError = "Not supported yet."
-)
+const maxSubtitleLangs = 10
 
 func (o Options) Kind() Kind {
 	if o.AudioOnly {
@@ -102,7 +99,6 @@ func (o Options) Validate(env Env) FieldErrors {
 	o.ApplyDefaults(env)
 	errs := FieldErrors{}
 	o.validateRules(env, errs)
-	o.validatePhase1(errs)
 	if len(errs) == 0 {
 		return nil
 	}
@@ -124,7 +120,7 @@ func (o Options) validateRules(env Env, errs FieldErrors) {
 		case *q < 0 || *q > 10:
 			errs.set("audioQuality", "Must be a whole number from 0 to 10.")
 		case o.AudioOnly && !slices.Contains(audioQualityFormats, o.AudioFormat):
-			errs.set("audioQuality", "Only applies to mp3, m4a and opus.")
+			errs.set("audioQuality", "Only applies to mp3 and m4a.")
 		}
 	}
 	if *o.EmbedThumbnail && !o.thumbnailSupported() {
@@ -150,26 +146,6 @@ func (o Options) validateRules(env Env, errs FieldErrors) {
 	}
 	if !*o.SaveToServer && !*o.DownloadToBrowser {
 		errs.set("downloadToBrowser", "Turn on Save to server or Download to browser.")
-	}
-}
-
-func (o Options) validatePhase1(errs FieldErrors) {
-	unsupported := map[string]bool{
-		"audioOnly":              !o.AudioOnly,
-		"videoQuality":           o.VideoQuality != "best",
-		"videoContainer":         o.VideoContainer != "mp4",
-		"audioFormat":            o.AudioFormat != "mp3",
-		"audioQuality":           o.AudioQuality != nil,
-		"subtitles":              o.Subtitles,
-		"subtitleLangs":          o.SubtitleLangs != "en",
-		"sponsorblockMode":       o.SponsorblockMode != "off",
-		"sponsorblockCategories": !slices.Equal(o.SponsorblockCategories, defaultCategories),
-		"useCookies":             o.UseCookies,
-	}
-	for field, bad := range unsupported {
-		if _, ok := errs[field]; bad && !ok {
-			errs.set(field, errNotSupportedYet)
-		}
 	}
 }
 

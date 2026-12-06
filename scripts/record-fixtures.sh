@@ -2,6 +2,9 @@
 # Records the yt-dlp fixtures that the fake yt-dlp replays in tests:
 # internal/ytdlp/testdata/fixtures/<scenario>.jsonl.
 #
+# Scenarios: audio and video (the default job of each kind, from one CC BY
+# test video) and failure (a video ID that doesn't exist).
+#
 # Downloads the pinned yt-dlp into .cache/yt-dlparr/ and checks its SHA-256,
 # needs a local ffmpeg and deno, then runs each scenario once under a minimal
 # environment in a temporary data folder. Each stdout and stderr line is
@@ -21,7 +24,7 @@ YTDLP_SHA256_MACOS=4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1
 YTDLP_SHA256_LINUX=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046
 YTDLP_SHA256_LINUX_AARCH64=08f4e51c5b8ed97db1a9ee4b0a30d4865472223f8ebb8684dc343f726e2cac31
 
-AUDIO_URL='https://www.youtube.com/watch?v=almHxrDJeuE'
+SOURCE_URL='https://www.youtube.com/watch?v=almHxrDJeuE'
 # Well-formed, but no video has this ID.
 FAILURE_URL='https://www.youtube.com/watch?v=yTdLpArR000'
 
@@ -183,9 +186,9 @@ rf_env() {
     DENO_DIR="$RF_TMP/deno" LANG=C.UTF-8 TMPDIR="$RF_TMP/tmp" "$@"
 }
 
-# rf_argv <staging>: the argv for the default audio job.
-# Must match internal/ytdlp/argv.go (BuildArgv with the default audio Options);
-# keep the two in sync.
+# rf_argv <kind> <staging>: the argv for the default audio or video job.
+# Must match internal/ytdlp/argv.go (BuildArgv with the default Options of
+# that kind); internal/ytdlp/integration/argv_recorder_test.go checks both.
 rf_argv() {
   RF_ARGV=(
     --ignore-config --no-plugin-dirs --no-exec
@@ -193,24 +196,32 @@ rf_argv() {
     --no-mtime --progress --newline --color=no_color
     "--cache-dir=$RF_DATA/cache/yt-dlp"
     "--js-runtimes=deno:$RF_DENO"
-    "--paths=$1"
+    "--paths=$2"
     "--output=%(title)s [%(id)s].%(ext)s"
     '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}'
     '--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}'
     '--print=after_move:YTDLPARR_F %(filepath)j'
-    -x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters
   )
+  case "$1" in
+    audio) RF_ARGV+=(-x --audio-format=mp3) ;;
+    video) RF_ARGV+=('--format-sort=vcodec:h264,ext:mp4:m4a' --merge-output-format=mp4 --remux-video=mp4) ;;
+    *)
+      echo "record-fixtures: unknown kind $1" >&2
+      return 1
+      ;;
+  esac
+  RF_ARGV+=(--embed-thumbnail --embed-metadata --embed-chapters)
 }
 
-# rf_record <scenario> <url> <name>...: records one fixture.
+# rf_record <scenario> <kind> <url> <name>...: records one fixture.
 rf_record() {
-  local scenario="$1" url="$2"
-  shift 2
+  local scenario="$1" kind="$2" url="$3"
+  shift 3
   local staging="$RF_DATA/staging/$scenario"
   local out="$RF_TMP/$scenario.out" err="$RF_TMP/$scenario.err"
   local start code=0 p1 p2
   mkdir -p "$staging"
-  rf_argv "$staging"
+  rf_argv "$kind" "$staging"
   mkfifo "$out.fifo" "$err.fifo"
   start="$(rf_now_ms)"
   rf_stamp 1 "$start" <"$out.fifo" >"$out" &
@@ -261,12 +272,12 @@ main() {
     "--cache-dir=$RF_DATA/cache/yt-dlp" "--js-runtimes=deno:$RF_DENO" \
     '--print=%(license|)s' '--print=%(uploader|)s' '--print=%(uploader_id|)s' \
     '--print=%(channel|)s' '--print=%(creators.0|)s' '--print=%(artists.0|)s' \
-    -- "$AUDIO_URL" </dev/null >"$meta"
+    -- "$SOURCE_URL" </dev/null >"$meta"
   licence="$(sed -n 1p "$meta")"
   case "$licence" in
     *"Creative Commons"*) ;;
     *)
-      echo "record-fixtures: the audio source is no longer Creative Commons (${licence})" >&2
+      echo "record-fixtures: the source video is no longer Creative Commons (${licence})" >&2
       exit 1
       ;;
   esac
@@ -280,13 +291,16 @@ main() {
   fi
 
   mkdir -p "$FIXTURES_DIR"
-  rf_record audio "$AUDIO_URL" "${names[@]}"
-  if [[ "$RF_LAST_EXIT" != 0 && "$RF_LAST_EXIT" != 101 ]] ||
-    [[ "$(grep -c 'YTDLPARR_F ' "$FIXTURES_DIR/audio.jsonl")" != 1 ]]; then
-    echo "record-fixtures: the audio scenario did not succeed with one file" >&2
-    exit 1
-  fi
-  rf_record failure "$FAILURE_URL" "${names[@]}"
+  local kind
+  for kind in audio video; do
+    rf_record "$kind" "$kind" "$SOURCE_URL" "${names[@]}"
+    if [[ "$RF_LAST_EXIT" != 0 && "$RF_LAST_EXIT" != 101 ]] ||
+      [[ "$(grep -c 'YTDLPARR_F ' "$FIXTURES_DIR/$kind.jsonl")" != 1 ]]; then
+      echo "record-fixtures: the ${kind} scenario did not succeed with one file" >&2
+      exit 1
+    fi
+  done
+  rf_record failure audio "$FAILURE_URL" "${names[@]}"
   if [[ "$RF_LAST_EXIT" == 0 || "$RF_LAST_EXIT" == 101 ]]; then
     echo "record-fixtures: the failure scenario did not fail" >&2
     exit 1

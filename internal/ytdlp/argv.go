@@ -12,7 +12,7 @@ type ArgvConfig struct {
 	Template          string
 	RestrictFilenames bool
 	MaxFilesize       string
-	CookiesPath       string
+	CookiesFile       string
 }
 
 const (
@@ -44,8 +44,8 @@ func BuildArgv(c ArgvConfig, o Options, url string) []string {
 		"--print="+argFilePrint,
 	)
 	a = append(a, optionFlags(o)...)
-	if o.UseCookies && c.CookiesPath != "" {
-		a = append(a, "--cookies="+c.CookiesPath)
+	if c.CookiesFile != "" {
+		a = append(a, "--cookies="+c.CookiesFile)
 	}
 	return append(a, "--", url)
 }
@@ -67,9 +67,9 @@ func optionFlags(o Options) []string {
 		}
 		switch o.VideoContainer {
 		case "mp4":
-			sort = append(sort, "ext:mp4:m4a")
+			sort = append(sort, "vcodec:h264", "ext:mp4:m4a")
 		case "webm":
-			sort = append(sort, "ext:webm")
+			sort = append(sort, "ext:webm:webm")
 		}
 		if len(sort) > 0 {
 			a = append(a, "--format-sort="+strings.Join(sort, ","))

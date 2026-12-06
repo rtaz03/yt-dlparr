@@ -1,0 +1,35 @@
+{"ms":6958,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1024,\"total\":4260015,\"estimate\":null,\"speed\":338960.40533501696,\"eta\":12,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6958,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":3072,\"total\":4260015,\"estimate\":null,\"speed\":820276.4125286478,\"eta\":5,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6959,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":7168,\"total\":4260015,\"estimate\":null,\"speed\":1779928.4276833816,\"eta\":2,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6959,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":15360,\"total\":4260015,\"estimate\":null,\"speed\":3608205.513301596,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6961,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":31744,\"total\":4260015,\"estimate\":null,\"speed\":4936927.070933294,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6966,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":64512,\"total\":4260015,\"estimate\":null,\"speed\":5811239.629912805,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6971,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":130048,\"total\":4260015,\"estimate\":null,\"speed\":7780293.92639927,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6984,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":261120,\"total\":4260015,\"estimate\":null,\"speed\":8822786.969670117,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":6998,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":523264,\"total\":4260015,\"estimate\":null,\"speed\":11981069.685811456,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7031,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1047552,\"total\":4260015,\"estimate\":null,\"speed\":13700631.885574233,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7101,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":2096128,\"total\":4260015,\"estimate\":null,\"speed\":14331890.746022042,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7284,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":4193280,\"total\":4260015,\"estimate\":null,\"speed\":12758985.19237619,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7286,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":4260015,\"total\":4260015,\"estimate\":null,\"speed\":12847774.267316973,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7287,"fd":1,"line":"YTDLPARR_P {\"status\":\"finished\",\"downloaded\":4260015,\"total\":4260015,\"estimate\":null,\"speed\":5089367.708286039,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"299\"}"}
+{"ms":7528,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1024,\"total\":244779,\"estimate\":null,\"speed\":417961.0058388478,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7528,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":3072,\"total\":244779,\"estimate\":null,\"speed\":1033603.5527033531,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7528,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":7168,\"total\":244779,\"estimate\":null,\"speed\":2180660.845143976,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7528,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":15360,\"total\":244779,\"estimate\":null,\"speed\":4295253.646243083,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7529,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":31744,\"total\":244779,\"estimate\":null,\"speed\":8208630.467077682,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7529,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":64512,\"total\":244779,\"estimate\":null,\"speed\":15425741.955874808,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7529,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":130048,\"total\":244779,\"estimate\":null,\"speed\":28936914.93856764,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7530,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":244779,\"total\":244779,\"estimate\":null,\"speed\":49359497.05846154,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7531,"fd":1,"line":"YTDLPARR_P {\"status\":\"finished\",\"downloaded\":244779,\"total\":244779,\"estimate\":null,\"speed\":1008296.2973159306,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"140\"}"}
+{"ms":7535,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"Merger\"}"}
+{"ms":7593,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"Merger\"}"}
+{"ms":7593,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"VideoRemuxer\"}"}
+{"ms":7593,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"VideoRemuxer\"}"}
+{"ms":7593,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"Metadata\"}"}
+{"ms":7635,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"Metadata\"}"}
+{"ms":7635,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"EmbedThumbnail\"}"}
+{"ms":7674,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"EmbedThumbnail\"}"}
+{"ms":7674,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"MoveFiles\"}"}
+{"ms":7674,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"MoveFiles\"}"}
+{"ms":7678,"fd":1,"line":"YTDLPARR_F \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp4\""}
+{"exit":101}

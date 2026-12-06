@@ -8,15 +8,36 @@ One JSON object per line: `{"ms": <offset since start>, "fd": 1|2, "line": "<tex
 
 ## Recorded
 
-`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default audio job's argv (`-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`) under the server's minimal environment. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
+`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default job's argv for the scenario's kind under the server's minimal environment: audio is `-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`, video is `--format-sort=vcodec:h264,ext:mp4:m4a --merge-output-format=mp4 --remux-video=mp4 --embed-thumbnail --embed-metadata --embed-chapters`. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
 
 | Scenario | Source URL | Licence | Outcome |
 | --- | --- | --- | --- |
 | `audio` | `https://www.youtube.com/watch?v=almHxrDJeuE` (15 s test video) | Creative Commons Attribution (CC BY), per yt-dlp's `license` field | One MP3, exit 101 |
+| `video` | the same video | the same | Formats 299 (1080p H.264) and 140 (m4a) merged into one MP4, exit 101 |
 | `failure` | `https://www.youtube.com/watch?v=yTdLpArR000` (well-formed, no such video) | n/a | `ERROR:` line on stderr, exit 1 |
 
 Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 
 ## Synthetic
 
-`synthetic-*.jsonl` files are written by hand for scenarios that can't be recorded (see the design's [Testing](../../../../.agents/plans/2026-12-06-yt-dlparr-design.md#testing) section).
+`synthetic-*.jsonl` files are written by hand for scenarios that can't be recorded (see the design's [Testing](../../../../.agents/plans/2026-12-06-yt-dlparr-design.md#testing) section):
+
+| Scenario | Outcome |
+| --- | --- |
+| `destination-failure` | An untagged error naming a staging path, exit 1 |
+| `second-file` | Two `YTDLPARR_F` lines |
+| `progress-stderr` | Progress on stderr, one file, exit 0 |
+| `untagged-failure` | Untagged lines only, exit 2 |
+| `no-file` | No output and no file, exit 101 (as a `--max-filesize` skip) |
+| `slow` | 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
+
+## Built into the fake
+
+These scenarios are code in `fakeytdlp/main.go`, not fixtures:
+
+| Scenario | Behaviour |
+| --- | --- |
+| `hang` | Ignores SIGTERM and spawns a child that records SIGTERM in the staging folder |
+| `orphan` | Exits 0 while a child holds stdout |
+| `cookies-check` | Fails (exit 1) unless `--cookies` names an existing file; otherwise appends a line to it, as yt-dlp writes the jar back, and replays `video` (or `audio` with `-x`). It never prints the file's contents |
+| `cookies-warning` | Prints yt-dlp's `WARNING: skipping cookie file entry` line, with the entry itself, for each cookie in `--cookies`, then one untagged line and exit 1 with no `ERROR:` line |

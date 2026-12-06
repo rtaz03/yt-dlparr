@@ -43,15 +43,15 @@ type recorded struct {
 	files                 []string
 }
 
-func runFake(ctx context.Context, t *testing.T, scenario string) (ytdlp.Result, *recorded, string) {
+func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string) (ytdlp.Result, *recorded, string) {
 	t.Helper()
 	staging := t.TempDir()
 	r := ytdlp.Runner{Binary: fakeBin}
-	argv := []string{
+	argv := append([]string{
 		"--paths=" + staging,
 		"--output=%(title)s [%(id)s].%(ext)s",
-		"--", "https://fixtures.invalid/" + scenario,
-	}
+	}, extra...)
+	argv = append(argv, "--", "https://fixtures.invalid/"+scenario)
 	rec := &recorded{}
 	res := r.Run(ctx, argv, func(e ytdlp.Event) {
 		switch e := e.(type) {
@@ -81,6 +81,111 @@ func TestRunAudio(t *testing.T) {
 	require.NotEmpty(t, rec.postprocess)
 	require.Equal(t, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"}, rec.postprocess[0])
 	require.Empty(t, res.ErrorText)
+}
+
+func TestRunVideo(t *testing.T) {
+	res, rec, staging := runFake(t.Context(), t, "video")
+	require.NoError(t, res.Err)
+	require.True(t, res.Succeeded(), "%+v", res)
+	want := filepath.Join(staging, "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp4")
+	require.Equal(t, []string{want}, res.Files)
+	require.FileExists(t, want)
+	require.NotEmpty(t, rec.progress)
+	require.NotEmpty(t, rec.postprocess)
+	require.Empty(t, res.ErrorText)
+}
+
+func TestRunNoFile(t *testing.T) {
+	res, rec, staging := runFake(t.Context(), t, "no-file")
+	require.ErrorIs(t, res.Err, ytdlp.ErrNoFile)
+	require.Equal(t, 101, res.ExitCode)
+	require.False(t, res.Succeeded())
+	require.Empty(t, res.Files)
+	require.Empty(t, rec.files)
+	entries, err := os.ReadDir(staging)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+}
+
+func TestRunSlowCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	start := time.Now()
+	res, rec, _ := runFakeCancelAfter(ctx, t, cancel, "slow", 3)
+	require.ErrorIs(t, res.Err, context.Canceled)
+	require.False(t, res.Succeeded())
+	require.GreaterOrEqual(t, len(rec.progress), 3)
+	require.Empty(t, res.Files)
+	require.Less(t, time.Since(start), 3*time.Second, "slow honours SIGTERM")
+}
+
+func runFakeCancelAfter(ctx context.Context, t *testing.T, cancel func(), scenario string, n int) (ytdlp.Result, *recorded, string) {
+	t.Helper()
+	staging := t.TempDir()
+	rec := &recorded{}
+	res := ytdlp.Runner{Binary: fakeBin, KillGrace: time.Second}.Run(ctx,
+		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/" + scenario},
+		func(e ytdlp.Event) {
+			if p, ok := e.(ytdlp.ProgressEvent); ok {
+				rec.progress = append(rec.progress, p)
+				if len(rec.progress) == n {
+					cancel()
+				}
+			}
+		})
+	return res, rec, staging
+}
+
+func TestRunCookiesCheck(t *testing.T) {
+	const sentinel = "SENTINEL-cookie-value-7f3a"
+	jar := filepath.Join(t.TempDir(), "JOB.txt")
+	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + sentinel + "\n"
+	require.NoError(t, os.WriteFile(jar, []byte(text), 0o600))
+
+	t.Run("without --cookies", func(t *testing.T) {
+		res, _, _ := runFake(t.Context(), t, "cookies-check")
+		require.False(t, res.Succeeded())
+		require.Equal(t, 1, res.ExitCode)
+		require.Contains(t, res.ErrorText, "ERROR:")
+	})
+	t.Run("missing file", func(t *testing.T) {
+		res, _, _ := runFake(t.Context(), t, "cookies-check", "--cookies="+filepath.Join(t.TempDir(), "gone.txt"))
+		require.False(t, res.Succeeded())
+		require.Equal(t, 1, res.ExitCode)
+	})
+	t.Run("video", func(t *testing.T) {
+		res, rec, _ := runFake(t.Context(), t, "cookies-check", "--cookies="+jar)
+		require.True(t, res.Succeeded(), "%+v", res)
+		require.Len(t, rec.files, 1)
+		assert.Equal(t, ".mp4", filepath.Ext(rec.files[0]))
+		assert.NotContains(t, res.ErrorText, sentinel)
+		assert.NotContains(t, fmt.Sprint(rec), sentinel)
+	})
+	t.Run("audio", func(t *testing.T) {
+		res, rec, _ := runFake(t.Context(), t, "cookies-check", "-x", "--cookies="+jar)
+		require.True(t, res.Succeeded(), "%+v", res)
+		require.Len(t, rec.files, 1)
+		assert.Equal(t, ".mp3", filepath.Ext(rec.files[0]))
+	})
+
+	b, err := os.ReadFile(jar) //nolint:gosec // test temp folder.
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(b), text), "the jar keeps its cookies")
+	assert.Greater(t, len(b), len(text), "the fake writes the jar back, like yt-dlp")
+}
+
+func TestRunDropsCookieWarnings(t *testing.T) {
+	const sentinel = "SENTINEL-cookie-value-9b2c"
+	jar := filepath.Join(t.TempDir(), "JOB.txt")
+	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + sentinel + "\n"
+	require.NoError(t, os.WriteFile(jar, []byte(text), 0o600))
+
+	res, _, _ := runFake(t.Context(), t, "cookies-warning", "--cookies="+jar)
+	require.False(t, res.Succeeded())
+	require.Equal(t, 1, res.ExitCode)
+	assert.NotContains(t, res.ErrorText, sentinel)
+	assert.NotContains(t, res.ErrorText, "skipping cookie file entry")
+	assert.Equal(t, "fake: giving up after the cookie warnings", res.ErrorText)
 }
 
 func TestRunFailure(t *testing.T) {
@@ -165,7 +270,7 @@ func TestRunKillsStragglersAfterExit(t *testing.T) {
 		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/orphan"}, nil)
 	elapsed := time.Since(start)
 
-	require.NoError(t, res.Err)
+	require.ErrorIs(t, res.Err, ytdlp.ErrNoFile)
 	require.Equal(t, 0, res.ExitCode)
 	require.Less(t, elapsed, grace, "the group is killed on exit, so the child releases stdout at once")
 	requireGone(t, staging, "fake-orphan.pids")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -109,6 +110,30 @@ func TestReplayRendersTemplateSubfolder(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSlowLastsSeveralSeconds(t *testing.T) {
+	t.Parallel()
+	staging := t.TempDir()
+	start := time.Now()
+	r := run(t, "yt-dlp", "--paths="+staging, "--output=%(title)s [%(id)s].%(ext)s",
+		"--", "https://fixtures.invalid/slow")
+	require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+	assert.GreaterOrEqual(t, time.Since(start), 3*time.Second)
+	assert.GreaterOrEqual(t, strings.Count(r.stdout, "YTDLPARR_P "), 20)
+	assert.Equal(t, 1, strings.Count(r.stdout, "YTDLPARR_F "))
+	assert.FileExists(t, filepath.Join(staging, "Slow Download [sssssssssss].mp3"))
+}
+
+func TestNoFileIsSilent(t *testing.T) {
+	staging := t.TempDir()
+	r := run(t, "yt-dlp", "--paths="+staging, "--", "https://fixtures.invalid/no-file")
+	require.Equal(t, 101, r.code)
+	assert.Empty(t, r.stdout)
+	assert.Empty(t, r.stderr)
+	entries, err := os.ReadDir(staging)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
 func TestScenarioFallsBackToSynthetic(t *testing.T) {
 	r := run(t, "yt-dlp", "--paths="+t.TempDir(), "--", "https://fixtures.invalid/untagged-failure")
 	require.Equal(t, 2, r.code)
@@ -123,4 +148,16 @@ func TestUnknownScenario(t *testing.T) {
 
 func TestMissingURL(t *testing.T) {
 	require.Equal(t, 2, run(t, "yt-dlp", "--paths="+t.TempDir()).code)
+}
+
+func TestCookiesWarningPrintsTheEntry(t *testing.T) {
+	const sentinel = "SENTINEL-cookie-value-4e1d"
+	jar := filepath.Join(t.TempDir(), "JOB.txt")
+	require.NoError(t, os.WriteFile(jar, []byte("# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t"+sentinel+"\n"), 0o600))
+
+	r := run(t, "yt-dlp", "--paths="+t.TempDir(), "--cookies="+jar, "--", "https://fixtures.invalid/cookies-warning")
+	require.Equal(t, 1, r.code)
+	assert.Contains(t, r.stderr, "WARNING: skipping cookie file entry due to ")
+	assert.Contains(t, r.stderr, sentinel)
+	assert.NotContains(t, r.stdout+r.stderr, "ERROR:")
 }

@@ -133,31 +133,57 @@ func TestOptionsKind(t *testing.T) {
 }
 
 func TestOptionsValidate(t *testing.T) {
-	const notYet = "Not supported yet."
-	audio := Env{AudioDir: true, VideoDir: true}
+	const quality = "Only applies to mp3 and m4a."
+	both := Env{AudioDir: true, VideoDir: true}
+	cookies := Env{AudioDir: true, VideoDir: true, CookiesAvailable: true}
 	cases := []struct {
 		name string
 		in   Options
 		env  Env
 		want FieldErrors
 	}{
-		{name: "default audio", in: Options{AudioOnly: true}, env: audio},
+		{name: "default audio", in: Options{AudioOnly: true}, env: both},
+		{name: "default video", in: Options{}, env: both},
 		{name: "audio without any folder", in: Options{AudioOnly: true}},
-		{name: "explicit mp3", in: Options{AudioOnly: true, AudioFormat: "mp3"}, env: audio},
-		{name: "embeds off", in: Options{AudioOnly: true, EmbedThumbnail: new(false), EmbedMetadata: new(false), EmbedChapters: new(false)}, env: audio},
-		{name: "save only", in: Options{AudioOnly: true, DownloadToBrowser: new(false)}, env: audio},
-		{name: "browser only", in: Options{AudioOnly: true, SaveToServer: new(false)}, env: audio},
+		{name: "video without any folder", in: Options{}},
+		{name: "explicit mp3", in: Options{AudioOnly: true, AudioFormat: "mp3"}, env: both},
+		{name: "embeds off", in: Options{AudioOnly: true, EmbedThumbnail: new(false), EmbedMetadata: new(false), EmbedChapters: new(false)}, env: both},
+		{name: "save only", in: Options{AudioOnly: true, DownloadToBrowser: new(false)}, env: both},
+		{name: "browser only", in: Options{AudioOnly: true, SaveToServer: new(false)}, env: both},
 		{name: "explicit defaults everywhere", in: Options{
 			AudioOnly: true, VideoQuality: "best", VideoContainer: "mp4", AudioFormat: "mp3",
 			SubtitleLangs: "en", SponsorblockMode: "off", SponsorblockCategories: []string{"sponsor", "selfpromo"},
-		}, env: audio},
+		}, env: both},
+		{name: "every audio format", in: Options{AudioOnly: true, AudioFormat: "best"}, env: both},
+		{name: "m4a", in: Options{AudioOnly: true, AudioFormat: "m4a"}, env: both},
+		{name: "opus", in: Options{AudioOnly: true, AudioFormat: "opus"}, env: both},
+		{name: "flac", in: Options{AudioOnly: true, AudioFormat: "flac"}, env: both},
+		{name: "wav", in: Options{AudioOnly: true, AudioFormat: "wav"}, env: both},
+		{name: "mp3 quality 0", in: Options{AudioOnly: true, AudioQuality: new(0)}, env: both},
+		{name: "m4a quality 10", in: Options{AudioOnly: true, AudioFormat: "m4a", AudioQuality: new(10)}, env: both},
+		{name: "video ignores audio quality with flac", in: Options{AudioFormat: "flac", AudioQuality: new(3)}, env: both},
+		{name: "video 1080 mkv", in: Options{VideoQuality: "1080", VideoContainer: "mkv"}, env: both},
+		{name: "video 2160 webm", in: Options{VideoQuality: "2160", VideoContainer: "webm"}, env: both},
+		{name: "video subtitles", in: Options{Subtitles: true, SubtitleLangs: "en,pt-BR"}, env: both},
+		{name: "video all subtitles", in: Options{Subtitles: true, SubtitleLangs: "all"}, env: both},
+		{name: "audio m4a subtitles are ignored", in: Options{AudioOnly: true, AudioFormat: "m4a", Subtitles: true}, env: both},
+		{name: "audio mp3 subtitles are ignored", in: Options{AudioOnly: true, Subtitles: true, SubtitleLangs: "all"}, env: both},
+		{name: "sponsorblock cut", in: Options{SponsorblockMode: "cut"}, env: both},
+		{name: "sponsorblock mark", in: Options{AudioOnly: true, SponsorblockMode: "mark", SponsorblockCategories: []string{"intro"}}, env: both},
+		{name: "categories while off", in: Options{SponsorblockCategories: []string{}}, env: both},
+		{name: "cookies", in: Options{UseCookies: true}, env: cookies},
+		{name: "video thumbnail off in webm", in: Options{VideoContainer: "webm", EmbedThumbnail: new(false)}, env: both},
 
 		{
 			name: "save without folder", in: Options{AudioOnly: true, SaveToServer: new(true)}, env: Env{VideoDir: true},
 			want: FieldErrors{"saveToServer": "No save folder is configured for audio."},
 		},
 		{
-			name: "both toggles off", in: Options{AudioOnly: true, SaveToServer: new(false), DownloadToBrowser: new(false)}, env: audio,
+			name: "video save without folder", in: Options{SaveToServer: new(true)}, env: Env{AudioDir: true},
+			want: FieldErrors{"saveToServer": "No save folder is configured for video."},
+		},
+		{
+			name: "both toggles off", in: Options{AudioOnly: true, SaveToServer: new(false), DownloadToBrowser: new(false)}, env: both,
 			want: FieldErrors{"downloadToBrowser": "Turn on Save to server or Download to browser."},
 		},
 		{
@@ -166,81 +192,93 @@ func TestOptionsValidate(t *testing.T) {
 		},
 
 		{
-			name: "bad audio format", in: Options{AudioOnly: true, AudioFormat: "aac"}, env: audio,
+			name: "bad audio format", in: Options{AudioOnly: true, AudioFormat: "aac"}, env: both,
 			want: FieldErrors{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
 		},
 		{
-			name: "bad video quality", in: Options{AudioOnly: true, VideoQuality: "-1"}, env: audio,
+			name: "bad audio format on a video job", in: Options{AudioFormat: "aac"}, env: both,
+			want: FieldErrors{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
+		},
+		{
+			name: "bad video quality", in: Options{AudioOnly: true, VideoQuality: "-1"}, env: both,
 			want: FieldErrors{"videoQuality": "Must be one of best, 2160, 1440, 1080, 720, 480."},
 		},
 		{
-			name: "bad container", in: Options{AudioOnly: true, VideoContainer: "--exec"}, env: audio,
+			name: "bad container", in: Options{AudioOnly: true, VideoContainer: "--exec"}, env: both,
 			want: FieldErrors{"videoContainer": "Must be one of mp4, mkv, webm."},
 		},
 		{
-			name: "audio quality out of range", in: Options{AudioOnly: true, AudioQuality: new(11)}, env: audio,
+			name: "audio quality out of range", in: Options{AudioOnly: true, AudioQuality: new(11)}, env: both,
 			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
-			name: "audio quality negative", in: Options{AudioOnly: true, AudioQuality: new(-1)}, env: audio,
+			name: "audio quality negative", in: Options{AudioOnly: true, AudioQuality: new(-1)}, env: both,
 			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
-			name: "audio quality with flac", in: Options{AudioOnly: true, AudioFormat: "flac", AudioQuality: new(2)}, env: audio,
-			want: FieldErrors{"audioFormat": notYet, "audioQuality": "Only applies to mp3, m4a and opus."},
+			name: "audio quality out of range on a video job", in: Options{AudioQuality: new(11)}, env: both,
+			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
-			name: "thumbnail with wav", in: Options{AudioOnly: true, AudioFormat: "wav", EmbedThumbnail: new(true)}, env: audio,
-			want: FieldErrors{"audioFormat": notYet, "embedThumbnail": "Can't embed a thumbnail in wav."},
+			name: "audio quality with flac", in: Options{AudioOnly: true, AudioFormat: "flac", AudioQuality: new(2)}, env: both,
+			want: FieldErrors{"audioQuality": quality},
 		},
 		{
-			name: "thumbnail with webm", in: Options{VideoContainer: "webm", EmbedThumbnail: new(true)}, env: audio,
-			want: FieldErrors{"audioOnly": notYet, "videoContainer": notYet, "embedThumbnail": "Can't embed a thumbnail in webm."},
+			name: "audio quality with opus", in: Options{AudioOnly: true, AudioFormat: "opus", AudioQuality: new(0)}, env: both,
+			want: FieldErrors{"audioQuality": quality},
 		},
 		{
-			name: "bad subtitle lang", in: Options{AudioOnly: true, SubtitleLangs: "en,-live_chat"}, env: audio,
+			name: "audio quality with wav", in: Options{AudioOnly: true, AudioFormat: "wav", AudioQuality: new(5)}, env: both,
+			want: FieldErrors{"audioQuality": quality},
+		},
+		{
+			name: "audio quality with best", in: Options{AudioOnly: true, AudioFormat: "best", AudioQuality: new(5)}, env: both,
+			want: FieldErrors{"audioQuality": quality},
+		},
+		{
+			name: "thumbnail with wav", in: Options{AudioOnly: true, AudioFormat: "wav", EmbedThumbnail: new(true)}, env: both,
+			want: FieldErrors{"embedThumbnail": "Can't embed a thumbnail in wav."},
+		},
+		{
+			name: "thumbnail with webm", in: Options{VideoContainer: "webm", EmbedThumbnail: new(true)}, env: both,
+			want: FieldErrors{"embedThumbnail": "Can't embed a thumbnail in webm."},
+		},
+		{
+			name: "bad subtitle lang", in: Options{AudioOnly: true, SubtitleLangs: "en,-live_chat"}, env: both,
 			want: FieldErrors{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
 		},
 		{
-			name: "too many subtitle langs", in: Options{AudioOnly: true, SubtitleLangs: "en,fr,de,es,it,pt,nl,sv,da,fi,no"}, env: audio,
+			name: "too many subtitle langs", in: Options{AudioOnly: true, SubtitleLangs: "en,fr,de,es,it,pt,nl,sv,da,fi,no"}, env: both,
 			want: FieldErrors{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
 		},
 		{
-			name: "bad sponsorblock mode", in: Options{AudioOnly: true, SponsorblockMode: "skip"}, env: audio,
+			name: "bad sponsorblock mode", in: Options{AudioOnly: true, SponsorblockMode: "skip"}, env: both,
 			want: FieldErrors{"sponsorblockMode": "Must be one of off, cut, mark."},
 		},
 		{
-			name: "unknown category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "all"}}, env: audio,
+			name: "unknown category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "all"}}, env: both,
 			want: FieldErrors{"sponsorblockCategories": "Unknown category \"all\"."},
 		},
 		{
-			name: "duplicate category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "sponsor"}}, env: audio,
+			name: "duplicate category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "sponsor"}}, env: both,
 			want: FieldErrors{"sponsorblockCategories": "Category \"sponsor\" is listed twice."},
 		},
 		{
-			name: "empty categories with cut", in: Options{AudioOnly: true, SponsorblockMode: "cut", SponsorblockCategories: []string{}}, env: audio,
-			want: FieldErrors{"sponsorblockMode": notYet, "sponsorblockCategories": "Pick at least one category."},
+			name: "empty categories with cut", in: Options{AudioOnly: true, SponsorblockMode: "cut", SponsorblockCategories: []string{}}, env: both,
+			want: FieldErrors{"sponsorblockCategories": "Pick at least one category."},
 		},
 		{
-			name: "cookies flag without cookies", in: Options{AudioOnly: true, UseCookies: true}, env: audio,
+			name: "empty categories with mark", in: Options{SponsorblockMode: "mark", SponsorblockCategories: []string{}}, env: both,
+			want: FieldErrors{"sponsorblockCategories": "Pick at least one category."},
+		},
+		{
+			name: "cookies flag without cookies", in: Options{AudioOnly: true, UseCookies: true}, env: both,
 			want: FieldErrors{"useCookies": "No cookies were sent with this job."},
 		},
 		{
-			name: "cookies sent without flag", in: Options{AudioOnly: true}, env: Env{AudioDir: true, CookiesAvailable: true},
+			name: "cookies sent without flag", in: Options{AudioOnly: true}, env: cookies,
 			want: FieldErrors{"useCookies": "Cookies were sent but useCookies is off."},
 		},
-
-		{name: "video job", in: Options{}, env: audio, want: FieldErrors{"audioOnly": notYet}},
-		{name: "m4a", in: Options{AudioOnly: true, AudioFormat: "m4a"}, env: audio, want: FieldErrors{"audioFormat": notYet}},
-		{name: "best audio", in: Options{AudioOnly: true, AudioFormat: "best"}, env: audio, want: FieldErrors{"audioFormat": notYet}},
-		{name: "audio quality", in: Options{AudioOnly: true, AudioQuality: new(0)}, env: audio, want: FieldErrors{"audioQuality": notYet}},
-		{name: "video quality", in: Options{AudioOnly: true, VideoQuality: "1080"}, env: audio, want: FieldErrors{"videoQuality": notYet}},
-		{name: "mkv", in: Options{AudioOnly: true, VideoContainer: "mkv"}, env: audio, want: FieldErrors{"videoContainer": notYet}},
-		{name: "subtitles", in: Options{AudioOnly: true, Subtitles: true}, env: audio, want: FieldErrors{"subtitles": notYet}},
-		{name: "subtitle langs", in: Options{AudioOnly: true, SubtitleLangs: "all"}, env: audio, want: FieldErrors{"subtitleLangs": notYet}},
-		{name: "sponsorblock mark", in: Options{AudioOnly: true, SponsorblockMode: "mark"}, env: audio, want: FieldErrors{"sponsorblockMode": notYet}},
-		{name: "categories", in: Options{AudioOnly: true, SponsorblockCategories: []string{"intro"}}, env: audio, want: FieldErrors{"sponsorblockCategories": notYet}},
-		{name: "cookies", in: Options{AudioOnly: true, UseCookies: true}, env: Env{AudioDir: true, CookiesAvailable: true}, want: FieldErrors{"useCookies": notYet}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -250,6 +288,25 @@ func TestOptionsValidate(t *testing.T) {
 			}
 			require.Equal(t, tc.want, got)
 		})
+	}
+}
+
+func TestOptionsValidateEveryCombination(t *testing.T) {
+	env := Env{AudioDir: true, VideoDir: true}
+	for _, audioOnly := range []bool{false, true} {
+		for _, q := range videoQualities {
+			for _, vc := range videoContainers {
+				for _, af := range audioFormats {
+					for _, mode := range sponsorblockModes {
+						o := Options{
+							AudioOnly: audioOnly, VideoQuality: q, VideoContainer: vc, AudioFormat: af,
+							Subtitles: true, SubtitleLangs: "all", SponsorblockMode: mode,
+						}
+						assert.Empty(t, o.Validate(env), "%+v", o)
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -19,9 +19,14 @@ const (
 	ringLines      = 200
 	errorTailLines = 5
 	maxLineBytes   = 64 * 1024
+
+	cookieWarningPrefix = "WARNING: skipping cookie file entry"
 )
 
-var ErrMultipleFiles = errors.New("yt-dlp reported more than one file")
+var (
+	ErrMultipleFiles = errors.New("yt-dlp reported more than one file")
+	ErrNoFile        = errors.New("yt-dlp reported no file")
+)
 
 type Runner struct {
 	Binary    string
@@ -132,7 +137,9 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			}
 			ev, tagged := ParseLine(line)
 			if !tagged {
-				ring.push(strings.TrimSuffix(line, "\r"))
+				if !strings.HasPrefix(line, cookieWarningPrefix) {
+					ring.push(strings.TrimSuffix(line, "\r"))
+				}
 				continue
 			}
 			if f, isFile := ev.(FileEvent); isFile {
@@ -164,6 +171,8 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		res.Err = ctx.Err()
 	case len(res.Files) > 1:
 		res.Err = ErrMultipleFiles
+	case len(res.Files) == 0 && (res.ExitCode == 0 || res.ExitCode == 101):
+		res.Err = ErrNoFile
 	}
 	return res
 }

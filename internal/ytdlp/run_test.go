@@ -24,4 +24,5 @@ func TestRunSucceeded(t *testing.T) {
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, tt.r.Succeeded(), "%+v", tt.r)
 	}
+	assert.False(t, Result{ExitCode: 101, Err: ErrNoFile}.Succeeded())
 }
