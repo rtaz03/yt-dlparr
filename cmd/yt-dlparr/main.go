@@ -33,7 +33,9 @@ var version = "dev"
 
 const (
 	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 30 * time.Second
 	writeTimeout      = 60 * time.Second
+	idleTimeout       = 120 * time.Second
 	shutdownTimeout   = 9 * time.Second
 	folderCheckEvery  = 30 * time.Second
 
@@ -115,7 +117,7 @@ func serve(ctx context.Context, e runEnv, cfg config.Config, tools config.Tools)
 	manager := jobs.New(ctx, jobs.Deps{
 		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.getenv)},
 		Stager:            files.Staging{Root: staging},
-		Publisher:         files.Publisher{},
+		Publisher:         files.Publisher{DataDir: cfg.DataDir},
 		Store:             jobstore.NewMemory(),
 		DataDir:           cfg.DataDir,
 		VideoDir:          cfg.VideoDir,
@@ -150,6 +152,7 @@ func serve(ctx context.Context, e runEnv, cfg config.Config, tools config.Tools)
 		UI:           web.FS(),
 		AllowedHosts: cfg.AllowedHosts,
 		FileRoots:    []string{staging, cfg.VideoDir, cfg.AudioDir},
+		DataDir:      cfg.DataDir,
 		Ready: httpapi.ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return unless(started.Load(), errStarting) }},
 			{Name: "shutdown", Check: func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }},
@@ -158,13 +161,7 @@ func serve(ctx context.Context, e runEnv, cfg config.Config, tools config.Tools)
 		Logger: e.log,
 	})
 
-	srv := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: readHeaderTimeout,
-		WriteTimeout:      writeTimeout,
-		ErrorLog:          slog.NewLogLogger(e.log.Handler(), slog.LevelWarn),
-		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
-	}
+	srv := newHTTPServer(ctx, handler, e.log)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
 		e.log.ErrorContext(ctx, "listen failed", slog.Any(logKeyErr, err))
@@ -197,6 +194,18 @@ func serve(ctx context.Context, e runEnv, cfg config.Config, tools config.Tools)
 	}
 	e.log.InfoContext(shutdownCtx, "stopped")
 	return code
+}
+
+func newHTTPServer(ctx context.Context, handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
+	}
 }
 
 func unless(ok bool, err error) error {
