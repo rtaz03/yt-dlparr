@@ -14,6 +14,7 @@ Read `AGENTS.md`, the current phase plan in `.agents/plans/`, and [the design](.
 
 - **Plan and contracts**: each task does what its API says, and nothing out of scope. Behaviour matches [HTTP API](../plans/2026-12-06-yt-dlparr-design.md#http-api) (statuses, error shape with `fields`), [Job](../plans/2026-12-06-yt-dlparr-design.md#job) (states and transitions, anything else 409), [Options](../plans/2026-12-06-yt-dlparr-design.md#options) (defaults, rules) and [Events](../plans/2026-12-06-yt-dlparr-design.md#events).
 - **Options in sync**: the Go options type and the web form match field for field.
+- **Dependency injection**: a package that calls another depends on a small interface it declares itself, with only the methods it calls; producers return concrete types and declare no interfaces for their callers; only `cmd/yt-dlparr` wires concrete types; no package reaches for globals or constructs its own collaborators.
 - **Error paths**: every error is handled or returned with context; no ignored errors; failures clean up staging folders and temporary files ([Publish algorithm](../plans/2026-12-06-yt-dlparr-design.md#publish-algorithm)).
 - **Subprocess lifecycle**: `Setpgid`; cancel, timeout and shutdown SIGTERM the process group and SIGKILL after 5 s; stdout and stderr drained concurrently; no orphaned processes or goroutines ([Process lifecycle](../plans/2026-12-06-yt-dlparr-design.md#decisions)).
 - **Concurrency**: the job map, queue and worker pool are race-free (`go test -race`); locks are not held across I/O; context cancellation is respected.

@@ -2,6 +2,8 @@
   "config": {
     "MD013": false
   },
+  // Lint only what git would commit (skips gitignored files such as CLAUDE.local.md).
+  "gitignore": true,
   "globs": ["**/*.md"],
   "ignores": [
     "**/node_modules/**",

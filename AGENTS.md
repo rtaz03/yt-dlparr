@@ -8,7 +8,8 @@ yt-dlparr is a self-hosted web UI and Docker image around yt-dlp: paste a URL, p
 just setup   # check tools, install npm deps, set the repo's hooks path
 just dev     # Vite dev server (the Go server joins in Phase 1)
 just build   # build the UI, then the Go binary into bin/
-just lint    # gofmt, golangci-lint, Biome, tsc, markdownlint, shellcheck, check-private.sh
+just fmt     # Biome (JSON, YAML, web) and gofumpt/goimports, in place
+just lint    # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh
 just test    # tooling tests, go test -race, then Vitest
 just check   # lint, test and build; must pass before a phase ends
 ```
@@ -20,11 +21,19 @@ See the design's [Repository layout](.agents/plans/2026-12-06-yt-dlparr-design.m
 ## Conventions
 
 - Test first: write the test, watch it fail, then write the code.
-- Go uses the standard library only, unless a phase plan justifies a module.
+- Dependency injection with consumer-declared interfaces: a package that calls another declares, in its own package, the small interface it relies on (only the methods it calls). Producers return concrete types and never declare interfaces for their callers. `cmd/yt-dlparr` wires the concrete types. Pure functions are called directly; OS boundaries may be injected as function fields.
+- Go production code uses the standard library plus the generated API's runtime modules, unless a phase plan justifies another module. The HTTP contract lives in `api/openapi.yaml`; never hand-edit generated code, run `just generate`. Go code generation runs only through `//go:generate` directives beside the generated files (`go generate ./...`; generated files carry the `// Code generated ... DO NOT EDIT.` header). Go tools live in the separate `tools/go.mod` module (run with `go -C tools tool <tool>`); the root `go.mod` lists only what the code imports. Tests use testify: `require` for preconditions and anything after which the test can't continue, `assert` otherwise. Pass a message only when the assertion would be unclear without one.
+- Tests live in the repo; never leave a test only in a scratch folder. Layers follow the testing trophy (design's Testing section): unit beside the code, integration in `integration/` folders (web `*.integ.test.tsx`), e2e in `e2e/` and `web/e2e/` against the built binary.
+- Conventions are enforced by tests in `internal/conventions` and by linters, never by prose alone. Each check also runs against a `testdata/` fixture it must catch.
+- No comments in Go code except compiler directives and `//nolint:<linter> // <reason>`. Names, tests and the design carry the explanation; a rare exception goes in the conventions allowlist with a reason. Boundary linters (`depguard`, `gomoddirectives`, `gomodguard_v2`, `nolintlint`, `forbidigo`) are never silenced.
+- Time, randomness and IDs are injected (`Deps.Now`, `Deps.NewID`); only `cmd/yt-dlparr` and adapters call `time.Now` or `crypto/rand`. `context.Background()` appears only in `main` and tests.
+- `api/openapi.yaml` has no comments. A `description` appears only where it tells a client something the names and schema can't, in one short sentence; never restate a name, type, enum or default the schema already gives.
+- User-facing messages are typed values, not Go error strings: at most 25 words, one or two sentences, ending with a period.
 - Tests never run real yt-dlp; they use the fake yt-dlp and recorded fixtures.
 - The yt-dlp argv comes only from the typed allowlist in the design's [Argv](.agents/plans/2026-12-06-yt-dlparr-design.md#argv) section.
 - The Go options type and the web form stay in sync, field for field.
 - Cookies never appear in jobs, the job map, responses, events, logs, errors, served or published files, or browser job records (see the design's Cookies section).
+- Builds and checks must not depend on per-user git or npm config (global gitignore, `save-exact` and the like). Where a global setting would change the result, override it in the repo and say why in a comment.
 - The design is updated in place when a decision changes; git is the history. Phase plans are disposable.
 
 ## Commits
