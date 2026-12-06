@@ -30,6 +30,7 @@ const (
 	errCrossOrigin    ytdlp.UserError = "Requests from other sites aren't allowed."
 	errHostNotAllowed ytdlp.UserError = "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS."
 	errNotReady       ytdlp.UserError = "The server isn't ready. Try again in a few seconds."
+	errTooManyStreams ytdlp.UserError = "Too many event streams are open. Close another tab and try again."
 	errNoEndpoint     ytdlp.UserError = "There is no such API endpoint."
 	errNoJob          ytdlp.UserError = "There is no such job. It may have expired."
 	errNoFile         ytdlp.UserError = "There is no such file. Its job may have expired."

@@ -1,21 +1,25 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/httpapi"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
@@ -52,6 +56,24 @@ type env struct {
 	dataDir  string
 	audioDir string
 	videoDir string
+	logs     *syncBuffer
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func uuids() func() string {
@@ -65,23 +87,42 @@ func ticks() func() time.Time {
 	return func() time.Time { return start.Add(time.Duration(n.Add(1)) * time.Second) }
 }
 
-func startServer(t *testing.T) env {
+type serverOptions struct {
+	readTimeout time.Duration
+	now         func() time.Time
+}
+
+func farFuture() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) }
+
+func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 	t.Helper()
+	o := serverOptions{now: farFuture}
+	for _, opt := range opts {
+		opt(&o)
+	}
 	base := t.TempDir()
 	e := env{
 		dataDir:  filepath.Join(base, "data"),
 		audioDir: filepath.Join(base, "audio"),
 		videoDir: filepath.Join(base, "video"),
+		logs:     &syncBuffer{},
 	}
+	logger := slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	for _, d := range []string{e.dataDir, e.audioDir, e.videoDir} {
 		require.NoError(t, os.MkdirAll(d, 0o750))
 	}
 	staging := filepath.Join(e.dataDir, "staging")
-	m := jobs.New(t.Context(), jobs.Deps{
+	m, err := jobs.New(t.Context(), jobs.Deps{
 		Runner:        ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
 		Stager:        files.Staging{Root: staging},
 		Publisher:     files.Publisher{DataDir: e.dataDir},
 		Store:         jobstore.NewMemory(),
+		Cookies:       cookies.Jar{Dir: filepath.Join(e.dataDir, "cookies")},
+		FreeSpace:     files.FreeSpace,
+		MaxQueued:     50,
+		JobTimeout:    time.Hour,
+		StagingTTL:    24 * time.Hour,
+		Logger:        logger,
 		DataDir:       e.dataDir,
 		VideoDir:      e.videoDir,
 		AudioDir:      e.audioDir,
@@ -92,15 +133,20 @@ func startServer(t *testing.T) env {
 		Now:           ticks(),
 		NewID:         uuids(),
 	})
+	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
 
-	srv := httptest.NewServer(httpapi.New(httpapi.Deps{
+	srv := httptest.NewUnstartedServer(httpapi.New(httpapi.Deps{
 		Jobs:      m,
 		Info:      httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
 		FileRoots: []string{staging, e.videoDir, e.audioDir},
 		DataDir:   e.dataDir,
 		Ready:     httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
+		Logger:    logger,
+		Now:       o.now,
 	}))
+	srv.Config.ReadTimeout = o.readTimeout
+	srv.Start()
 	t.Cleanup(srv.Close)
 	e.url = srv.URL
 	return e

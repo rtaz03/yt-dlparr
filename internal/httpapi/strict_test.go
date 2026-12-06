@@ -25,7 +25,8 @@ func TestGetInfo(t *testing.T) {
 	assert.JSONEq(t, `{
 		"version": "1.2.3", "commit": "abc123", "goVersion": "go1.27.4",
 		"tools": {"ytDlp": "2026.12.06", "ffmpeg": "9.1", "deno": "2.9.8"},
-		"saveFolders": {"video": null, "audio": "/media/audio"}
+		"saveFolders": {"video": null, "audio": "/media/audio"},
+		"limits": {"maxFilesize": "500M", "maxQueued": 50}
 	}`, w.Body.String())
 }
 
@@ -191,26 +192,46 @@ func TestCreateJobProblems(t *testing.T) {
 			noCreate: true,
 		},
 		{
-			name:     "cookies without useCookies",
-			body:     `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}, "cookies": "SENTINEL-COOKIE"}`,
+			name:      "queue full",
+			createErr: jobs.ErrQueueFull,
+			body:      `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			status:    http.StatusTooManyRequests,
+		},
+		{
+			name:      "low disk",
+			createErr: jobs.ErrLowDisk,
+			body:      `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			status:    http.StatusInsufficientStorage,
+		},
+		{
+			name:     "cookies over 200 KiB",
+			body:     `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "useCookies": true}, "cookies": "#` + strings.Repeat("a", 204800) + `"}`,
 			status:   http.StatusBadRequest,
-			fields:   map[string]string{"useCookies": "Cookies were sent but useCookies is off."},
+			fields:   map[string]string{"cookies": "Cookies must be at most 200 KiB."},
 			noCreate: true,
 		},
 		{
-			name:     "cookies with useCookies are not supported yet",
-			body:     `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "useCookies": true}, "cookies": "SENTINEL-COOKIE"}`,
+			name:     "cookies with a NUL byte",
+			body:     `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "useCookies": true}, "cookies": "SENTINEL-COOKIE\u0000"}`,
 			status:   http.StatusBadRequest,
-			fields:   map[string]string{"useCookies": "Not supported yet."},
+			fields:   map[string]string{"cookies": "Cookies must be UTF-8 text without NUL bytes."},
 			noCreate: true,
 		},
 		{
-			name:   "cookies over 200 KiB",
-			body:   `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "useCookies": true}, "cookies": "` + strings.Repeat("a", 204801) + `"}`,
+			name:     "cookies not in cookies.txt format",
+			body:     `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "useCookies": true}, "cookies": "# Netscape HTTP Cookie File\nSENTINEL-COOKIE"}`,
+			status:   http.StatusBadRequest,
+			fields:   map[string]string{"cookies": "Line 2 isn't a cookies.txt entry. Export the file again in Netscape format."},
+			noCreate: true,
+		},
+		{
+			name:   "bad cookies are reported with every other invalid field",
+			body:   `{"url": "ftp://fixtures.invalid/a", "options": {"videoQuality": "4k", "useCookies": true}, "cookies": "SENTINEL-COOKIE"}`,
 			status: http.StatusBadRequest,
 			fields: map[string]string{
-				"cookies":    "Cookies must be at most 200 KiB.",
-				"useCookies": "Not supported yet.",
+				"url":          "Enter a full http:// or https:// URL.",
+				"videoQuality": "Must be one of best, 2160, 1440, 1080, 720, 480.",
+				"cookies":      "Line 1 isn't a cookies.txt entry. Export the file again in Netscape format.",
 			},
 			noCreate: true,
 		},
@@ -232,6 +253,33 @@ func TestCreateJobProblems(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreateJobPassesCookiesToTheJobServiceOnly(t *testing.T) {
+	const cookieText = "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\tSENTINEL-COOKIE\n"
+	h := newHarness(t)
+	body, err := json.Marshal(map[string]any{
+		"url": "https://fixtures.invalid/audio", "options": map[string]any{"audioOnly": true, "useCookies": true}, "cookies": cookieText,
+	})
+	require.NoError(t, err)
+	w := h.postJob(string(body))
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	calls := h.jobs.createCalls()
+	require.Len(t, calls, 1)
+	assert.Equal(t, cookieText, calls[0].cookies)
+	assert.True(t, calls[0].o.UseCookies)
+	assert.NotContains(t, w.Body.String(), "SENTINEL-COOKIE")
+	assert.NotContains(t, h.logs.String(), "SENTINEL-COOKIE")
+}
+
+func TestCreateJobWithoutCookiesPassesNone(t *testing.T) {
+	h := newHarness(t)
+	w := h.postJob(`{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	calls := h.jobs.createCalls()
+	require.Len(t, calls, 1)
+	assert.Empty(t, calls[0].cookies)
 }
 
 func TestCreateJobUnexpectedErrorIsLoggedNotShown(t *testing.T) {
@@ -274,9 +322,85 @@ func TestGeneratorErrorHooksWriteProblems(t *testing.T) {
 
 func TestUnknownAPIPathIsAProblem(t *testing.T) {
 	h := newHarness(t)
-	for _, path := range []string{"/api/x", "/api/", "/api/jobs/" + jobID + "/cancel"} {
+	for _, path := range []string{"/api/x", "/api/", "/api/jobs/" + jobID + "/archive"} {
 		requireProblem(t, h.get(path), http.StatusNotFound)
 	}
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/jobs/"+jobID, nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/jobs/"+jobID, nil)
 	requireProblem(t, h.do(r), http.StatusNotFound)
+}
+
+func (h *harness) send(method, path string) *httptest.ResponseRecorder {
+	h.t.Helper()
+	return h.do(httptest.NewRequestWithContext(h.t.Context(), method, path, nil))
+}
+
+func TestCancelJob(t *testing.T) {
+	h := newHarness(t)
+	h.jobs.jobs[jobID] = sampleJob()
+
+	w := h.send(http.MethodPost, "/api/jobs/"+jobID+"/cancel")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.Equal(t, jobID, got["id"])
+	assert.Equal(t, "cancelled", got["state"])
+	assert.Equal(t, []string{jobID}, h.jobs.cancels)
+}
+
+func TestCancelJobProblems(t *testing.T) {
+	tests := []struct {
+		name   string
+		err    error
+		path   string
+		status int
+	}{
+		{name: "unknown job", err: jobs.ErrNotFound, path: "/api/jobs/" + fileID + "/cancel", status: http.StatusNotFound},
+		{name: "not a UUID", path: "/api/jobs/nope/cancel", status: http.StatusNotFound},
+		{name: "already finished", err: jobs.ErrConflict, path: "/api/jobs/" + jobID + "/cancel", status: http.StatusConflict},
+		{name: "unexpected error", err: errors.New("disk on fire"), path: "/api/jobs/" + jobID + "/cancel", status: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.jobs.cancelErr = tt.err
+			w := h.send(http.MethodPost, tt.path)
+			requireProblem(t, w, tt.status)
+			assert.NotContains(t, w.Body.String(), "disk on fire")
+		})
+	}
+}
+
+func TestDeleteJob(t *testing.T) {
+	h := newHarness(t)
+	h.jobs.jobs[jobID] = sampleJob()
+
+	w := h.send(http.MethodDelete, "/api/jobs/"+jobID)
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Empty(t, w.Body.String())
+	assert.Equal(t, []string{jobID}, h.jobs.deletes)
+	assert.Empty(t, h.jobs.jobs)
+}
+
+func TestDeleteJobProblems(t *testing.T) {
+	tests := []struct {
+		name   string
+		err    error
+		path   string
+		status int
+	}{
+		{name: "unknown job", err: jobs.ErrNotFound, path: "/api/jobs/" + fileID, status: http.StatusNotFound},
+		{name: "not a UUID", path: "/api/jobs/nope", status: http.StatusNotFound},
+		{name: "not finished", err: jobs.ErrConflict, path: "/api/jobs/" + jobID, status: http.StatusConflict},
+		{name: "unexpected error", err: errors.New("disk on fire"), path: "/api/jobs/" + jobID, status: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.jobs.deleteErr = tt.err
+			w := h.send(http.MethodDelete, tt.path)
+			requireProblem(t, w, tt.status)
+			assert.NotContains(t, w.Body.String(), "disk on fire")
+		})
+	}
 }

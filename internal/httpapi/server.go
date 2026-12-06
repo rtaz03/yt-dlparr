@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
@@ -12,16 +13,21 @@ import (
 )
 
 type JobService interface {
-	Create(ctx context.Context, url string, o ytdlp.Options) (jobs.Job, error)
+	Create(ctx context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error)
 	List(ctx context.Context) []jobs.Job
 	Get(ctx context.Context, id string) (jobs.Job, error)
 	FilePath(ctx context.Context, jobID, fileID string) (string, error)
+	Cancel(ctx context.Context, id string) (jobs.Job, error)
+	Delete(ctx context.Context, id string) error
+	Subscribe() (<-chan jobs.Event, func())
 }
 
 type Info struct {
 	Version, Commit, GoVersion string
 	YtDlp, Ffmpeg, Deno        string
 	VideoDir, AudioDir         string
+	MaxQueued                  int
+	MaxFilesize                string
 }
 
 type ReadyCheck struct {
@@ -40,6 +46,8 @@ type Deps struct {
 	DataDir      string
 	Ready        ReadyChecks
 	Logger       *slog.Logger
+	NewTicker    func(d time.Duration) (<-chan time.Time, func())
+	Now          func() time.Time
 }
 
 type server struct {
@@ -48,11 +56,18 @@ type server struct {
 	roots   []string
 	dataDir string
 	hooks   errorHooks
+	ticker  func(d time.Duration) (<-chan time.Time, func())
+	now     func() time.Time
+	streams chan struct{}
+	log     *slog.Logger
 }
 
 func New(d Deps) http.Handler {
 	if d.Logger == nil {
 		d.Logger = discardLogger()
+	}
+	if d.NewTicker == nil {
+		d.NewTicker = realTicker
 	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
@@ -64,7 +79,10 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 		RequestErrorHandlerFunc:  hooks.requestError,
 		ResponseErrorHandlerFunc: hooks.responseError,
 	})
-	s := &server{ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks}
+	s := &server{
+		ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks,
+		ticker: d.NewTicker, now: d.Now, streams: make(chan struct{}, maxEventStreams), log: d.Logger,
+	}
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: hooks.paramError})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

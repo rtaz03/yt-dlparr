@@ -9,25 +9,26 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const maxCookiesBytes = 200 << 10
-
 const (
-	errUnknownField    ytdlp.UserError = "Unknown field."
-	errMustBeString    ytdlp.UserError = "Must be a string."
-	errMustBeBool      ytdlp.UserError = "Must be true or false."
-	errMustBeWhole     ytdlp.UserError = "Must be a whole number."
-	errMustBeList      ytdlp.UserError = "Must be a list."
-	errMustBeObject    ytdlp.UserError = "Must be an object."
-	errCookiesTooLarge ytdlp.UserError = "Cookies must be at most 200 KiB."
-	errNotSupportedYet ytdlp.UserError = "Not supported yet."
+	errUnknownField   ytdlp.UserError = "Unknown field."
+	errMustBeString   ytdlp.UserError = "Must be a string."
+	errMustBeBool     ytdlp.UserError = "Must be true or false."
+	errMustBeWhole    ytdlp.UserError = "Must be a whole number."
+	errMustBeList     ytdlp.UserError = "Must be a list."
+	errMustBeObject   ytdlp.UserError = "Must be an object."
+	errQueueFull      ytdlp.UserError = "The queue is full. Try again when some downloads have finished."
+	errLowDisk        ytdlp.UserError = "The server is low on disk space. Free some space, then try again."
+	errNotCancellable ytdlp.UserError = "Only a queued or running job can be cancelled."
+	errNotDeletable   ytdlp.UserError = "Only a finished job can be deleted. Cancel it first."
 )
 
-var errNotServedByStrict = errors.New("httpapi: GetJobFile is served by server.GetJobFile")
+var errNotServedByStrict = errors.New("httpapi: served by a plain (w, r) method on server")
 
 type strictServer struct {
 	d Deps
@@ -47,6 +48,7 @@ func (s *strictServer) GetInfo(context.Context, api.GetInfoRequestObject) (api.G
 			Deno:   orUnknown(i.Deno),
 		},
 		SaveFolders: api.SaveFolders{Video: orNull(i.VideoDir), Audio: orNull(i.AudioDir)},
+		Limits:      api.Limits{MaxFilesize: orNull(i.MaxFilesize), MaxQueued: i.MaxQueued},
 	}, nil
 }
 
@@ -60,20 +62,26 @@ func (s *strictServer) ListJobs(ctx context.Context, _ api.ListJobsRequestObject
 
 func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestObject) (api.CreateJobResponseObject, error) {
 	o := toOptions(req.Body.Options)
-	if req.Body.Cookies != nil {
-		return invalid(s.cookieFields(req.Body.Url, *req.Body.Cookies, o)), nil
+	cookieText := deref(req.Body.Cookies)
+	if err := validateCookies(cookieText); err != nil {
+		return invalid(s.cookieFields(req.Body.Url, o, err)), nil
 	}
-	j, err := s.d.Jobs.Create(ctx, req.Body.Url, o)
-	if verr, ok := errors.AsType[*jobs.ValidationError](err); ok {
-		return invalid(verr.Fields), nil
-	}
-	if errors.Is(err, jobs.ErrShuttingDown) {
+	j, err := s.d.Jobs.Create(ctx, req.Body.Url, o, cookieText)
+	switch {
+	case err == nil:
+	case errors.Is(err, jobs.ErrShuttingDown):
 		return api.CreateJob503ApplicationProblemPlusJSONResponse{
 			Body:    problem(http.StatusServiceUnavailable, errNotReady),
 			Headers: api.NotReadyProblemResponseHeaders{RetryAfter: new(retryAfterSeconds)},
 		}, nil
-	}
-	if err != nil {
+	case errors.Is(err, jobs.ErrQueueFull):
+		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errQueueFull)), nil
+	case errors.Is(err, jobs.ErrLowDisk):
+		return api.CreateJob507ApplicationProblemPlusJSONResponse(problem(http.StatusInsufficientStorage, errLowDisk)), nil
+	default:
+		if verr, ok := errors.AsType[*jobs.ValidationError](err); ok {
+			return invalid(verr.Fields), nil
+		}
 		return nil, err
 	}
 	out, err := toJob(j)
@@ -83,7 +91,7 @@ func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestOb
 	return api.CreateJob201JSONResponse(out), nil
 }
 
-func (s *strictServer) cookieFields(url, cookies string, o ytdlp.Options) ytdlp.FieldErrors {
+func (s *strictServer) cookieFields(url string, o ytdlp.Options, cookieErr error) ytdlp.FieldErrors {
 	env := ytdlp.Env{VideoDir: s.d.Info.VideoDir != "", AudioDir: s.d.Info.AudioDir != "", CookiesAvailable: true}
 	fields := o.Validate(env)
 	if fields == nil {
@@ -92,12 +100,11 @@ func (s *strictServer) cookieFields(url, cookies string, o ytdlp.Options) ytdlp.
 	if _, err := ytdlp.ValidateURL(url); err != nil {
 		fields["url"] = err.Error()
 	}
-	if len(cookies) > maxCookiesBytes {
-		fields["cookies"] = string(errCookiesTooLarge)
+	msg := string(errInvalidFields)
+	if uerr, ok := errors.AsType[cookies.UserError](cookieErr); ok {
+		msg = string(uerr)
 	}
-	if len(fields) == 0 {
-		fields["useCookies"] = string(errNotSupportedYet)
-	}
+	fields["cookies"] = msg
 	return fields
 }
 
@@ -125,6 +132,40 @@ func (s *strictServer) GetJob(ctx context.Context, req api.GetJobRequestObject) 
 }
 
 func (s *strictServer) GetJobFile(context.Context, api.GetJobFileRequestObject) (api.GetJobFileResponseObject, error) {
+	return nil, errNotServedByStrict
+}
+
+func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestObject) (api.CancelJobResponseObject, error) {
+	j, err := s.d.Jobs.Cancel(ctx, req.JobId.String())
+	switch {
+	case errors.Is(err, jobs.ErrNotFound):
+		return api.CancelJob404ApplicationProblemPlusJSONResponse(problem(http.StatusNotFound, errNoJob)), nil
+	case errors.Is(err, jobs.ErrConflict):
+		return api.CancelJob409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, errNotCancellable)), nil
+	case err != nil:
+		return nil, err
+	}
+	out, err := toJob(j)
+	if err != nil {
+		return nil, err
+	}
+	return api.CancelJob200JSONResponse(out), nil
+}
+
+func (s *strictServer) DeleteJob(ctx context.Context, req api.DeleteJobRequestObject) (api.DeleteJobResponseObject, error) {
+	err := s.d.Jobs.Delete(ctx, req.JobId.String())
+	switch {
+	case errors.Is(err, jobs.ErrNotFound):
+		return api.DeleteJob404ApplicationProblemPlusJSONResponse(problem(http.StatusNotFound, errNoJob)), nil
+	case errors.Is(err, jobs.ErrConflict):
+		return api.DeleteJob409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, errNotDeletable)), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.DeleteJob204Response{}, nil
+}
+
+func (s *strictServer) StreamEvents(context.Context, api.StreamEventsRequestObject) (api.StreamEventsResponseObject, error) {
 	return nil, errNotServedByStrict
 }
 
@@ -210,4 +251,11 @@ func typeMessage(t reflect.Type) ytdlp.UserError {
 		return m
 	}
 	return errMustBeString
+}
+
+func validateCookies(text string) error {
+	if text == "" {
+		return nil
+	}
+	return cookies.Validate(text)
 }

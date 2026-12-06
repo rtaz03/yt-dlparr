@@ -98,6 +98,27 @@ func TestEverySpecOperationHasARouteAndAPolicy(t *testing.T) {
 	}
 }
 
+func TestPhaseTwoOperationsDeclareTheirStatusesAndPolicies(t *testing.T) {
+	byPattern := map[string]specOperation{}
+	for _, op := range specOperations(t) {
+		byPattern[op.pattern] = op
+	}
+	want := map[string][]string{
+		"POST /api/jobs":                {"201", "400", "429", "503", "507"},
+		"POST /api/jobs/{jobId}/cancel": {"200", "404", "409"},
+		"DELETE /api/jobs/{jobId}":      {"204", "404", "409"},
+		"GET /api/events":               {"200"},
+	}
+	for pattern, codes := range want {
+		op, ok := byPattern[pattern]
+		require.True(t, ok, "spec lacks %s", pattern)
+		for _, code := range codes {
+			assert.True(t, op.responses[code], "%s declares no %s", pattern, code)
+		}
+	}
+	assert.True(t, api.Policies["GET /api/events"].Streaming)
+}
+
 func TestUnknownRoutesTakeTheDefaultPolicy(t *testing.T) {
 	assert.Equal(t, api.DefaultPolicy, policyFor(""))
 	assert.Equal(t, api.DefaultPolicy, policyFor("/api/"))

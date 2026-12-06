@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,15 +15,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const notSupportedYet = "Not supported yet."
-
-const currentPhase = 1
-
 type requestCase struct {
 	Name    string         `yaml:"name"`
 	Valid   bool           `yaml:"valid"`
 	Field   string         `yaml:"field"`
-	Since   int            `yaml:"since"`
 	Fill    map[string]int `yaml:"fill"`
 	Request map[string]any `yaml:"request"`
 }
@@ -54,7 +50,7 @@ func TestServerAgreesWithTheRequestCases(t *testing.T) {
 	for _, c := range loadCases(t) {
 		t.Run(c.Name, func(t *testing.T) {
 			r := e.do(t, http.MethodPost, "/api/jobs", c.body(t), nil)
-			if c.Valid && c.Since <= currentPhase {
+			if c.Valid {
 				assert.Equal(t, http.StatusCreated, r.status, string(r.body))
 				return
 			}
@@ -64,21 +60,7 @@ func TestServerAgreesWithTheRequestCases(t *testing.T) {
 				Fields map[string]string `json:"fields"`
 			}
 			require.NoError(t, json.Unmarshal(r.body, &p))
-			require.NotEmpty(t, p.Fields)
-
-			if c.Valid {
-				for field, msg := range p.Fields {
-					assert.Equal(t, notSupportedYet, msg, "%s is refused for another reason before phase %d", field, c.Since)
-				}
-				return
-			}
-			require.Contains(t, p.Fields, c.Field)
-			assert.NotEqual(t, notSupportedYet, p.Fields[c.Field])
-			for field, msg := range p.Fields {
-				if field != c.Field {
-					assert.Equal(t, notSupportedYet, msg, "unexpected invalid field %s", field)
-				}
-			}
+			assert.Equal(t, []string{c.Field}, slices.Collect(maps.Keys(p.Fields)))
 		})
 	}
 }

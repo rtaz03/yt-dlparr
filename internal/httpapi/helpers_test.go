@@ -20,33 +20,43 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
+var testNow = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
 const (
 	jobID  = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b"
 	fileID = "0b7d4a8e-1c2f-4e6a-9d3b-5f8e7c6a1b2d"
 )
 
 type createCall struct {
-	url string
-	o   ytdlp.Options
+	url     string
+	o       ytdlp.Options
+	cookies string
 }
 
 type fakeJobs struct {
-	mu        sync.Mutex
-	creates   []createCall
-	createErr error
-	jobs      map[string]jobs.Job
-	paths     map[string]string
-	pathErr   error
+	mu           sync.Mutex
+	creates      []createCall
+	createErr    error
+	jobs         map[string]jobs.Job
+	paths        map[string]string
+	pathErr      error
+	cancels      []string
+	cancelErr    error
+	deletes      []string
+	deleteErr    error
+	events       chan jobs.Event
+	subscribes   int
+	unsubscribes int
 }
 
 func newFakeJobs() *fakeJobs {
-	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}}
+	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}, events: make(chan jobs.Event, 64)}
 }
 
-func (f *fakeJobs) Create(_ context.Context, url string, o ytdlp.Options) (jobs.Job, error) {
+func (f *fakeJobs) Create(_ context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.creates = append(f.creates, createCall{url: url, o: o})
+	f.creates = append(f.creates, createCall{url: url, o: o, cookies: cookies})
 	if f.createErr != nil {
 		return jobs.Job{}, f.createErr
 	}
@@ -90,6 +100,52 @@ func (f *fakeJobs) FilePath(_ context.Context, jID, fID string) (string, error) 
 	return p, nil
 }
 
+func (f *fakeJobs) Cancel(_ context.Context, id string) (jobs.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancels = append(f.cancels, id)
+	if f.cancelErr != nil {
+		return jobs.Job{}, f.cancelErr
+	}
+	j, ok := f.jobs[id]
+	if !ok {
+		return jobs.Job{}, jobs.ErrNotFound
+	}
+	j.State = jobs.StateCancelled
+	return j, nil
+}
+
+func (f *fakeJobs) Delete(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletes = append(f.deletes, id)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	if _, ok := f.jobs[id]; !ok {
+		return jobs.ErrNotFound
+	}
+	delete(f.jobs, id)
+	return nil
+}
+
+func (f *fakeJobs) Subscribe() (<-chan jobs.Event, func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.subscribes++
+	return f.events, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.unsubscribes++
+	}
+}
+
+func (f *fakeJobs) subscriptions() (subscribed, unsubscribed int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.subscribes, f.unsubscribes
+}
+
 func (f *fakeJobs) createCalls() []createCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -111,9 +167,34 @@ func sampleJob() jobs.Job {
 	}
 }
 
+type fakeTicker struct {
+	mu        sync.Mutex
+	ticks     chan time.Time
+	intervals []time.Duration
+	stops     int
+}
+
+func (f *fakeTicker) start(d time.Duration) (<-chan time.Time, func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.intervals = append(f.intervals, d)
+	return f.ticks, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.stops++
+	}
+}
+
+func (f *fakeTicker) state() (intervals []time.Duration, stops int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]time.Duration(nil), f.intervals...), f.stops
+}
+
 type harness struct {
 	t       *testing.T
 	jobs    *fakeJobs
+	ticker  *fakeTicker
 	deps    Deps
 	logs    *bytes.Buffer
 	handler http.Handler
@@ -121,13 +202,14 @@ type harness struct {
 
 func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 	t.Helper()
-	h := &harness{t: t, jobs: newFakeJobs(), logs: &bytes.Buffer{}}
+	h := &harness{t: t, jobs: newFakeJobs(), ticker: &fakeTicker{ticks: make(chan time.Time)}, logs: &bytes.Buffer{}}
 	h.deps = Deps{
 		Jobs: h.jobs,
 		Info: Info{
 			Version: "1.2.3", Commit: "abc123", GoVersion: "go1.27.4",
 			YtDlp: "2026.12.06", Ffmpeg: "9.1", Deno: "2.9.8",
-			AudioDir: "/media/audio",
+			AudioDir:  "/media/audio",
+			MaxQueued: 50, MaxFilesize: "500M",
 		},
 		UI: fstest.MapFS{
 			"index.html":    {Data: []byte("<!doctype html><title>yt-dlparr</title>")},
@@ -136,7 +218,9 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 		Ready: ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return nil }},
 		},
-		Logger: slog.New(slog.NewTextHandler(h.logs, nil)),
+		Logger:    slog.New(slog.NewTextHandler(h.logs, nil)),
+		NewTicker: h.ticker.start,
+		Now:       func() time.Time { return testNow },
 	}
 	for _, m := range mutate {
 		m(&h.deps)
