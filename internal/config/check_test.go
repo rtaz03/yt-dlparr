@@ -222,3 +222,52 @@ func TestHelperProcess(_ *testing.T) {
 		os.Exit(3)
 	}
 }
+
+func TestCheckSaveFoldersMustNotOverlapTheDataFolder(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(t *testing.T, c *Config)
+		setting string
+	}{
+		{"video dir is the data dir", func(_ *testing.T, c *Config) {
+			c.VideoDir = c.DataDir
+		}, "YTDLPARR_VIDEO_DIR"},
+		{"audio dir is inside the data dir", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.AudioDir = filepath.Join(c.DataDir, "audio")
+			require.NoError(t, os.Mkdir(c.AudioDir, 0o750))
+		}, "YTDLPARR_AUDIO_DIR"},
+		{"video dir contains the data dir", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.DataDir = filepath.Join(c.VideoDir, "data")
+			require.NoError(t, os.Mkdir(c.DataDir, 0o750))
+		}, "YTDLPARR_VIDEO_DIR"},
+		{"audio dir symlinks into the data dir", func(t *testing.T, c *Config) {
+			t.Helper()
+			require.NoError(t, os.Mkdir(filepath.Join(c.DataDir, "cookies"), 0o700))
+			c.AudioDir = filepath.Join(t.TempDir(), "link")
+			require.NoError(t, os.Symlink(filepath.Join(c.DataDir, "cookies"), c.AudioDir))
+		}, "YTDLPARR_AUDIO_DIR"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := checkConfig(t)
+			tt.mutate(t, &c)
+			_, err := Check(t.Context(), c, okLookPath, okVersion)
+			require.ErrorIs(t, err, errOverlapsData)
+			assert.ErrorContains(t, err, tt.setting)
+		})
+	}
+}
+
+func TestCheckSiblingFoldersDoNotOverlap(t *testing.T) {
+	base := t.TempDir()
+	c := checkConfig(t)
+	c.DataDir = filepath.Join(base, "data")
+	c.VideoDir = filepath.Join(base, "data-video")
+	for _, d := range []string{c.DataDir, c.VideoDir} {
+		require.NoError(t, os.Mkdir(d, 0o750))
+	}
+	_, err := Check(t.Context(), c, okLookPath, okVersion)
+	require.NoError(t, err)
+}

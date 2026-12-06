@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	errNotFolder = errors.New("is not a folder")
-	errNoVersion = errors.New("printed no version")
+	errNotFolder    = errors.New("is not a folder")
+	errNoVersion    = errors.New("printed no version")
+	errOverlapsData = errors.New("must not be the data folder, contain it or sit inside it")
 )
 
 type Tools struct {
@@ -31,16 +32,27 @@ func Check(
 	version func(ctx context.Context, bin string, args ...string) (string, error),
 ) (Tools, error) {
 	var errs []error
-	for _, d := range []struct{ env, path string }{
+	folders := []struct{ env, path string }{
 		{"YTDLPARR_DATA_DIR", c.DataDir},
 		{"YTDLPARR_VIDEO_DIR", c.VideoDir},
 		{"YTDLPARR_AUDIO_DIR", c.AudioDir},
-	} {
+	}
+	ok := map[string]bool{}
+	for _, d := range folders {
 		if d.path == "" {
 			continue
 		}
 		if err := CheckFolder(d.path); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", d.env, err))
+			continue
+		}
+		ok[d.env] = true
+	}
+	if ok[folders[0].env] {
+		for _, d := range folders[1:] {
+			if ok[d.env] && overlaps(c.DataDir, d.path) {
+				errs = append(errs, fmt.Errorf("%s: %w", d.env, errOverlapsData))
+			}
 		}
 	}
 
@@ -88,6 +100,34 @@ func CheckFolder(dir string) error {
 		return fmt.Errorf("folder %s: probe file: %w", dir, err)
 	}
 	return nil
+}
+
+func overlaps(a, b string) bool {
+	ra, err := realDir(a)
+	if err != nil {
+		return true
+	}
+	rb, err := realDir(b)
+	if err != nil {
+		return true
+	}
+	return inside(ra, rb) || inside(rb, ra)
+}
+
+func realDir(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+func inside(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func pathErr(err error) error {
