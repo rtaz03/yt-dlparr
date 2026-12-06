@@ -1,0 +1,92 @@
+package jobs_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
+)
+
+func TestIntegrationWithFakeYtDlp(t *testing.T) {
+	bin := ytdlptest.BuildFake(t)
+	base := t.TempDir()
+	dataDir := filepath.Join(base, "data")
+	audioDir := filepath.Join(base, "audio")
+	require.NoError(t, os.MkdirAll(audioDir, 0o750))
+	store := jobstore.NewMemory()
+	m := jobs.New(t.Context(), jobs.Deps{
+		Runner:        ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
+		Stager:        files.Staging{Root: filepath.Join(dataDir, "staging")},
+		Publisher:     files.Publisher{},
+		Store:         store,
+		DataDir:       dataDir,
+		AudioDir:      audioDir,
+		VideoTemplate: audioTemplate,
+		AudioTemplate: "Music/%(title)s [%(id)s].%(ext)s",
+		DenoPath:      filepath.Join(bin, "deno"),
+		MaxConcurrent: 2,
+		Now:           (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
+		NewID:         sequentialIDs(),
+	})
+	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
+	ctx := t.Context()
+
+	wait := func(t *testing.T, id string) jobs.Job {
+		t.Helper()
+		var j jobs.Job
+		require.Eventually(t, func() bool {
+			var err error
+			j, err = m.Get(ctx, id)
+			return err == nil && j.State.Terminal()
+		}, 30*time.Second, 20*time.Millisecond)
+		return j
+	}
+
+	t.Run("audio", func(t *testing.T) {
+		created, err := m.Create(ctx, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true})
+		require.NoError(t, err)
+		j := wait(t, created.ID)
+
+		require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+		const name = "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3"
+		require.Len(t, j.Files, 1)
+		assert.Equal(t, name, j.Files[0].Name)
+		require.NotNil(t, j.Files[0].SavedPath)
+		assert.Equal(t, "Music/"+name, *j.Files[0].SavedPath)
+		assert.NoDirExists(t, filepath.Join(dataDir, "staging", j.ID))
+
+		path, err := m.FilePath(ctx, j.ID, j.Files[0].ID)
+		require.NoError(t, err)
+		info, err := os.Stat(filepath.Join(audioDir, "Music", name))
+		require.NoError(t, err)
+		assert.Equal(t, info.Size(), j.Files[0].Size)
+		got, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.True(t, os.SameFile(info, got))
+
+		stored, err := store.Get(ctx, j.ID)
+		require.NoError(t, err)
+		assert.Equal(t, j.Record, stored)
+	})
+
+	t.Run("failure", func(t *testing.T) {
+		created, err := m.Create(ctx, "https://fixtures.invalid/failure", ytdlp.Options{AudioOnly: true})
+		require.NoError(t, err)
+		j := wait(t, created.ID)
+
+		assert.Equal(t, jobs.StateFailed, j.State)
+		assert.Equal(t, "ERROR: [youtube] yTdLpArR000: This video is unavailable", j.Error)
+		assert.Empty(t, j.Files)
+		assert.NoDirExists(t, filepath.Join(dataDir, "staging", j.ID))
+	})
+}

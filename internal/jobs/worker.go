@@ -1,0 +1,189 @@
+package jobs
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+)
+
+func (m *Manager) run(id string) {
+	defer func() {
+		m.mu.Lock()
+		m.running--
+		m.dispatch()
+		m.mu.Unlock()
+	}()
+
+	m.mu.Lock()
+	rec := m.jobs[id].rec.Clone()
+	m.mu.Unlock()
+
+	dir, err := m.d.Stager.Create(id)
+	if err != nil {
+		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.fail(id, "Couldn't create the staging folder.")
+		return
+	}
+
+	argv := ytdlp.BuildArgv(ytdlp.ArgvConfig{
+		StagingDir:        dir,
+		CacheDir:          filepath.Join(m.d.DataDir, "cache", "yt-dlp"),
+		DenoPath:          m.d.DenoPath,
+		Template:          m.template(rec.Kind),
+		RestrictFilenames: m.d.RestrictFilenames,
+	}, rec.Options, rec.URL)
+	res := m.d.Runner.Run(m.ctx, argv, func(ev ytdlp.Event) { m.onEvent(id, ev) })
+
+	if !res.Succeeded() {
+		m.removeStaging(id)
+		if m.ctx.Err() != nil {
+			m.requeue(id)
+			return
+		}
+		if res.Err != nil {
+			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
+		}
+		m.fail(id, failureText(res))
+		return
+	}
+
+	f, msg := m.collect(id, rec, dir, res.Files[0])
+	if msg != "" {
+		m.fail(id, msg)
+		return
+	}
+	m.complete(id, f)
+}
+
+func (m *Manager) collect(id string, rec Record, dir, staged string) (File, string) {
+	realDir, err := files.Contained(dir, dir)
+	if err != nil {
+		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		return File{}, "Couldn't read the staging folder."
+	}
+	p, err := files.Contained(dir, staged)
+	if err != nil {
+		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		return File{}, "yt-dlp reported a file outside its staging folder."
+	}
+	rel, err := filepath.Rel(realDir, p)
+	info, statErr := os.Lstat(p)
+	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
+		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, errors.Join(err, statErr)))
+		return File{}, "yt-dlp's file is missing."
+	}
+
+	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
+		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, ""
+	}
+	m.setPhase(id, PhaseSaving)
+	saved, err := m.d.Publisher.Publish(staged, dir, m.saveDir(rec.Kind))
+	if err != nil {
+		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		return File{}, "Couldn't save the file: " + err.Error()
+	}
+	m.removeStaging(id)
+	saved = filepath.ToSlash(saved)
+	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, ""
+}
+
+func (m *Manager) onEvent(id string, ev ytdlp.Event) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.jobs[id]
+	if e.rec.State != StateRunning {
+		return
+	}
+	switch ev := ev.(type) {
+	case ytdlp.ProgressEvent:
+		m.setPhaseLocked(e, PhaseDownloading)
+		p := e.tracker.Update(ev)
+		p.JobID = id
+		p.Phase = string(PhaseDownloading)
+		e.progress = &p
+	case ytdlp.PostprocessEvent:
+		m.setPhaseLocked(e, PhasePostprocessing)
+		if e.progress != nil {
+			e.progress.Phase = string(PhasePostprocessing)
+		}
+	}
+}
+
+func (m *Manager) setPhase(id string, p Phase) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.setPhaseLocked(m.jobs[id], p)
+}
+
+func (m *Manager) setPhaseLocked(e *entry, p Phase) {
+	if e.rec.Phase != nil && *e.rec.Phase == p {
+		return
+	}
+	e.rec.Phase = new(p)
+	if e.progress != nil {
+		e.progress.Phase = string(p)
+	}
+	m.put(e)
+}
+
+func (m *Manager) complete(id string, f File) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.jobs[id]
+	f.ID = m.d.NewID()
+	e.rec.Files = []File{f}
+	m.finishLocked(e, StateCompleted, "")
+}
+
+func (m *Manager) fail(id, msg string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.finishLocked(m.jobs[id], StateFailed, msg)
+}
+
+func (m *Manager) finishLocked(e *entry, s State, msg string) {
+	now := m.d.Now()
+	e.rec.State = s
+	e.rec.Error = msg
+	e.rec.Phase = nil
+	e.rec.FinishedAt = &now
+	e.progress = nil
+	m.put(e)
+}
+
+func (m *Manager) requeue(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.jobs[id]
+	e.rec.State = StateQueued
+	e.rec.Phase = nil
+	e.rec.StartedAt = nil
+	e.progress = nil
+	m.put(e)
+}
+
+func (m *Manager) removeStaging(id string) {
+	if err := m.d.Stager.Remove(id); err != nil {
+		m.log.ErrorContext(m.ctx, "remove staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+	}
+}
+
+func failureText(res ytdlp.Result) string {
+	switch {
+	case errors.Is(res.Err, ytdlp.ErrMultipleFiles):
+		return "yt-dlp reported more than one file."
+	case res.ErrorText != "":
+		return res.ErrorText
+	case res.Err != nil:
+		return "yt-dlp couldn't run."
+	case res.ExitCode == 0 || res.ExitCode == 101:
+		return "yt-dlp finished without reporting a file."
+	default:
+		return fmt.Sprintf("yt-dlp exited with code %d.", res.ExitCode)
+	}
+}
