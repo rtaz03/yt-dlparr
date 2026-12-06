@@ -13,6 +13,9 @@
     "lint": "biome ci . && npm run typecheck",
     "format": "biome format --write .",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integ": "vitest run --project integ",
+    "test:e2e": "playwright test",
     "generate": "orval --config orval.config.ts"
   },
   "dependencies": {
@@ -27,6 +30,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",

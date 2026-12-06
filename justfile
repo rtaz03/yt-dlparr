@@ -26,11 +26,23 @@ fmt:
 lint:
 	scripts/lint.sh
 
-# Run Go and web tests.
+# Run the unit and integration layers.
 test:
 	scripts/test.sh
 
-# Lint, test and build.
+# Run the unit layer: tooling tests, Go unit tests, web *.test.ts.
+test-unit:
+	scripts/test-unit.sh
+
+# Run the integration layer: Go integration/ folders, web *.integ.test.tsx.
+test-integ:
+	scripts/test-integ.sh
+
+# Run the e2e layer: Go e2e/ (when present) and the Playwright journeys.
+test-e2e:
+	scripts/test-e2e.sh
+
+# Lint, build, then the unit, integration and e2e layers.
 check:
 	scripts/check.sh
 

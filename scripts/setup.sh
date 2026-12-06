@@ -64,6 +64,12 @@ done
 npm ci --prefix web
 npm ci --prefix tools
 
+# Chromium for the Playwright journeys (just test-e2e), into Playwright's
+# per-user browser cache. CI installs it in the e2e job instead.
+if [[ "${CI:-}" != "true" ]]; then
+  (cd web && npx --no-install playwright install chromium)
+fi
+
 if [[ "${CI:-}" != "true" ]]; then
   git config core.hooksPath .githooks
   echo "setup: git hooks enabled (core.hooksPath=.githooks)"

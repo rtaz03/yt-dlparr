@@ -5,13 +5,16 @@ yt-dlparr is a self-hosted web UI and Docker image around yt-dlp: paste a URL, p
 ## Commands
 
 ```sh
-just setup   # check tools, install npm deps, set the repo's hooks path
-just dev     # Go server on the fake yt-dlp plus Vite; paste https://fixtures.invalid/audio
-just build   # build the UI, then the Go binary into bin/
-just fmt     # Biome (JSON, YAML, web) and gofumpt/goimports, in place
-just lint    # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh
-just test    # tooling tests, go test -race, then Vitest
-just check   # lint, test and build; must pass before a phase ends
+just setup       # check tools, install npm deps and Playwright's Chromium, set the repo's hooks path
+just dev         # Go server on the fake yt-dlp plus Vite; paste https://fixtures.invalid/audio
+just build       # build the UI, then the Go binary into bin/
+just fmt         # Biome (JSON, YAML, web) and gofumpt/goimports, in place
+just lint        # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh
+just test-unit   # tooling tests, Go unit tests (-race), Vitest unit project
+just test-integ  # Go tests in integration/ folders (-race), Vitest integ project
+just test-e2e    # Go e2e/ (when present), Playwright journeys against the built binary
+just test        # test-unit, then test-integ
+just check       # lint, build, then all three layers; must pass before a phase ends
 ```
 
 ## Repository layout

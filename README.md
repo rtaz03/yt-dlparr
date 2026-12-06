@@ -41,6 +41,14 @@ just check
 
 Format JSON, YAML, the web app and Go in place with `just fmt`.
 
+Tests come in three layers, per the design's Testing section; none of them runs the real yt-dlp:
+
+- `just test-unit`: tooling tests, Go unit tests and the web's `*.test.ts`. The pre-commit hook runs it after `just lint`.
+- `just test-integ`: Go tests in `integration/` folders, which run the fake yt-dlp or serve HTTP, and the web's `*.integ.test.tsx` component tests.
+- `just test-e2e`: Playwright (Chromium, installed by `just setup`) drives the built binary, with the fake yt-dlp first on `PATH`, through `scripts/e2e-server.sh`.
+
+`just test` runs the first two; `just check` runs all three after lint and build.
+
 Run the Go server on the fake yt-dlp, with the Vite dev server in front of it, then open <http://localhost:5173> and paste `https://fixtures.invalid/audio` (or `/failure`). `YTDLPARR_DEV_REAL=1 just dev` uses the `yt-dlp`, `ffmpeg` and `deno` on your `PATH` instead:
 
 ```sh

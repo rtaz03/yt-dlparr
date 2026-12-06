@@ -1,4 +1,4 @@
-package ytdlp
+package integration_test
 
 import (
 	"os/exec"
@@ -7,7 +7,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
+
+const testURL = "https://www.youtube.com/watch?v=almHxrDJeuE"
 
 func TestArgvMatchesRecorder(t *testing.T) {
 	bash, err := exec.LookPath("bash")
@@ -16,14 +20,14 @@ func TestArgvMatchesRecorder(t *testing.T) {
 	}
 	script := `source scripts/record-fixtures.sh; RF_DATA=S RF_DENO=DENO; rf_argv S/staging/JOB; printf "%s\n" "${RF_ARGV[@]}"`
 	cmd := exec.CommandContext(t.Context(), bash, "-c", script) //nolint:gosec // fixed script.
-	cmd.Dir = filepath.Join("..", "..")
+	cmd.Dir = filepath.Join("..", "..", "..")
 	out, err := cmd.Output()
 	require.NoError(t, err)
 	got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 
-	o := Options{AudioOnly: true}
-	o.ApplyDefaults(Env{AudioDir: true})
-	want := BuildArgv(ArgvConfig{
+	o := ytdlp.Options{AudioOnly: true}
+	o.ApplyDefaults(ytdlp.Env{AudioDir: true})
+	want := ytdlp.BuildArgv(ytdlp.ArgvConfig{
 		StagingDir: "S/staging/JOB",
 		CacheDir:   "S/cache/yt-dlp",
 		DenoPath:   "DENO",

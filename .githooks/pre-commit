@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Refuses a staged api/openapi.yaml change unless its regenerated code is
-# staged and clean, scans staged changes for secrets, then runs the linters.
+# staged and clean, scans staged changes for secrets, then runs the linters
+# and the unit layer.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -22,3 +23,4 @@ fi
 
 go -C tools tool gitleaks git "$PWD" --pre-commit --staged --redact --no-banner
 just lint
+just test-unit

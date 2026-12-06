@@ -1,9 +1,12 @@
-package jobs_test
+package integration_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +19,25 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
+
+const audioTemplate = "%(title)s [%(id)s].%(ext)s"
+
+func sequentialIDs() func() string {
+	var n atomic.Int64
+	return func() string { return fmt.Sprintf("job-%d", n.Add(1)) }
+}
+
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(time.Second)
+	return c.now
+}
 
 func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	bin := ytdlptest.BuildFake(t)

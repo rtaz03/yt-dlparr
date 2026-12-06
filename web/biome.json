@@ -5,7 +5,14 @@
     "enabled": false
   },
   "files": {
-    "includes": ["**", "!dist", "!node_modules", "!package-lock.json"]
+    "includes": [
+      "**",
+      "!dist",
+      "!node_modules",
+      "!package-lock.json",
+      "!test-results",
+      "!playwright-report"
+    ]
   },
   "formatter": {
     "enabled": true,
