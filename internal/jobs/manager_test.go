@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -171,6 +172,7 @@ type harness struct {
 	store    *putLog
 	stager   *fakeStager
 	pub      *fakePublisher
+	logs     *syncBuffer
 	dataDir  string
 	audioDir string
 }
@@ -181,6 +183,7 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 	h := &harness{
 		store:    &putLog{Memory: jobstore.NewMemory(), puts: map[string][]string{}},
 		pub:      &fakePublisher{},
+		logs:     &syncBuffer{},
 		dataDir:  filepath.Join(base, "data"),
 		audioDir: filepath.Join(base, "audio"),
 	}
@@ -199,6 +202,7 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 		MaxConcurrent: 2,
 		Now:           (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
 		NewID:         sequentialIDs(),
+		Logger:        slog.New(slog.NewTextHandler(h.logs, nil)),
 	}
 	for _, tw := range tweaks {
 		tw(&d)
@@ -229,6 +233,35 @@ func (h *harness) wait(t *testing.T, id string, ok func(jobs.Job) bool) jobs.Job
 func (h *harness) waitTerminal(t *testing.T, id string) jobs.Job {
 	t.Helper()
 	return h.wait(t, id, func(j jobs.Job) bool { return j.State.Terminal() })
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
+func assertStorageErrorHidesPaths(t *testing.T, h *harness, j jobs.Job, detail string) {
+	t.Helper()
+	assert.Equal(t, "Couldn't save the file. Check the server log for details.", j.Error)
+	assert.NotContains(t, j.Error, "/")
+	assert.NotContains(t, j.Error, string(filepath.Separator))
+	for _, dir := range []string{h.dataDir, h.audioDir, filepath.Join(h.dataDir, "staging")} {
+		assert.NotContains(t, j.Error, dir)
+	}
+	assert.Contains(t, h.logs.String(), detail)
+	assert.Contains(t, h.logs.String(), h.dataDir)
 }
 
 func inState(s jobs.State) func(jobs.Job) bool {
@@ -439,26 +472,27 @@ func TestStagingFailureFailsJob(t *testing.T) {
 		ran = true
 		return ytdlp.Result{}
 	}))
-	h.stager.err = errors.New("disk full")
+	h.stager.err = fmt.Errorf("mkdir %s: no space left on device", filepath.Join(h.dataDir, "staging", "job-1"))
 
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
 
 	assert.Equal(t, jobs.StateFailed, j.State)
-	assert.Equal(t, "Couldn't create the staging folder.", j.Error)
-	assert.Equal(t, jobs.ErrorCodePublish, j.ErrorCode)
+	assert.Equal(t, jobs.ErrorCodeStorage, j.ErrorCode)
+	assertStorageErrorHidesPaths(t, h, j, "no space left on device")
 	assert.False(t, ran)
 }
 
 func TestPublishFailureFailsJobAndKeepsStaging(t *testing.T) {
 	h := newHarness(t, succeed())
-	h.pub.err = errors.New("no free file name up to (999)")
+	h.pub.err = fmt.Errorf("rename %s %s: permission denied",
+		filepath.Join(h.dataDir, "staging", "job-1", stagedName), filepath.Join(h.audioDir, stagedName))
 
 	id := h.create(t, audioOptions()).ID
 	j := h.waitTerminal(t, id)
 
 	assert.Equal(t, jobs.StateFailed, j.State)
-	assert.Equal(t, "Couldn't save the file: no free file name up to (999)", j.Error)
-	assert.Equal(t, jobs.ErrorCodePublish, j.ErrorCode)
+	assert.Equal(t, jobs.ErrorCodeStorage, j.ErrorCode)
+	assertStorageErrorHidesPaths(t, h, j, "permission denied")
 	assert.Empty(t, j.Files)
 	assert.Equal(t, []string{
 		"queued", "running/downloading", "running/postprocessing", "running/saving", "failed",

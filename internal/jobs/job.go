@@ -34,7 +34,7 @@ type ErrorCode string
 const (
 	ErrorCodeYtdlp       ErrorCode = "ytdlp"
 	ErrorCodeTimeout     ErrorCode = "timeout"
-	ErrorCodePublish     ErrorCode = "publish"
+	ErrorCodeStorage     ErrorCode = "storage"
 	ErrorCodeInterrupted ErrorCode = "interrupted"
 	ErrorCodeCookiesLost ErrorCode = "cookies-lost"
 )

@@ -11,6 +11,15 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
+const (
+	errStorage       ytdlp.UserError = "Couldn't save the file. Check the server log for details."
+	errOutsideStage  ytdlp.UserError = "yt-dlp reported a file outside its staging folder."
+	errFileMissing   ytdlp.UserError = "yt-dlp's file is missing."
+	errMultipleFiles ytdlp.UserError = "yt-dlp reported more than one file."
+	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
+	errNoFile        ytdlp.UserError = "yt-dlp finished without reporting a file."
+)
+
 func (m *Manager) run(id string) {
 	defer func() {
 		m.mu.Lock()
@@ -26,7 +35,7 @@ func (m *Manager) run(id string) {
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		m.fail(id, ErrorCodePublish, "Couldn't create the staging folder.")
+		m.fail(id, ErrorCodeStorage, string(errStorage))
 		return
 	}
 
@@ -54,28 +63,28 @@ func (m *Manager) run(id string) {
 
 	f, code, msg := m.collect(id, rec, dir, res.Files[0])
 	if msg != "" {
-		m.fail(id, code, msg)
+		m.fail(id, code, string(msg))
 		return
 	}
 	m.complete(id, f)
 }
 
-func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, string) {
+func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, ytdlp.UserError) {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodePublish, "Couldn't read the staging folder."
+		return File{}, ErrorCodeStorage, errStorage
 	}
 	p, err := files.Contained(dir, staged)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeYtdlp, "yt-dlp reported a file outside its staging folder."
+		return File{}, ErrorCodeYtdlp, errOutsideStage
 	}
 	rel, err := filepath.Rel(realDir, p)
 	info, statErr := os.Lstat(p)
 	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, errors.Join(err, statErr)))
-		return File{}, ErrorCodeYtdlp, "yt-dlp's file is missing."
+		return File{}, ErrorCodeYtdlp, errFileMissing
 	}
 
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
@@ -85,7 +94,7 @@ func (m *Manager) collect(id string, rec Record, dir, staged string) (File, Erro
 	saved, err := m.d.Publisher.Publish(staged, dir, m.saveDir(rec.Kind))
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodePublish, "Couldn't save the file: " + err.Error()
+		return File{}, ErrorCodeStorage, errStorage
 	}
 	m.removeStaging(id)
 	saved = filepath.ToSlash(saved)
@@ -177,14 +186,14 @@ func (m *Manager) removeStaging(id string) {
 func failureText(res ytdlp.Result) string {
 	switch {
 	case errors.Is(res.Err, ytdlp.ErrMultipleFiles):
-		return "yt-dlp reported more than one file."
+		return string(errMultipleFiles)
 	case res.ErrorText != "":
 		return res.ErrorText
 	case res.Err != nil:
-		return "yt-dlp couldn't run."
+		return string(errCouldntRun)
 	case res.ExitCode == 0 || res.ExitCode == 101:
-		return "yt-dlp finished without reporting a file."
+		return string(errNoFile)
 	default:
-		return fmt.Sprintf("yt-dlp exited with code %d.", res.ExitCode)
+		return string(ytdlp.UserError(fmt.Sprintf("yt-dlp exited with code %d.", res.ExitCode)))
 	}
 }
