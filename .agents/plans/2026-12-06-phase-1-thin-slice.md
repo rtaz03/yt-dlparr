@@ -53,7 +53,7 @@ Recommended defaults; the plan assumes each one unless the owner overrides it.
 | D10 | Owner decided: dependency injection with consumer-declared interfaces. | A package that calls another declares the small interface it relies on, in its own package, with only the methods it calls; producers return concrete types and never declare interfaces for their callers. `main` wires the concrete types. Pure functions (argv building, URL and options validation) are called directly, and OS boundaries may be injected as function fields (`config.Check`, `files.Publisher.Link`). Wave 1 already complies; T6 and T7 follow it. |
 | D11 | Owner decided: spec-first API with oapi-codegen (latest, strict server) and Orval (latest), on the latest OpenAPI both handle. | OpenAPI 3.1.1, oapi-codegen v2.9.0, Orval 8.52.0, per the researcher's spike. New task T9. |
 | D12 | Owner decided: persistent JSONL job store behind a store pattern. | Phase 1 builds the `jobs.Store` interface and `jobstore.Memory` with a conformance suite (T6); the `JSONL` store, startup recovery and shutdown requeue are Phase 2. |
-| D13 | Owner decided: adopt the River review (R1–R8). | Crash-only attempts (cap 3), cancel as a request that waits out `saving`, no rerun after a crash while saving, `errorCode` in the v1 API, documented `startedAt`, UI duplicate guard, recorded non-goals. Phase 1: T6's shutdown requeue keeps `attempts` (fixed in T10); T11 adds nullable `errorCode` to the spec. The rest is Phase 2. |
+| D13 | Owner decided: adopt the River review (R1–R8). | Crash-only attempts (cap 3), cancel as a request that waits out `saving`, no rerun after a crash while saving, `errorCode` in the v1 API, documented `startedAt`, UI duplicate guard, recorded non-goals. Phase 1: T6's shutdown requeue keeps `attempts` (fixed in T10); T11 adds nullable `errorCode` to the spec; T7 renames its `publish` value to `storage`, which covers staging-folder and save-folder failures. The rest is Phase 2. |
 
 ## Shared interfaces
 
@@ -167,7 +167,7 @@ Wave 1 (T1–T5, T8) and wave 2 (T6, T9) are done; their detail is in the code, 
 **API**:
 
 - The design's spec rules: every value carries the tightest true constraint. At least: path and body job IDs `format: uuid`; `url` `format: uri`, `^https?://`, 1–2048; `cookies` `maxLength`; `additionalProperties: false` on `CreateJobRequest` and `Options`; SponsorBlock categories `uniqueItems`, `minItems: 1`; `minimum` on sizes, speed, ETA and `pass`; problem `status` 400–599 and `type` `format: uri-reference`; `Retry-After` `minimum: 1`.
-- `Job.errorCode`: nullable enum (`ytdlp`, `timeout`, `publish`, `interrupted`, `cookies-lost`) per the design's Job section; the manager sets `ytdlp` or `publish` in Phase 1.
+- `Job.errorCode`: nullable enum (`ytdlp`, `timeout`, `storage`, `interrupted`, `cookies-lost`) per the design's Job section; the manager sets `ytdlp` or `storage` in Phase 1.
 - `api/testdata/requests.yaml`: `CreateJobRequest` cases, each `valid: true` or `valid: false` with the expected JSON field; at least one of each per constraint, including the cross-field rules the schema can't express (marked `schema: false`, checked only by the server).
 - The form validates with the generated zod schema before submitting and shows the same inline field errors as a server 400; the server stays the authority.
 
