@@ -9,8 +9,11 @@
  * Versions reported at startup.
  */
 export interface Tools {
+  /** @minLength 1 */
   ytDlp: string;
+  /** @minLength 1 */
   ffmpeg: string;
+  /** @minLength 1 */
   deno: string;
 }
 
@@ -18,19 +21,34 @@ export interface Tools {
  * Null when the folder is not configured.
  */
 export interface SaveFolders {
-  /** @nullable */
+  /**
+   * @minLength 1
+   * @nullable
+   */
   video: string | null;
-  /** @nullable */
+  /**
+   * @minLength 1
+   * @nullable
+   */
   audio: string | null;
 }
 
 export interface Info {
+  /** @minLength 1 */
   version: string;
+  /** @minLength 1 */
   commit: string;
+  /** @minLength 1 */
   goVersion: string;
   tools: Tools;
   saveFolders: SaveFolders;
 }
+
+/**
+ * @maxLength 2048
+ * @pattern ^https?://[^\x00-\x1f\x7f-\x9f]+$
+ */
+export type VideoURL = string;
 
 export type JobKind = (typeof JobKind)[keyof typeof JobKind];
 
@@ -168,17 +186,25 @@ export interface Progress {
    * @nullable
    */
   percent: number | null;
-  /** @nullable */
+  /**
+   * @minimum 0
+   * @nullable
+   */
   downloadedBytes: number | null;
-  /** @nullable */
+  /**
+   * @minimum 0
+   * @nullable
+   */
   totalBytes: number | null;
   /**
    * Bytes per second.
+   * @minimum 0
    * @nullable
    */
   speed: number | null;
   /**
    * Seconds.
+   * @minimum 0
    * @nullable
    */
   eta: number | null;
@@ -189,12 +215,25 @@ export interface Progress {
   pass: number;
 }
 
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export const ErrorCode = {
+  ytdlp: "ytdlp",
+  timeout: "timeout",
+  publish: "publish",
+  interrupted: "interrupted",
+  "cookies-lost": "cookies-lost",
+} as const;
+
 export interface JobFile {
   id: string;
+  /** @minLength 1 */
   name: string;
+  /** @minimum 0 */
   size: number;
   /**
    * Relative to the kind's save folder, or null when not saved.
+   * @minLength 1
    * @nullable
    */
   savedPath: string | null;
@@ -205,7 +244,7 @@ export interface JobFile {
  */
 export interface Job {
   id: string;
-  url: string;
+  url: VideoURL;
   kind: JobKind;
   options: Options;
   state: JobState;
@@ -215,9 +254,12 @@ export interface Job {
   progress: Progress | null;
   /**
    * yt-dlp's error text verbatim, or a yt-dlparr message.
+   * @minLength 1
    * @nullable
    */
   error: string | null;
+  /** Null unless failed; clients key hints on it, never on `error`. */
+  errorCode: ErrorCode | null;
   createdAt: string;
   /** @nullable */
   startedAt: string | null;
@@ -225,18 +267,21 @@ export interface Job {
   finishedAt: string | null;
   /** @nullable */
   expiresAt: string | null;
-  /** Empty until the job completes; one entry in v1. */
+  /**
+   * Empty until the job completes.
+   * @maxItems 1
+   */
   files: JobFile[];
 }
 
 export interface CreateJobRequest {
-  /**
-   * One video's absolute http or https URL without control characters; playlists and channels are rejected.
-   * @maxLength 2048
-   */
-  url: string;
+  /** One video, not a playlist or channel. */
+  url: VideoURL;
   options?: Options;
-  /** A Netscape cookies.txt of at most 200 KiB, required with `options.useCookies` and refused otherwise; never stored, returned or logged. */
+  /**
+   * A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
+   * @maxLength 204800
+   */
   cookies?: string;
 }
 
@@ -245,8 +290,14 @@ export interface CreateJobRequest {
  */
 export interface Problem {
   type: string;
+  /** @minLength 1 */
   title: string;
+  /**
+   * @minimum 400
+   * @maximum 599
+   */
   status: number;
+  /** @minLength 1 */
   detail: string;
 }
 

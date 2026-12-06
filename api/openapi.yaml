@@ -144,7 +144,7 @@ paths:
           in: path
           required: true
           description: A check name, as listed by `/readyz?verbose`.
-          schema: { type: string }
+          schema: { type: string, pattern: "^[a-z0-9-]+$" }
         - $ref: "#/components/parameters/Verbose"
       responses:
         "200": { $ref: "#/components/responses/ProbeOK" }
@@ -160,13 +160,12 @@ components:
       name: jobId
       in: path
       required: true
-      description: A UUID v4.
-      schema: { type: string }
+      schema: { type: string, format: uuid }
     FileId:
       name: fileId
       in: path
       required: true
-      schema: { type: string }
+      schema: { type: string, format: uuid }
     Verbose:
       name: verbose
       in: query
@@ -177,10 +176,10 @@ components:
   headers:
     ContentDisposition:
       description: "`attachment` with an RFC 5987 `filename*`."
-      schema: { type: string }
+      schema: { type: string, pattern: "^attachment;" }
     RetryAfter:
       description: Seconds.
-      schema: { type: integer }
+      schema: { type: integer, minimum: 1 }
   responses:
     Problem:
       description: RFC 9457 problem details.
@@ -217,10 +216,10 @@ components:
       description: "`type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text."
       required: [type, title, status, detail]
       properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        detail: { type: string }
+        type: { type: string, format: uri-reference }
+        title: { type: string, minLength: 1 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, minLength: 1 }
     ValidationProblem:
       description: "`fields` holds every invalid field's message, keyed by JSON name."
       allOf:
@@ -230,14 +229,15 @@ components:
           properties:
             fields:
               type: object
-              additionalProperties: { type: string }
+              minProperties: 1
+              additionalProperties: { type: string, minLength: 1 }
     Info:
       type: object
       required: [version, commit, goVersion, tools, saveFolders]
       properties:
-        version: { type: string }
-        commit: { type: string }
-        goVersion: { type: string }
+        version: { type: string, minLength: 1 }
+        commit: { type: string, minLength: 1 }
+        goVersion: { type: string, minLength: 1 }
         tools: { $ref: "#/components/schemas/Tools" }
         saveFolders: { $ref: "#/components/schemas/SaveFolders" }
     Tools:
@@ -245,28 +245,34 @@ components:
       description: Versions reported at startup.
       required: [ytDlp, ffmpeg, deno]
       properties:
-        ytDlp: { type: string }
-        ffmpeg: { type: string }
-        deno: { type: string }
+        ytDlp: { type: string, minLength: 1 }
+        ffmpeg: { type: string, minLength: 1 }
+        deno: { type: string, minLength: 1 }
     SaveFolders:
       type: object
       description: Null when the folder is not configured.
       required: [video, audio]
       properties:
-        video: { type: [string, "null"] }
-        audio: { type: [string, "null"] }
+        video: { type: [string, "null"], minLength: 1 }
+        audio: { type: [string, "null"], minLength: 1 }
+    VideoURL:
+      type: string
+      format: uri
+      pattern: "^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$"
+      maxLength: 2048
     CreateJobRequest:
       type: object
+      additionalProperties: false
       required: [url]
       properties:
         url:
-          type: string
-          maxLength: 2048
-          description: One video's absolute http or https URL without control characters; playlists and channels are rejected.
+          $ref: "#/components/schemas/VideoURL"
+          description: One video, not a playlist or channel.
         options: { $ref: "#/components/schemas/Options" }
         cookies:
           type: string
-          description: A Netscape cookies.txt of at most 200 KiB, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
+          maxLength: 204800
+          description: A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
     VideoQuality:
       type: string
       enum: [best, "2160", "1440", "1080", "720", "480"]
@@ -298,6 +304,7 @@ components:
     Options:
       type: object
       description: Mirrored field for field by the web form; a job's `options` have the defaults applied.
+      additionalProperties: false
       properties:
         audioOnly:
           type: boolean
@@ -364,13 +371,16 @@ components:
     JobPhase:
       type: string
       enum: [downloading, postprocessing, saving]
+    ErrorCode:
+      type: string
+      enum: [ytdlp, timeout, publish, interrupted, cookies-lost]
     Progress:
       type: object
       description: The `progress` event's data, and a running job's `progress`.
       required:
         [jobId, phase, percent, downloadedBytes, totalBytes, speed, eta, pass]
       properties:
-        jobId: { type: string }
+        jobId: { type: string, format: uuid }
         phase: { $ref: "#/components/schemas/JobPhase" }
         percent:
           type: [number, "null"]
@@ -378,14 +388,16 @@ components:
           minimum: 0
           maximum: 100
           description: Rounded to one decimal.
-        downloadedBytes: { type: [integer, "null"], format: int64 }
-        totalBytes: { type: [integer, "null"], format: int64 }
+        downloadedBytes: { type: [integer, "null"], format: int64, minimum: 0 }
+        totalBytes: { type: [integer, "null"], format: int64, minimum: 0 }
         speed:
           type: [number, "null"]
           format: double
+          minimum: 0
           description: Bytes per second.
         eta:
           type: [integer, "null"]
+          minimum: 0
           description: Seconds.
         pass:
           type: integer
@@ -395,11 +407,12 @@ components:
       type: object
       required: [id, name, size, savedPath]
       properties:
-        id: { type: string }
-        name: { type: string }
-        size: { type: integer, format: int64 }
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1 }
+        size: { type: integer, format: int64, minimum: 0 }
         savedPath:
           type: [string, "null"]
+          minLength: 1
           description: Relative to the kind's save folder, or null when not saved.
     Job:
       type: object
@@ -414,6 +427,7 @@ components:
           phase,
           progress,
           error,
+          errorCode,
           createdAt,
           startedAt,
           finishedAt,
@@ -421,8 +435,8 @@ components:
           files,
         ]
       properties:
-        id: { type: string }
-        url: { type: string }
+        id: { type: string, format: uuid }
+        url: { $ref: "#/components/schemas/VideoURL" }
         kind: { $ref: "#/components/schemas/JobKind" }
         options: { $ref: "#/components/schemas/Options" }
         state: { $ref: "#/components/schemas/JobState" }
@@ -438,18 +452,25 @@ components:
             - type: "null"
         error:
           type: [string, "null"]
+          minLength: 1
           description: yt-dlp's error text verbatim, or a yt-dlparr message.
+        errorCode:
+          description: Null unless failed; clients key hints on it, never on `error`.
+          oneOf:
+            - $ref: "#/components/schemas/ErrorCode"
+            - type: "null"
         createdAt: { type: string, format: date-time }
         startedAt: { type: [string, "null"], format: date-time }
         finishedAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }
         files:
           type: array
-          description: Empty until the job completes; one entry in v1.
+          maxItems: 1
+          description: Empty until the job completes.
           items: { $ref: "#/components/schemas/JobFile" }
     JobRemoved:
       type: object
       description: The `job-removed` event's data.
       required: [id]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }

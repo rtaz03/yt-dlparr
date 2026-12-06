@@ -1,0 +1,429 @@
+- name: url only
+  valid: true
+  request:
+    url: https://www.youtube.com/watch?v=almHxrDJeuE
+
+- name: the bare form's request
+  valid: true
+  request:
+    url: https://www.youtube.com/watch?v=almHxrDJeuE
+    options: { audioOnly: true }
+
+- name: http url
+  valid: true
+  request:
+    url: http://example.com/video/1
+
+- name: short youtube link
+  valid: true
+  request:
+    url: https://youtu.be/almHxrDJeuE
+
+- name: youtube video inside a playlist
+  valid: true
+  request:
+    url: https://www.youtube.com/watch?v=almHxrDJeuE&list=PL0123456789
+
+- name: url at the 2048 limit
+  valid: true
+  fill: { url: 2048 }
+  request:
+    url: https://example.com/
+
+- name: every audio option set
+  valid: true
+  request:
+    url: https://example.com/a
+    options:
+      audioOnly: true
+      audioFormat: mp3
+      audioQuality: 0
+      embedThumbnail: true
+      embedMetadata: false
+      embedChapters: false
+      saveToServer: true
+      downloadToBrowser: false
+
+- name: audio quality at the top of its range
+  valid: true
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioFormat: opus, audioQuality: 10 }
+
+- name: every video option set
+  valid: true
+  request:
+    url: https://example.com/a
+    options:
+      videoQuality: "1080"
+      videoContainer: mkv
+      subtitles: true
+      subtitleLangs: en,pt-BR
+      sponsorblockMode: mark
+      sponsorblockCategories: [sponsor]
+
+- name: all subtitle languages
+  valid: true
+  request:
+    url: https://example.com/a
+    options: { subtitles: true, subtitleLangs: all }
+
+- name: ten subtitle languages
+  valid: true
+  request:
+    url: https://example.com/a
+    options: { subtitleLangs: "en,de,fr,es,it,pt-BR,ja,ko,zh-Hans,ru" }
+
+- name: every sponsorblock category
+  valid: true
+  request:
+    url: https://example.com/a
+    options:
+      sponsorblockMode: cut
+      sponsorblockCategories:
+        [
+          sponsor,
+          intro,
+          outro,
+          selfpromo,
+          preview,
+          filler,
+          interaction,
+          music_offtopic,
+          hook,
+        ]
+
+- name: no categories while sponsorblock is off
+  valid: true
+  request:
+    url: https://example.com/a
+    options: { sponsorblockMode: "off", sponsorblockCategories: [] }
+
+- name: cookies with useCookies
+  valid: true
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+    cookies: "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\tvalue\n"
+
+- name: cookies at the 200 KiB limit
+  valid: true
+  fill: { cookies: 204800 }
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+    cookies: "# Netscape HTTP Cookie File\n"
+
+- name: no url
+  valid: false
+  field: url
+  request:
+    options: { audioOnly: true }
+
+- name: empty url
+  valid: false
+  field: url
+  request:
+    url: ""
+
+- name: url not a string
+  valid: false
+  field: url
+  request:
+    url: 42
+
+- name: ftp url
+  valid: false
+  field: url
+  request:
+    url: ftp://example.com/a.mp3
+
+- name: url without a scheme
+  valid: false
+  field: url
+  request:
+    url: www.youtube.com/watch?v=almHxrDJeuE
+
+- name: url with a control character
+  valid: false
+  field: url
+  request:
+    url: "https://example.com/a\x07b"
+
+- name: url over 2048 characters
+  valid: false
+  field: url
+  fill: { url: 2049 }
+  request:
+    url: https://example.com/
+
+- name: unknown request field
+  valid: false
+  field: priority
+  request:
+    url: https://example.com/a
+    priority: high
+
+- name: options not an object
+  valid: false
+  field: options
+  request:
+    url: https://example.com/a
+    options: mp3
+
+- name: unknown option
+  valid: false
+  field: format
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, format: bestaudio }
+
+- name: audioOnly not a boolean
+  valid: false
+  field: audioOnly
+  request:
+    url: https://example.com/a
+    options: { audioOnly: "yes" }
+
+- name: unknown video quality
+  valid: false
+  field: videoQuality
+  request:
+    url: https://example.com/a
+    options: { videoQuality: "999" }
+
+- name: video quality as a number
+  valid: false
+  field: videoQuality
+  request:
+    url: https://example.com/a
+    options: { videoQuality: 1080 }
+
+- name: unknown video container
+  valid: false
+  field: videoContainer
+  request:
+    url: https://example.com/a
+    options: { videoContainer: avi }
+
+- name: unknown audio format
+  valid: false
+  field: audioFormat
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioFormat: aac }
+
+- name: audio quality below 0
+  valid: false
+  field: audioQuality
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioQuality: -1 }
+
+- name: audio quality above 10
+  valid: false
+  field: audioQuality
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioQuality: 11 }
+
+- name: audio quality not a whole number
+  valid: false
+  field: audioQuality
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioQuality: 2.5 }
+
+- name: embedThumbnail not a boolean
+  valid: false
+  field: embedThumbnail
+  request:
+    url: https://example.com/a
+    options: { embedThumbnail: "true" }
+
+- name: embedMetadata not a boolean
+  valid: false
+  field: embedMetadata
+  request:
+    url: https://example.com/a
+    options: { embedMetadata: 1 }
+
+- name: embedChapters not a boolean
+  valid: false
+  field: embedChapters
+  request:
+    url: https://example.com/a
+    options: { embedChapters: "no" }
+
+- name: subtitles not a boolean
+  valid: false
+  field: subtitles
+  request:
+    url: https://example.com/a
+    options: { subtitles: "on" }
+
+- name: upper-case subtitle language
+  valid: false
+  field: subtitleLangs
+  request:
+    url: https://example.com/a
+    options: { subtitleLangs: EN }
+
+- name: eleven subtitle languages
+  valid: false
+  field: subtitleLangs
+  request:
+    url: https://example.com/a
+    options: { subtitleLangs: "en,de,fr,es,it,pt,ja,ko,zh,ru,nl" }
+
+- name: subtitle languages with a space
+  valid: false
+  field: subtitleLangs
+  request:
+    url: https://example.com/a
+    options: { subtitleLangs: "en, de" }
+
+- name: unknown sponsorblock mode
+  valid: false
+  field: sponsorblockMode
+  request:
+    url: https://example.com/a
+    options: { sponsorblockMode: skip }
+
+- name: unknown sponsorblock category
+  valid: false
+  field: sponsorblockCategories
+  request:
+    url: https://example.com/a
+    options: { sponsorblockMode: cut, sponsorblockCategories: [ads] }
+
+- name: repeated sponsorblock category
+  valid: false
+  zod: false
+  field: sponsorblockCategories
+  request:
+    url: https://example.com/a
+    options:
+      { sponsorblockMode: cut, sponsorblockCategories: [sponsor, sponsor] }
+
+- name: sponsorblock categories not a list
+  valid: false
+  field: sponsorblockCategories
+  request:
+    url: https://example.com/a
+    options: { sponsorblockCategories: sponsor }
+
+- name: useCookies not a boolean
+  valid: false
+  field: useCookies
+  request:
+    url: https://example.com/a
+    options: { useCookies: "true" }
+
+- name: saveToServer not a boolean
+  valid: false
+  field: saveToServer
+  request:
+    url: https://example.com/a
+    options: { saveToServer: "true" }
+
+- name: downloadToBrowser not a boolean
+  valid: false
+  field: downloadToBrowser
+  request:
+    url: https://example.com/a
+    options: { downloadToBrowser: 0 }
+
+- name: cookies not a string
+  valid: false
+  field: cookies
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+    cookies: { name: value }
+
+- name: cookies over 200 KiB
+  valid: false
+  field: cookies
+  fill: { cookies: 204801 }
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+    cookies: "# Netscape HTTP Cookie File\n"
+
+- name: youtube playlist
+  valid: false
+  schema: false
+  field: url
+  request:
+    url: https://www.youtube.com/playlist?list=PL0123456789
+
+- name: youtube channel handle
+  valid: false
+  schema: false
+  field: url
+  request:
+    url: https://www.youtube.com/@example
+
+- name: url without a host
+  valid: false
+  schema: false
+  field: url
+  request:
+    url: https:///watch?v=almHxrDJeuE
+
+- name: audio quality with flac
+  valid: false
+  schema: false
+  field: audioQuality
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioFormat: flac, audioQuality: 5 }
+
+- name: thumbnail in wav
+  valid: false
+  schema: false
+  field: embedThumbnail
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioFormat: wav, embedThumbnail: true }
+
+- name: thumbnail in webm
+  valid: false
+  schema: false
+  field: embedThumbnail
+  request:
+    url: https://example.com/a
+    options: { videoContainer: webm, embedThumbnail: true }
+
+- name: no categories with cut
+  valid: false
+  schema: false
+  field: sponsorblockCategories
+  request:
+    url: https://example.com/a
+    options: { sponsorblockMode: cut, sponsorblockCategories: [] }
+
+- name: both delivery toggles off
+  valid: false
+  schema: false
+  field: downloadToBrowser
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, saveToServer: false, downloadToBrowser: false }
+
+- name: useCookies without cookies
+  valid: false
+  schema: false
+  field: useCookies
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+
+- name: cookies without useCookies
+  valid: false
+  schema: false
+  field: useCookies
+  request:
+    url: https://example.com/a
+    cookies: "# Netscape HTTP Cookie File\n"

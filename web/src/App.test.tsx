@@ -12,12 +12,26 @@ const baseJob: Job = {
   phase: null,
   progress: null,
   error: null,
+  errorCode: null,
   createdAt: "2026-12-06T10:00:00Z",
   startedAt: null,
   finishedAt: null,
   expiresAt: null,
   files: [],
 };
+
+const notHTTPError = "Enter a full http:// or https:// URL.";
+const playlistURL = "https://www.youtube.com/playlist?list=PL0123456789";
+const playlistError =
+  "Playlists and channels aren't supported yet. Paste a single video's URL.";
+
+function expectURLError(message: string) {
+  const input = screen.getByLabelText("Video URL");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  const shown = screen.getByText(message);
+  expect(input.getAttribute("aria-describedby")).toContain(shown.id);
+  expect(input).toHaveAccessibleDescription(message);
+}
 
 function job(patch: Partial<Job>): Job {
   return { ...baseJob, ...patch };
@@ -109,24 +123,40 @@ describe("App", () => {
     });
   });
 
-  it("shows a url field error with aria-invalid and aria-describedby", async () => {
-    mockApi(
+  it("shows the server's url field error with aria-invalid and aria-describedby", async () => {
+    const fetchMock = mockApi(
       jsonResponse(400, {
         type: "about:blank",
         title: "Bad Request",
         status: 400,
         detail: "Some fields are invalid.",
-        fields: { url: "Enter an http or https URL." },
+        fields: { url: playlistError },
       }),
     );
     render(<App />);
-    await submit("ftp://example.com");
+    await submit(playlistURL);
 
-    const input = screen.getByLabelText("Video URL");
-    expect(input).toHaveAttribute("aria-invalid", "true");
-    const message = screen.getByText("Enter an http or https URL.");
-    expect(input.getAttribute("aria-describedby")).toContain(message.id);
-    expect(input).toHaveAccessibleDescription("Enter an http or https URL.");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expectURLError(playlistError);
+  });
+
+  it.each([
+    ["an ftp url", "ftp://example.com/a.mp3", notHTTPError],
+    ["a url without a scheme", "www.youtube.com/watch?v=1", notHTTPError],
+    ["an empty url", "", "Enter a video URL."],
+    [
+      "a url over 2048 characters",
+      `https://example.com/${"a".repeat(2029)}`,
+      "The URL is too long (at most 2048 bytes).",
+    ],
+  ])("refuses %s before making a request", async (_, url, message) => {
+    const fetchMock = mockApi(jsonResponse(201, baseJob));
+    render(<App />);
+    await submit(url);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expectURLError(message);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("clears the field error on a later successful submit", async () => {
@@ -141,7 +171,7 @@ describe("App", () => {
               title: "Bad Request",
               status: 400,
               detail: "Some fields are invalid.",
-              fields: { url: "Enter an http or https URL." },
+              fields: { url: playlistError },
             }),
           );
         }
@@ -149,13 +179,11 @@ describe("App", () => {
       }),
     );
     render(<App />);
-    await submit("bad");
+    await submit(playlistURL);
     await submit("https://example.com/watch?v=1");
     const input = screen.getByLabelText("Video URL");
     expect(input).not.toHaveAttribute("aria-invalid", "true");
-    expect(
-      screen.queryByText("Enter an http or https URL."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(playlistError)).not.toBeInTheDocument();
   });
 
   it("shows the error message for other failures", async () => {

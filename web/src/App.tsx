@@ -1,11 +1,13 @@
 import { type FormEvent, useEffect, useId, useState } from "react";
 import {
+  type CreateJobRequest,
   createJob,
   fileUrl,
   getJob,
   type Job,
   ProblemError,
 } from "@/api/client.ts";
+import { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -28,6 +30,33 @@ function isTerminal(job: Job): boolean {
     job.state === "failed" ||
     job.state === "cancelled"
   );
+}
+
+// The server's messages for the url field, so an error reads the same whether
+// the form or the server catches it. The server stays the authority.
+function urlMessage(url: string, tooLong: boolean): string {
+  if (url === "") return "Enter a video URL.";
+  if (tooLong) return "The URL is too long (at most 2048 bytes).";
+  return "Enter a full http:// or https:// URL.";
+}
+
+// localFieldErrors checks the request against the spec's zod schema and
+// returns the invalid fields keyed by JSON name, as a server 400 would.
+function localFieldErrors(req: CreateJobRequest): Record<string, string> {
+  const issues = CreateJobBody.safeParse(req).error?.issues ?? [];
+  const fields: Record<string, string> = {};
+  for (const issue of issues) {
+    const name = issue.path.filter((p) => typeof p === "string").at(-1);
+    if (typeof name !== "string" || name in fields) continue;
+    fields[name] = issue.message;
+  }
+  if (fields.url !== undefined) {
+    const tooLong = issues.some(
+      (i) => i.code === "too_big" && i.path.at(-1) === "url",
+    );
+    fields.url = urlMessage(req.url, tooLong);
+  }
+  return fields;
 }
 
 function errorMessage(err: unknown): string {
@@ -79,12 +108,18 @@ export default function App() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSubmitting(true);
     setUrlError(null);
     setFormError(null);
     setJob(null);
+    const req: CreateJobRequest = { url, options: { audioOnly: true } };
+    const invalid = localFieldErrors(req);
+    if (invalid.url) {
+      setUrlError(invalid.url);
+      return;
+    }
+    setSubmitting(true);
     try {
-      setJob(await createJob({ url, options: { audioOnly: true } }));
+      setJob(await createJob(req));
     } catch (err) {
       if (err instanceof ProblemError && err.fields.url) {
         setUrlError(err.fields.url);

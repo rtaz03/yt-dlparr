@@ -13,7 +13,8 @@ export default defineConfig({
       target: "./src/api/gen/api.ts",
       client: "fetch",
       mode: "tags-split",
-      clean: true,
+      // The zod target below writes into gen/zod and cleans it itself.
+      clean: ["!zod/**"],
       // Every generated file carries Orval's header; the index files would not.
       indexFiles: false,
       formatter: "biome",
@@ -22,6 +23,24 @@ export default defineConfig({
       override: {
         mutator: { path: "./src/api/fetch.ts", name: "apiFetch" },
       },
+    },
+  },
+  // Zod schemas from the same spec, so the form validates as the spec does
+  // before submitting. The server stays the authority.
+  zod: {
+    input: {
+      target: "../api/openapi.yaml",
+      filters: { tags: ["info", "jobs"] },
+    },
+    output: {
+      target: "./src/api/gen/zod/api.ts",
+      client: "zod",
+      mode: "tags-split",
+      clean: true,
+      indexFiles: false,
+      formatter: "biome",
+      // additionalProperties: false becomes a strict object only when asked.
+      override: { zod: { strict: { body: true } } },
     },
   },
 });

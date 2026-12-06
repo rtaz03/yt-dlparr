@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AudioFormat.
@@ -41,6 +42,33 @@ func (e AudioFormat) Valid() bool {
 	case AudioFormatOpus:
 		return true
 	case AudioFormatWav:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ErrorCode.
+const (
+	CookiesLost ErrorCode = "cookies-lost"
+	Interrupted ErrorCode = "interrupted"
+	Publish     ErrorCode = "publish"
+	Timeout     ErrorCode = "timeout"
+	Ytdlp       ErrorCode = "ytdlp"
+)
+
+// Valid indicates whether the value is a known member of the ErrorCode enum.
+func (e ErrorCode) Valid() bool {
+	switch e {
+	case CookiesLost:
+		return true
+	case Interrupted:
+		return true
+	case Publish:
+		return true
+	case Timeout:
+		return true
+	case Ytdlp:
 		return true
 	default:
 		return false
@@ -229,15 +257,18 @@ type AudioFormat string
 
 // CreateJobRequest defines model for CreateJobRequest.
 type CreateJobRequest struct {
-	// Cookies A Netscape cookies.txt of at most 200 KiB, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
+	// Cookies A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
 	Cookies *string `json:"cookies,omitempty"`
 
 	// Options Mirrored field for field by the web form; a job's `options` have the defaults applied.
 	Options *Options `json:"options,omitempty"`
 
-	// Url One video's absolute http or https URL without control characters; playlists and channels are rejected.
-	Url string `json:"url"`
+	// Url One video, not a playlist or channel.
+	Url VideoURL `json:"url"`
 }
+
+// ErrorCode defines model for ErrorCode.
+type ErrorCode string
 
 // Info defines model for Info.
 type Info struct {
@@ -257,14 +288,17 @@ type Job struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// Error yt-dlp's error text verbatim, or a yt-dlparr message.
-	Error     *string    `json:"error"`
+	Error *string `json:"error"`
+
+	// ErrorCode Null unless failed; clients key hints on it, never on `error`.
+	ErrorCode *ErrorCode `json:"errorCode"`
 	ExpiresAt *time.Time `json:"expiresAt"`
 
-	// Files Empty until the job completes; one entry in v1.
-	Files      []JobFile  `json:"files"`
-	FinishedAt *time.Time `json:"finishedAt"`
-	Id         string     `json:"id"`
-	Kind       JobKind    `json:"kind"`
+	// Files Empty until the job completes.
+	Files      []JobFile          `json:"files"`
+	FinishedAt *time.Time         `json:"finishedAt"`
+	Id         openapi_types.UUID `json:"id"`
+	Kind       JobKind            `json:"kind"`
 
 	// Options Mirrored field for field by the web form; a job's `options` have the defaults applied.
 	Options Options `json:"options"`
@@ -276,13 +310,13 @@ type Job struct {
 	Progress  *Progress  `json:"progress"`
 	StartedAt *time.Time `json:"startedAt"`
 	State     JobState   `json:"state"`
-	Url       string     `json:"url"`
+	Url       VideoURL   `json:"url"`
 }
 
 // JobFile defines model for JobFile.
 type JobFile struct {
-	Id   string `json:"id"`
-	Name string `json:"name"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
 
 	// SavedPath Relative to the kind's save folder, or null when not saved.
 	SavedPath *string `json:"savedPath"`
@@ -297,7 +331,7 @@ type JobPhase string
 
 // JobRemoved The `job-removed` event's data.
 type JobRemoved struct {
-	Id string `json:"id"`
+	Id openapi_types.UUID `json:"id"`
 }
 
 // JobState defines model for JobState.
@@ -354,8 +388,8 @@ type Progress struct {
 	DownloadedBytes *int64 `json:"downloadedBytes"`
 
 	// Eta Seconds.
-	Eta   *int   `json:"eta"`
-	JobId string `json:"jobId"`
+	Eta   *int               `json:"eta"`
+	JobId openapi_types.UUID `json:"jobId"`
 
 	// Pass Increments when the format changes (video, then audio).
 	Pass int `json:"pass"`
@@ -403,11 +437,14 @@ type VideoContainer string
 // VideoQuality A preference, not a cap; N prefers the largest format at or below N.
 type VideoQuality string
 
+// VideoURL defines model for VideoURL.
+type VideoURL = string
+
 // FileId defines model for FileId.
-type FileId = string
+type FileId = openapi_types.UUID
 
 // JobId defines model for JobId.
-type JobId = string
+type JobId = openapi_types.UUID
 
 // Verbose defines model for Verbose.
 type Verbose = string
@@ -518,7 +555,7 @@ func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request
 	// ------------- Path parameter "jobId" -------------
 	var jobId JobId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "jobId", r.PathValue("jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", r.PathValue("jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
 		return
@@ -544,7 +581,7 @@ func (siw *ServerInterfaceWrapper) GetJobFile(w http.ResponseWriter, r *http.Req
 	// ------------- Path parameter "jobId" -------------
 	var jobId JobId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "jobId", r.PathValue("jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", r.PathValue("jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
 		return
@@ -553,7 +590,7 @@ func (siw *ServerInterfaceWrapper) GetJobFile(w http.ResponseWriter, r *http.Req
 	// ------------- Path parameter "fileId" -------------
 	var fileId FileId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "fileId", r.PathValue("fileId"), &fileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "fileId", r.PathValue("fileId"), &fileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fileId", Err: err})
 		return
