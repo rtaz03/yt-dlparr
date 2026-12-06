@@ -11,6 +11,15 @@ export default defineConfig({
     },
   },
   server: {
+    // Vite serves only web/ by default; the contract test imports the shared
+    // request table from api/testdata. Without this it passes only from
+    // Vitest's transform cache, and fails on a clean clone or any edit.
+    fs: {
+      allow: [
+        import.meta.dirname,
+        path.resolve(import.meta.dirname, "../api/testdata"),
+      ],
+    },
     proxy: {
       "/api": "http://localhost:8080",
       "/livez": "http://localhost:8080",

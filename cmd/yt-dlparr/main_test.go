@@ -2,55 +2,104 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestRun(t *testing.T) {
-	t.Parallel()
+type runResult struct {
+	code   int
+	stdout string
+	logs   string
+}
 
-	tests := []struct {
-		name       string
-		args       []string
-		wantCode   int
-		wantStdout string
-		wantStderr string
-	}{
-		{
-			name:       "version",
-			args:       []string{"--version"},
-			wantCode:   0,
-			wantStdout: "yt-dlparr dev\n",
-		},
-		{
-			name:       "no args",
-			args:       nil,
-			wantCode:   2,
-			wantStderr: "yt-dlparr: not implemented yet",
-		},
-		{
-			name:       "unknown flag",
-			args:       []string{"--bogus"},
-			wantCode:   2,
-			wantStderr: "Usage",
-		},
+func runWith(t *testing.T, args []string, envs map[string]string, lookPath func(string) (string, error)) runResult {
+	t.Helper()
+	var stdout, logs bytes.Buffer
+	if lookPath == nil {
+		lookPath = func(name string) (string, error) { return "", errors.New(name + " not here") }
 	}
+	code := run(t.Context(), runEnv{
+		args:     args,
+		getenv:   func(k string) string { return envs[k] },
+		stdout:   &stdout,
+		log:      slog.New(slog.NewTextHandler(&logs, nil)),
+		lookPath: lookPath,
+		version: func(context.Context, string, ...string) (string, error) {
+			return "1.0", nil
+		},
+	})
+	return runResult{code: code, stdout: stdout.String(), logs: logs.String()}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+func TestVersion(t *testing.T) {
+	r := runWith(t, []string{"--version"}, nil, nil)
+	assert.Equal(t, 0, r.code)
+	assert.Equal(t, "yt-dlparr dev\n", r.stdout)
+}
 
-			var stdout, stderr bytes.Buffer
-			code := run(tt.args, &stdout, &stderr)
+func TestHelp(t *testing.T) {
+	r := runWith(t, []string{"--help"}, nil, nil)
+	assert.Equal(t, 0, r.code)
+	assert.Contains(t, r.stdout, "-video-dir")
+	assert.Contains(t, r.stdout, "YTDLPARR_VIDEO_DIR")
+}
 
-			assert.Equal(t, tt.wantCode, code)
-			if tt.wantStdout != "" {
-				assert.Equal(t, tt.wantStdout, stdout.String())
-			} else {
-				assert.Empty(t, stdout.String())
-			}
-			assert.Contains(t, stderr.String(), tt.wantStderr)
-		})
+func TestBadConfigLogsEverySettingError(t *testing.T) {
+	r := runWith(t, nil, map[string]string{
+		"YTDLPARR_PORT":           "0",
+		"YTDLPARR_MAX_CONCURRENT": "many",
+		"YTDLPARR_AUDIO_TEMPLATE": "/abs/%(title)s.%(ext)s",
+	}, nil)
+	assert.Equal(t, 2, r.code)
+	assert.Empty(t, r.stdout)
+	lines := strings.Split(strings.TrimSpace(r.logs), "\n")
+	require.Len(t, lines, 3, r.logs)
+	for i, setting := range []string{"YTDLPARR_PORT", "YTDLPARR_AUDIO_TEMPLATE", "YTDLPARR_MAX_CONCURRENT"} {
+		assert.Contains(t, lines[i], "level=ERROR")
+		assert.Contains(t, lines[i], `msg="invalid setting"`)
+		assert.Contains(t, lines[i], setting)
 	}
+}
+
+func TestUnknownFlag(t *testing.T) {
+	r := runWith(t, []string{"--bogus"}, nil, nil)
+	assert.Equal(t, 2, r.code)
+	assert.Contains(t, r.logs, "bogus")
+}
+
+func TestFailedStartupChecksLogEveryProblem(t *testing.T) {
+	data := t.TempDir()
+	lookPath := func(name string) (string, error) {
+		if name == "ffmpeg" || name == "deno" {
+			return "", errors.New("not found")
+		}
+		return filepath.Join("/opt", name), nil
+	}
+	r := runWith(t, nil, map[string]string{"YTDLPARR_DATA_DIR": data, "YTDLPARR_AUDIO_DIR": filepath.Join(data, "missing")}, lookPath)
+	assert.Equal(t, 1, r.code)
+	lines := strings.Split(strings.TrimSpace(r.logs), "\n")
+	require.Len(t, lines, 3, r.logs)
+	assert.Contains(t, lines[0], "YTDLPARR_AUDIO_DIR")
+	assert.Contains(t, lines[1], "ffmpeg not found on PATH")
+	assert.Contains(t, lines[2], "deno not found on PATH")
+	for _, l := range lines {
+		assert.Contains(t, l, `msg="startup check failed"`)
+	}
+}
+
+func TestChildEnvKeepsOnlyTheMinimalVariables(t *testing.T) {
+	got := childEnv(func(k string) string {
+		return map[string]string{
+			"PATH": "/bin", "HOME": "/data/home", "LANG": "C.UTF-8", "TMPDIR": "/tmp",
+			"YTDLPARR_PORT": "8080", "AWS_SECRET_ACCESS_KEY": "x",
+		}[k]
+	})
+	assert.Equal(t, []string{"PATH=/bin", "HOME=/data/home", "LANG=C.UTF-8", "TMPDIR=/tmp"}, got)
 }

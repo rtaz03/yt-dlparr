@@ -1,0 +1,205 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const audioJob = `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`
+
+func TestContentTypeIsChecked(t *testing.T) {
+	for _, tt := range []struct {
+		contentType string
+		status      int
+	}{
+		{"application/json", http.StatusCreated},
+		{"application/json; charset=utf-8", http.StatusCreated},
+		{"Application/JSON", http.StatusCreated},
+		{"text/plain", http.StatusUnsupportedMediaType},
+		{"application/x-www-form-urlencoded", http.StatusUnsupportedMediaType},
+		{"multipart/form-data; boundary=x", http.StatusUnsupportedMediaType},
+		{"", http.StatusUnsupportedMediaType},
+		{"application/json;;", http.StatusUnsupportedMediaType},
+	} {
+		t.Run(tt.contentType, func(t *testing.T) {
+			h := newHarness(t)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(audioJob))
+			if tt.contentType != "" {
+				r.Header.Set("Content-Type", tt.contentType)
+			}
+			w := h.do(r)
+			if tt.status != http.StatusCreated {
+				requireProblem(t, w, tt.status)
+				assert.Empty(t, h.jobs.createCalls())
+				return
+			}
+			assert.Equal(t, tt.status, w.Code, w.Body.String())
+		})
+	}
+}
+
+func TestCrossOriginWritesAreRefused(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		headers map[string]string
+		status  int
+	}{
+		{"same origin", map[string]string{"Sec-Fetch-Site": "same-origin"}, http.StatusCreated},
+		{"no browser headers", nil, http.StatusCreated},
+		{"cross-site fetch", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"same-site fetch", map[string]string{"Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
+		{"foreign origin", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"matching origin", map[string]string{"Origin": "http://example.com"}, http.StatusCreated},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(audioJob))
+			r.Header.Set("Content-Type", "application/json")
+			for k, v := range tt.headers {
+				r.Header.Set(k, v)
+			}
+			w := h.do(r)
+			if tt.status == http.StatusForbidden {
+				requireProblem(t, w, tt.status)
+				assert.Empty(t, h.jobs.createCalls())
+				return
+			}
+			assert.Equal(t, tt.status, w.Code, w.Body.String())
+		})
+	}
+}
+
+func TestHostCheck(t *testing.T) {
+	allowed := func(d *Deps) { d.AllowedHosts = []string{"yt.example", "nas.local:8080", "[::1]"} }
+	for _, tt := range []struct {
+		host, path string
+		status     int
+	}{
+		{"yt.example", "/api/info", http.StatusOK},
+		{"YT.example:8080", "/api/info", http.StatusOK},
+		{"nas.local:8080", "/api/info", http.StatusOK},
+		{"nas.local:9090", "/api/info", http.StatusForbidden},
+		{"nas.local", "/api/info", http.StatusForbidden},
+		{"[::1]:8080", "/api/info", http.StatusOK},
+		{"evil.example", "/api/info", http.StatusForbidden},
+		{"evil.example", "/", http.StatusForbidden},
+		{"evil.example", "/api/nope", http.StatusForbidden},
+		{"evil.example", "/livez", http.StatusOK},
+		{"evil.example", "/readyz", http.StatusOK},
+		{"evil.example", "/readyz/startup", http.StatusOK},
+		{"192.168.1.20:8080", "/livez", http.StatusOK},
+	} {
+		t.Run(tt.host+tt.path, func(t *testing.T) {
+			h := newHarness(t, allowed)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
+			r.Host = tt.host
+			w := h.do(r)
+			if tt.status == http.StatusForbidden {
+				requireProblem(t, w, tt.status)
+				return
+			}
+			assert.Equal(t, tt.status, w.Code, w.Body.String())
+		})
+	}
+
+	t.Run("any host when unset", func(t *testing.T) {
+		h := newHarness(t)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
+		r.Host = "anything.example"
+		assert.Equal(t, http.StatusOK, h.do(r).Code)
+	})
+}
+
+func TestBodyLimit(t *testing.T) {
+	const limit = 262144
+	big := `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}, "cookies": "` + strings.Repeat("a", limit) + `"}`
+
+	t.Run("declared length over the limit", func(t *testing.T) {
+		h := newHarness(t)
+		w := h.postJob(big)
+		requireProblem(t, w, http.StatusRequestEntityTooLarge)
+		assert.Empty(t, h.jobs.createCalls())
+	})
+	t.Run("unknown length over the limit", func(t *testing.T) {
+		h := newHarness(t)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", io.MultiReader(strings.NewReader(big)))
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", "application/json")
+		w := h.do(r)
+		requireProblem(t, w, http.StatusRequestEntityTooLarge)
+		assert.Empty(t, h.jobs.createCalls())
+	})
+	t.Run("default limit on other routes", func(t *testing.T) {
+		h := newHarness(t)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", strings.NewReader(strings.Repeat("a", 16385)))
+		requireProblem(t, h.do(r), http.StatusRequestEntityTooLarge)
+	})
+	t.Run("at the limit", func(t *testing.T) {
+		h := newHarness(t)
+		body := `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}, "cookies": "`
+		body += strings.Repeat("a", limit-len(body)-2) + `"}`
+		require.Len(t, body, limit)
+		w := h.postJob(body)
+		p := requireProblem(t, w, http.StatusBadRequest)
+		assert.Contains(t, p.Fields, "cookies")
+	})
+}
+
+func TestRequiresReady(t *testing.T) {
+	notReady := func(d *Deps) {
+		d.Ready = append(d.Ready, ReadyCheck{Name: "shutdown", Check: func(context.Context) error { return errors.New("shutting down") }})
+	}
+	h := newHarness(t, notReady)
+	w := h.postJob(audioJob)
+	requireProblem(t, w, http.StatusServiceUnavailable)
+	assert.Equal(t, "5", w.Header().Get("Retry-After"))
+	assert.Empty(t, h.jobs.createCalls())
+
+	assert.Equal(t, http.StatusOK, h.get("/api/jobs").Code)
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	cleared bool
+}
+
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	d.cleared = t.IsZero()
+	return nil
+}
+
+func TestStreamingRoutesClearTheWriteDeadline(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.mp3")
+	require.NoError(t, os.WriteFile(p, []byte("data"), 0o600))
+	h := newHarness(t, func(d *Deps) { d.FileRoots = []string{dir} })
+	h.jobs.paths[jobID+"/"+fileID] = p
+
+	for path, want := range map[string]bool{
+		"/api/jobs/" + jobID + "/files/" + fileID: true,
+		"/api/jobs": false,
+		"/":         false,
+	} {
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		h.handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		assert.Equal(t, want, w.cleared, path)
+	}
+}
+
+func TestEveryResponseSetsNosniff(t *testing.T) {
+	h := newHarness(t)
+	for _, path := range []string{"/api/info", "/api/nope", "/", "/livez"} {
+		assert.Equal(t, "nosniff", h.get(path).Header().Get("X-Content-Type-Options"), path)
+	}
+}

@@ -1,0 +1,101 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+)
+
+var errNotServable = errors.New("httpapi: file is outside every file root or not a regular file")
+
+func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.JobId, fileID api.FileId) {
+	p, err := s.jobs.FilePath(r.Context(), jobID.String(), fileID.String())
+	switch {
+	case errors.Is(err, jobs.ErrNotFound):
+		writeProblem(w, http.StatusNotFound, errNoFile)
+		return
+	case errors.Is(err, jobs.ErrMissing):
+		writeMissing(w)
+		return
+	case err != nil:
+		s.hooks.responseError(w, r, err)
+		return
+	}
+
+	f, err := openContained(s.roots, p)
+	if err != nil {
+		s.hooks.log.WarnContext(r.Context(), "file not served", slog.String(logKeyPath, r.URL.Path), slog.Any(logKeyErr, err))
+		writeMissing(w)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		writeMissing(w)
+		return
+	}
+	name := filepath.Base(p)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", contentDisposition(name))
+	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+func writeMissing(w http.ResponseWriter) {
+	writeJSONProblem(w, http.StatusGone, api.Problem{
+		Type: typeMissing, Title: "File missing", Status: http.StatusGone, Detail: string(errFileMissing),
+	})
+}
+
+func openContained(roots []string, p string) (*os.File, error) {
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		resolved, err := files.Contained(root, p)
+		if err != nil {
+			continue
+		}
+		realRoot, err := files.Contained(root, root)
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(realRoot, resolved)
+		if err != nil || rel == "." {
+			continue
+		}
+		return os.OpenInRoot(realRoot, rel)
+	}
+	return nil, errNotServable
+}
+
+func contentDisposition(name string) string {
+	var fallback, encoded strings.Builder
+	for _, c := range name {
+		switch {
+		case c < 0x20 || c == 0x7f || c > 0x7e || c == '"' || c == '\\':
+			fallback.WriteByte('_')
+		default:
+			fallback.WriteRune(c)
+		}
+	}
+	for _, b := range []byte(name) {
+		if isAttrChar(b) {
+			encoded.WriteByte(b)
+		} else {
+			fmt.Fprintf(&encoded, "%%%02X", b)
+		}
+	}
+	return `attachment; filename="` + fallback.String() + `"; filename*=UTF-8''` + encoded.String()
+}
+
+func isAttrChar(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || strings.IndexByte("!#$&+-.^_`|~", b) >= 0
+}

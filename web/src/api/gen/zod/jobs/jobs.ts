@@ -207,7 +207,7 @@ export const ListJobsResponseItem = zod
         zod.enum([
           "ytdlp",
           "timeout",
-          "publish",
+          "storage",
           "interrupted",
           "cookies-lost",
         ]),
@@ -571,7 +571,7 @@ export const CreateJobResponse = zod
         zod.enum([
           "ytdlp",
           "timeout",
-          "publish",
+          "storage",
           "interrupted",
           "cookies-lost",
         ]),
@@ -808,7 +808,7 @@ export const GetJobResponse = zod
         zod.enum([
           "ytdlp",
           "timeout",
-          "publish",
+          "storage",
           "interrupted",
           "cookies-lost",
         ]),

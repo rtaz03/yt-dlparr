@@ -41,7 +41,7 @@ just check
 
 Format JSON, YAML, the web app and Go in place with `just fmt`.
 
-Run the web UI's dev server (the Go server joins in Phase 1):
+Run the Go server on the fake yt-dlp, with the Vite dev server in front of it, then open <http://localhost:5173> and paste `https://fixtures.invalid/audio` (or `/failure`). `YTDLPARR_DEV_REAL=1 just dev` uses the `yt-dlp`, `ffmpeg` and `deno` on your `PATH` instead:
 
 ```sh
 just dev

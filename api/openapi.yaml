@@ -192,7 +192,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
     NotReadyProblem:
-      description: The server is starting or shutting down.
+      description: Not ready, as `/readyz` reports.
       headers:
         Retry-After: { $ref: "#/components/headers/RetryAfter" }
       content:
@@ -221,11 +221,10 @@ components:
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, minLength: 1 }
     ValidationProblem:
-      description: "`fields` holds every invalid field's message, keyed by JSON name."
+      description: "`fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object."
       allOf:
         - $ref: "#/components/schemas/Problem"
         - type: object
-          required: [fields]
           properties:
             fields:
               type: object
@@ -373,7 +372,7 @@ components:
       enum: [downloading, postprocessing, saving]
     ErrorCode:
       type: string
-      enum: [ytdlp, timeout, publish, interrupted, cookies-lost]
+      enum: [ytdlp, timeout, storage, interrupted, cookies-lost]
     Progress:
       type: object
       description: The `progress` event's data, and a running job's `progress`.

@@ -52,7 +52,7 @@ func (e AudioFormat) Valid() bool {
 const (
 	CookiesLost ErrorCode = "cookies-lost"
 	Interrupted ErrorCode = "interrupted"
-	Publish     ErrorCode = "publish"
+	Storage     ErrorCode = "storage"
 	Timeout     ErrorCode = "timeout"
 	Ytdlp       ErrorCode = "ytdlp"
 )
@@ -64,7 +64,7 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case Interrupted:
 		return true
-	case Publish:
+	case Storage:
 		return true
 	case Timeout:
 		return true
@@ -422,13 +422,13 @@ type Tools struct {
 	YtDlp  string `json:"ytDlp"`
 }
 
-// ValidationProblem `fields` holds every invalid field's message, keyed by JSON name.
+// ValidationProblem `fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object.
 type ValidationProblem struct {
-	Detail string            `json:"detail"`
-	Fields map[string]string `json:"fields"`
-	Status int               `json:"status"`
-	Title  string            `json:"title"`
-	Type   string            `json:"type"`
+	Detail string             `json:"detail"`
+	Fields *map[string]string `json:"fields,omitempty"`
+	Status int                `json:"status"`
+	Title  string             `json:"title"`
+	Type   string             `json:"type"`
 }
 
 // VideoContainer defines model for VideoContainer.

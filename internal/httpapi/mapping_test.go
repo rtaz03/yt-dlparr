@@ -1,0 +1,126 @@
+package httpapi
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+)
+
+func everyOptionSet() api.Options {
+	return api.Options{
+		AudioOnly:              new(true),
+		VideoQuality:           new(api.VideoQualityN1080),
+		VideoContainer:         new(api.Mkv),
+		AudioFormat:            new(api.AudioFormatOpus),
+		AudioQuality:           new(3),
+		EmbedThumbnail:         new(false),
+		EmbedMetadata:          new(false),
+		EmbedChapters:          new(false),
+		Subtitles:              new(true),
+		SubtitleLangs:          new("en,de"),
+		SponsorblockMode:       new(api.Mark),
+		SponsorblockCategories: &[]api.SponsorblockCategory{api.Intro, api.Outro},
+		UseCookies:             new(true),
+		SaveToServer:           new(false),
+		DownloadToBrowser:      new(false),
+	}
+}
+
+func requireNoZeroFields(t *testing.T, v any, path string) {
+	t.Helper()
+	requireMapped(t, reflect.ValueOf(v), path)
+}
+
+func requireMapped(t *testing.T, v reflect.Value, path string) {
+	t.Helper()
+	switch {
+	case v.Kind() == reflect.Pointer:
+		require.False(t, v.IsNil(), "%s is not mapped", path)
+		if v.Elem().Kind() == reflect.Struct {
+			requireMapped(t, v.Elem(), path)
+		}
+	case v.Type() == reflect.TypeFor[time.Time]():
+		assert.False(t, v.IsZero(), "%s is not mapped", path)
+	case v.Kind() == reflect.Struct:
+		for i := range v.NumField() {
+			requireMapped(t, v.Field(i), path+"."+v.Type().Field(i).Name)
+		}
+	case v.Kind() == reflect.Slice:
+		require.Positive(t, v.Len(), "%s is not mapped", path)
+		requireMapped(t, v.Index(0), path+"[0]")
+	default:
+		assert.False(t, v.IsZero(), "%s is not mapped", path)
+	}
+}
+
+func TestEveryOptionIsMappedBothWays(t *testing.T) {
+	in := everyOptionSet()
+	requireNoZeroFields(t, in, "api.Options")
+	assert.Equal(t, in, fromOptions(toOptions(&in)))
+}
+
+func TestOptionsFieldsMatchByJSONName(t *testing.T) {
+	names := func(typ reflect.Type) []string {
+		var out []string
+		for f := range typ.Fields() {
+			out = append(out, jsonName(f))
+		}
+		return out
+	}
+	assert.ElementsMatch(t, names(reflect.TypeFor[api.Options]()), names(reflect.TypeFor[ytdlp.Options]()))
+}
+
+func TestNilOptionsMapToZero(t *testing.T) {
+	assert.Equal(t, ytdlp.Options{}, toOptions(nil))
+	assert.Equal(t, ytdlp.Options{}, toOptions(&api.Options{}))
+}
+
+func TestEveryJobFieldIsMapped(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	saved := "Music/Title [id].mp3"
+	o := toOptions(new(everyOptionSet()))
+	j := jobs.Job{
+		ID: jobID, URL: "https://fixtures.invalid/audio", Kind: ytdlp.KindAudio, Options: o,
+		State: jobs.StateRunning, Phase: new(jobs.PhaseDownloading),
+		Error: "ERROR: gone", ErrorCode: jobs.ErrorCodeYtdlp,
+		CreatedAt: at, StartedAt: &at, FinishedAt: &at, ExpiresAt: &at,
+		Files:    []jobs.File{{ID: fileID, Name: "Title [id].mp3", Size: 42, SavedPath: &saved, StagedPath: "x"}},
+		Attempts: 1,
+		Progress: &ytdlp.Progress{
+			JobID: jobID, Phase: "downloading", Percent: new(42.1), DownloadedBytes: new(int64(1)),
+			TotalBytes: new(int64(2)), Speed: new(int64(3)), ETA: new(int64(4)), Pass: 1,
+		},
+	}
+	got, err := toJob(j)
+	require.NoError(t, err)
+	requireNoZeroFields(t, got, "api.Job")
+	assert.Equal(t, fromOptions(o), got.Options)
+	assert.Equal(t, api.Ytdlp, *got.ErrorCode)
+	assert.InDelta(t, 3.0, *got.Progress.Speed, 0)
+	assert.Equal(t, 4, *got.Progress.Eta)
+}
+
+func TestJobNullsAndEmptyFiles(t *testing.T) {
+	got, err := toJob(sampleJob())
+	require.NoError(t, err)
+	assert.Nil(t, got.Error)
+	assert.Nil(t, got.ErrorCode)
+	assert.Nil(t, got.Phase)
+	assert.Nil(t, got.Progress)
+	assert.NotNil(t, got.Files)
+	assert.Empty(t, got.Files)
+}
+
+func TestJobWithABadIDIsAnError(t *testing.T) {
+	j := sampleJob()
+	j.ID = "nope"
+	_, err := toJob(j)
+	require.Error(t, err)
+}

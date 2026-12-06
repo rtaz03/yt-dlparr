@@ -1,0 +1,186 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+)
+
+const (
+	jobID  = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b"
+	fileID = "0b7d4a8e-1c2f-4e6a-9d3b-5f8e7c6a1b2d"
+)
+
+type createCall struct {
+	url string
+	o   ytdlp.Options
+}
+
+type fakeJobs struct {
+	mu        sync.Mutex
+	creates   []createCall
+	createErr error
+	jobs      map[string]jobs.Job
+	paths     map[string]string
+	pathErr   error
+}
+
+func newFakeJobs() *fakeJobs {
+	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}}
+}
+
+func (f *fakeJobs) Create(_ context.Context, url string, o ytdlp.Options) (jobs.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.creates = append(f.creates, createCall{url: url, o: o})
+	if f.createErr != nil {
+		return jobs.Job{}, f.createErr
+	}
+	j := sampleJob()
+	j.URL = url
+	j.Options = o
+	j.Kind = o.Kind()
+	return j, nil
+}
+
+func (f *fakeJobs) List(context.Context) []jobs.Job {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]jobs.Job, 0, len(f.jobs))
+	for _, j := range f.jobs {
+		out = append(out, j)
+	}
+	return out
+}
+
+func (f *fakeJobs) Get(_ context.Context, id string) (jobs.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	j, ok := f.jobs[id]
+	if !ok {
+		return jobs.Job{}, jobs.ErrNotFound
+	}
+	return j, nil
+}
+
+func (f *fakeJobs) FilePath(_ context.Context, jID, fID string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pathErr != nil {
+		return "", f.pathErr
+	}
+	p, ok := f.paths[jID+"/"+fID]
+	if !ok {
+		return "", jobs.ErrNotFound
+	}
+	return p, nil
+}
+
+func (f *fakeJobs) createCalls() []createCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]createCall(nil), f.creates...)
+}
+
+func sampleJob() jobs.Job {
+	created := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	o := ytdlp.Options{AudioOnly: true}
+	o.ApplyDefaults(ytdlp.Env{AudioDir: true})
+	return jobs.Job{
+		ID:        jobID,
+		URL:       "https://fixtures.invalid/audio",
+		Kind:      ytdlp.KindAudio,
+		Options:   o,
+		State:     jobs.StateQueued,
+		CreatedAt: created,
+		Files:     []jobs.File{},
+	}
+}
+
+type harness struct {
+	t       *testing.T
+	jobs    *fakeJobs
+	deps    Deps
+	logs    *bytes.Buffer
+	handler http.Handler
+}
+
+func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
+	t.Helper()
+	h := &harness{t: t, jobs: newFakeJobs(), logs: &bytes.Buffer{}}
+	h.deps = Deps{
+		Jobs: h.jobs,
+		Info: Info{
+			Version: "1.2.3", Commit: "abc123", GoVersion: "go1.27.4",
+			YtDlp: "2026.12.06", Ffmpeg: "9.1", Deno: "2.9.8",
+			AudioDir: "/media/audio",
+		},
+		UI: fstest.MapFS{
+			"index.html":    {Data: []byte("<!doctype html><title>yt-dlparr</title>")},
+			"assets/app.js": {Data: []byte("console.log(1)")},
+		},
+		Ready: ReadyChecks{
+			{Name: "startup", Check: func(context.Context) error { return nil }},
+		},
+		Logger: slog.New(slog.NewTextHandler(h.logs, nil)),
+	}
+	for _, m := range mutate {
+		m(&h.deps)
+	}
+	h.handler = New(h.deps)
+	return h
+}
+
+func (h *harness) do(r *http.Request) *httptest.ResponseRecorder {
+	h.t.Helper()
+	w := httptest.NewRecorder()
+	h.handler.ServeHTTP(w, r)
+	return w
+}
+
+func (h *harness) get(path string) *httptest.ResponseRecorder {
+	h.t.Helper()
+	return h.do(httptest.NewRequestWithContext(h.t.Context(), http.MethodGet, path, nil))
+}
+
+func (h *harness) postJob(body string) *httptest.ResponseRecorder {
+	h.t.Helper()
+	r := httptest.NewRequestWithContext(h.t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	return h.do(r)
+}
+
+type problemBody struct {
+	Type   string            `json:"type"`
+	Title  string            `json:"title"`
+	Status int               `json:"status"`
+	Detail string            `json:"detail"`
+	Fields map[string]string `json:"fields"`
+}
+
+func requireProblem(t *testing.T, w *httptest.ResponseRecorder, status int) problemBody {
+	t.Helper()
+	require.Equal(t, status, w.Code, "body: %s", w.Body.String())
+	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
+	var p problemBody
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p), w.Body.String())
+	assert.Equal(t, status, p.Status)
+	assert.NotEmpty(t, p.Type)
+	assert.NotEmpty(t, p.Title)
+	assert.NotEmpty(t, p.Detail)
+	return p
+}

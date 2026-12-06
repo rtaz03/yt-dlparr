@@ -6,7 +6,7 @@ yt-dlparr is a self-hosted web UI and Docker image around yt-dlp: paste a URL, p
 
 ```sh
 just setup   # check tools, install npm deps, set the repo's hooks path
-just dev     # Vite dev server (the Go server joins in Phase 1)
+just dev     # Go server on the fake yt-dlp plus Vite; paste https://fixtures.invalid/audio
 just build   # build the UI, then the Go binary into bin/
 just fmt     # Biome (JSON, YAML, web) and gofumpt/goimports, in place
 just lint    # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh

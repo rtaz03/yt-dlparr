@@ -6,7 +6,7 @@ default:
 setup:
 	scripts/setup.sh
 
-# Run the Vite dev server (the Go server arrives in Phase 1).
+# Run the Go server on the fake yt-dlp plus the Vite dev server (YTDLPARR_DEV_REAL=1 for real tools).
 dev:
 	scripts/dev.sh
 

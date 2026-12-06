@@ -220,7 +220,7 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 export const ErrorCode = {
   ytdlp: "ytdlp",
   timeout: "timeout",
-  publish: "publish",
+  storage: "storage",
   interrupted: "interrupted",
   "cookies-lost": "cookies-lost",
 } as const;
@@ -304,10 +304,10 @@ export interface Problem {
 export type ValidationProblemFields = { [key: string]: string };
 
 /**
- * `fields` holds every invalid field's message, keyed by JSON name.
+ * `fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object.
  */
 export type ValidationProblem = Problem & {
-  fields: ValidationProblemFields;
+  fields?: ValidationProblemFields;
 };
 
 /**
@@ -321,6 +321,6 @@ export type ProblemResponse = Problem;
 export type ValidationProblemResponse = ValidationProblem;
 
 /**
- * The server is starting or shutting down.
+ * Not ready, as `/readyz` reports.
  */
 export type NotReadyProblemResponse = Problem;

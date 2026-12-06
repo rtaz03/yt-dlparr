@@ -1,0 +1,121 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+)
+
+const fileURL = "/api/jobs/" + jobID + "/files/" + fileID
+
+func fileHarness(t *testing.T, name string, data []byte) (*harness, string) {
+	t.Helper()
+	root := t.TempDir()
+	p := filepath.Join(root, "Music", name)
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o750))
+	require.NoError(t, os.WriteFile(p, data, 0o600))
+	h := newHarness(t, func(d *Deps) { d.FileRoots = []string{t.TempDir(), root} })
+	h.jobs.paths[jobID+"/"+fileID] = p
+	return h, root
+}
+
+func TestGetJobFile(t *testing.T) {
+	h, _ := fileHarness(t, "Title [id].mp3", []byte("0123456789"))
+	w := h.get(fileURL)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "0123456789", w.Body.String())
+	assert.Equal(t, "application/octet-stream", w.Header().Get("Content-Type"))
+	assert.Equal(t, "10", w.Header().Get("Content-Length"))
+	assert.Equal(t, "bytes", w.Header().Get("Accept-Ranges"))
+	assert.Equal(t, `attachment; filename="Title [id].mp3"; filename*=UTF-8''Title%20%5Bid%5D.mp3`, w.Header().Get("Content-Disposition"))
+}
+
+func TestGetJobFileRange(t *testing.T) {
+	h, _ := fileHarness(t, "a.mp3", []byte("0123456789"))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fileURL, nil)
+	r.Header.Set("Range", "bytes=2-5")
+	w := h.do(r)
+	require.Equal(t, http.StatusPartialContent, w.Code)
+	assert.Equal(t, "2345", w.Body.String())
+	assert.Equal(t, "bytes 2-5/10", w.Header().Get("Content-Range"))
+	assert.Contains(t, w.Header().Get("Content-Disposition"), "attachment;")
+}
+
+func TestContentDisposition(t *testing.T) {
+	for name, want := range map[string]string{
+		"plain.mp3":               `attachment; filename="plain.mp3"; filename*=UTF-8''plain.mp3`,
+		"Ünïcode ✓.mp3":           `attachment; filename="_n_code _.mp3"; filename*=UTF-8''%C3%9Cn%C3%AFcode%20%E2%9C%93.mp3`,
+		`quote " and \ slash.mp3`: `attachment; filename="quote _ and _ slash.mp3"; filename*=UTF-8''quote%20%22%20and%20%5C%20slash.mp3`,
+		"semi;colon,comma%25.mp3": `attachment; filename="semi;colon,comma%25.mp3"; filename*=UTF-8''semi%3Bcolon%2Ccomma%2525.mp3`,
+		"tab\tand\nnewline.mp3":   `attachment; filename="tab_and_newline.mp3"; filename*=UTF-8''tab%09and%0Anewline.mp3`,
+		"keeps!#$&+-.^_`|~ok.mp3": "attachment; filename=\"keeps!#$&+-.^_`|~ok.mp3\"; filename*=UTF-8''keeps!#$&+-.^_`|~ok.mp3",
+		"日本語のタイトル [abc].mp3":      `attachment; filename="________ [abc].mp3"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%82%BF%E3%82%A4%E3%83%88%E3%83%AB%20%5Babc%5D.mp3`,
+	} {
+		assert.Equal(t, want, contentDisposition(name), name)
+	}
+}
+
+func TestGetJobFileNonASCIIName(t *testing.T) {
+	h, _ := fileHarness(t, "Ünïcode ✓.mp3", []byte("x"))
+	w := h.get(fileURL)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, `attachment; filename="_n_code _.mp3"; filename*=UTF-8''%C3%9Cn%C3%AFcode%20%E2%9C%93.mp3`, w.Header().Get("Content-Disposition"))
+}
+
+func TestGetJobFileProblems(t *testing.T) {
+	t.Run("unknown job or file", func(t *testing.T) {
+		h := newHarness(t)
+		p := requireProblem(t, h.get(fileURL), http.StatusNotFound)
+		assert.Equal(t, "about:blank", p.Type)
+	})
+	t.Run("not UUIDs", func(t *testing.T) {
+		h := newHarness(t)
+		requireProblem(t, h.get("/api/jobs/x/files/"+fileID), http.StatusNotFound)
+		requireProblem(t, h.get("/api/jobs/"+jobID+"/files/..%2f..%2fetc%2fpasswd"), http.StatusNotFound)
+	})
+	t.Run("saved file moved or deleted", func(t *testing.T) {
+		h := newHarness(t)
+		h.jobs.pathErr = fmt.Errorf("%w: gone", jobs.ErrMissing)
+		p := requireProblem(t, h.get(fileURL), http.StatusGone)
+		assert.Equal(t, "/problems/missing", p.Type)
+		assert.Equal(t, "File missing", p.Title)
+	})
+	t.Run("removed after the lookup", func(t *testing.T) {
+		h, root := fileHarness(t, "a.mp3", []byte("x"))
+		require.NoError(t, os.Remove(filepath.Join(root, "Music", "a.mp3")))
+		requireProblem(t, h.get(fileURL), http.StatusGone)
+	})
+	t.Run("outside every file root", func(t *testing.T) {
+		h, _ := fileHarness(t, "a.mp3", []byte("x"))
+		outside := filepath.Join(t.TempDir(), "secret.txt")
+		require.NoError(t, os.WriteFile(outside, []byte("secret"), 0o600))
+		h.jobs.paths[jobID+"/"+fileID] = outside
+		w := h.get(fileURL)
+		requireProblem(t, w, http.StatusGone)
+		assert.NotContains(t, w.Body.String(), "secret")
+	})
+	t.Run("symlink out of the root", func(t *testing.T) {
+		h, root := fileHarness(t, "a.mp3", []byte("x"))
+		outside := filepath.Join(t.TempDir(), "secret.txt")
+		require.NoError(t, os.WriteFile(outside, []byte("secret"), 0o600))
+		link := filepath.Join(root, "Music", "link.mp3")
+		require.NoError(t, os.Symlink(outside, link))
+		h.jobs.paths[jobID+"/"+fileID] = link
+		w := h.get(fileURL)
+		requireProblem(t, w, http.StatusGone)
+		assert.NotContains(t, w.Body.String(), "secret")
+	})
+	t.Run("a folder is not a file", func(t *testing.T) {
+		h, root := fileHarness(t, "a.mp3", []byte("x"))
+		h.jobs.paths[jobID+"/"+fileID] = filepath.Join(root, "Music")
+		requireProblem(t, h.get(fileURL), http.StatusGone)
+	})
+}

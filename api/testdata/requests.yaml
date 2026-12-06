@@ -1,5 +1,6 @@
 - name: url only
   valid: true
+  since: 2
   request:
     url: https://www.youtube.com/watch?v=almHxrDJeuE
 
@@ -13,25 +14,30 @@
   valid: true
   request:
     url: http://example.com/video/1
+    options: { audioOnly: true }
 
 - name: short youtube link
   valid: true
   request:
     url: https://youtu.be/almHxrDJeuE
+    options: { audioOnly: true }
 
 - name: youtube video inside a playlist
   valid: true
   request:
     url: https://www.youtube.com/watch?v=almHxrDJeuE&list=PL0123456789
+    options: { audioOnly: true }
 
 - name: url at the 2048 limit
   valid: true
   fill: { url: 2048 }
   request:
     url: https://example.com/
+    options: { audioOnly: true }
 
 - name: every audio option set
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options:
@@ -46,12 +52,14 @@
 
 - name: audio quality at the top of its range
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options: { audioOnly: true, audioFormat: opus, audioQuality: 10 }
 
 - name: every video option set
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options:
@@ -64,18 +72,21 @@
 
 - name: all subtitle languages
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options: { subtitles: true, subtitleLangs: all }
 
 - name: ten subtitle languages
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options: { subtitleLangs: "en,de,fr,es,it,pt-BR,ja,ko,zh-Hans,ru" }
 
 - name: every sponsorblock category
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options:
@@ -95,12 +106,14 @@
 
 - name: no categories while sponsorblock is off
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options: { sponsorblockMode: "off", sponsorblockCategories: [] }
 
 - name: cookies with useCookies
   valid: true
+  since: 2
   request:
     url: https://example.com/a
     options: { useCookies: true }
@@ -108,6 +121,7 @@
 
 - name: cookies at the 200 KiB limit
   valid: true
+  since: 2
   fill: { cookies: 204800 }
   request:
     url: https://example.com/a
