@@ -25,6 +25,7 @@ You implement one task from an approved phase plan in `.agents/plans/`. Paths be
 ## Done means
 
 - Every test the task lists exists and passes.
+- Before reporting, `go test ./internal/conventions/` and `golangci-lint run` pass on your packages even when the rest of the tree is red; Phase 2 implementers left doc comments that the coordinator had to strip.
 - The task's Verify steps pass, and `just check` is green once the other tasks it depends on have landed. Run it twice in a row: the second run catches tools that read their own output folders and caches that hide a clean-clone failure.
 - The design matches what was built.
 
