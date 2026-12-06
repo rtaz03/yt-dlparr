@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
   type CreateJobRequest,
   createJob,
@@ -23,6 +23,16 @@ const stateLabels: Record<Job["state"], string> = {
   failed: "Failed",
   cancelled: "Cancelled",
 };
+
+const phaseLabels: Record<NonNullable<Job["phase"]>, string> = {
+  downloading: "Downloading",
+  postprocessing: "Converting",
+  saving: "Saving",
+};
+
+// The fields the form shows inline, under their own input. A 400 naming only
+// these needs no form-level message, so it reads the same as the local check.
+const inlineFields = new Set(["url"]);
 
 function isTerminal(job: Job): boolean {
   return (
@@ -66,14 +76,23 @@ function errorMessage(err: unknown): string {
 export default function App() {
   const inputId = useId();
   const urlErrorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  // Bumped on every URL error, so the input takes focus (and its error,
+  // tied by aria-describedby, is read) once the error has rendered.
+  const [urlErrorCount, setUrlErrorCount] = useState(0);
+
+  useEffect(() => {
+    if (urlErrorCount > 0) inputRef.current?.focus();
+  }, [urlErrorCount]);
 
   const jobId = job?.id;
   const polling = job !== null && !isTerminal(job);
+  const busy = submitting || polling;
 
   // One polling loop per job: a timeout chain, so requests never overlap.
   // It ends when the job is terminal, the job changes, or on unmount.
@@ -108,6 +127,9 @@ export default function App() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // The button is aria-disabled, not disabled, so it keeps focus while
+    // busy; submits (click or Enter) are ignored here instead.
+    if (busy) return;
     setUrlError(null);
     setFormError(null);
     setJob(null);
@@ -115,16 +137,22 @@ export default function App() {
     const invalid = localFieldErrors(req);
     if (invalid.url) {
       setUrlError(invalid.url);
+      setUrlErrorCount((n) => n + 1);
       return;
     }
     setSubmitting(true);
     try {
       setJob(await createJob(req));
     } catch (err) {
-      if (err instanceof ProblemError && err.fields.url) {
-        setUrlError(err.fields.url);
+      const fields = err instanceof ProblemError ? err.fields : {};
+      const names = Object.keys(fields);
+      if (fields.url) {
+        setUrlError(fields.url);
+        setUrlErrorCount((n) => n + 1);
       }
-      setFormError(errorMessage(err));
+      if (names.length === 0 || !names.every((n) => inlineFields.has(n))) {
+        setFormError(errorMessage(err));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -133,7 +161,7 @@ export default function App() {
   const file = job?.state === "completed" ? job.files[0] : undefined;
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-6 p-6">
+    <main className="mx-auto flex min-h-svh max-w-2xl flex-col gap-6 p-6 pt-16">
       <h1 className="text-center text-3xl font-semibold tracking-tight">
         yt-dlparr
       </h1>
@@ -143,6 +171,7 @@ export default function App() {
         </label>
         <div className="flex gap-2">
           <Input
+            ref={inputRef}
             id={inputId}
             name="url"
             type="url"
@@ -154,8 +183,8 @@ export default function App() {
             aria-invalid={urlError ? true : undefined}
             aria-describedby={urlError ? urlErrorId : undefined}
           />
-          <Button type="submit" disabled={submitting || polling}>
-            Download
+          <Button type="submit" aria-disabled={busy ? true : undefined}>
+            {busy ? "Downloading…" : "Download"}
           </Button>
         </div>
         {urlError && (
@@ -165,21 +194,25 @@ export default function App() {
         )}
       </form>
       <div role="status" aria-live="polite" className="flex flex-col gap-2">
-        {formError && <p>{formError}</p>}
+        {formError && <p className="text-destructive">{formError}</p>}
         {job && (
-          <p>
+          <p
+            className={job.state === "failed" ? "text-destructive" : undefined}
+          >
             {stateLabels[job.state]}
-            {job.state === "running" && job.phase ? ` (${job.phase})` : ""}
+            {job.state === "running" && job.phase
+              ? ` (${phaseLabels[job.phase]})`
+              : ""}
           </p>
         )}
         {job?.state === "failed" && job.error && (
-          <pre className="font-mono text-sm whitespace-pre-wrap">
+          <pre className="font-mono text-sm whitespace-pre-wrap text-destructive">
             {job.error}
           </pre>
         )}
         {job && file && (
           <a className="underline" href={fileUrl(job.id, file.id)} download>
-            Download file
+            Save {file.name}
           </a>
         )}
       </div>

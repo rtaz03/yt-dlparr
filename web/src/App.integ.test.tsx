@@ -33,6 +33,14 @@ function expectURLError(message: string) {
   expect(input).toHaveAccessibleDescription(message);
 }
 
+// The rendered markup without what differs between renders: the typed
+// value and React's generated ids.
+function markup(el: HTMLElement): string {
+  return el.innerHTML
+    .replace(/ value="[^"]*"/g, "")
+    .replace(/_r_[0-9a-z]+_/g, "id");
+}
+
 function job(patch: Partial<Job>): Job {
   return { ...baseJob, ...patch };
 }
@@ -140,6 +148,109 @@ describe("App", () => {
     expectURLError(playlistError);
   });
 
+  it("focuses the url input when the server rejects the url", async () => {
+    mockApi(
+      jsonResponse(400, {
+        type: "about:blank",
+        title: "Bad Request",
+        status: 400,
+        detail: "Some fields are invalid.",
+        fields: { url: playlistError },
+      }),
+    );
+    render(<App />);
+    await submit(playlistURL);
+    expect(document.activeElement).toBe(screen.getByLabelText("Video URL"));
+  });
+
+  it("renders a server url error the same way as a local one", async () => {
+    mockApi(
+      jsonResponse(400, {
+        type: "about:blank",
+        title: "Bad Request",
+        status: 400,
+        detail: "Some fields are invalid.",
+        fields: { url: notHTTPError },
+      }),
+    );
+    const server = render(<App />);
+    // Bypasses the local check: a URL zod accepts, refused by the server.
+    await submit("https://example.com/watch?v=1");
+    expectURLError(notHTTPError);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    const serverHTML = markup(server.container);
+    server.unmount();
+
+    const local = render(<App />);
+    await submit("ftp://example.com/a.mp3");
+    expect(markup(local.container)).toBe(serverHTML);
+  });
+
+  it("keeps the form-level message when a field isn't shown inline", async () => {
+    mockApi(
+      jsonResponse(400, {
+        type: "about:blank",
+        title: "Bad Request",
+        status: 400,
+        detail: "Some fields are invalid.",
+        fields: { audioFormat: "Not supported yet." },
+      }),
+    );
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Some fields are invalid.",
+    );
+  });
+
+  it("keeps focus on the button and marks it busy while a job runs", async () => {
+    mockApi(jsonResponse(201, baseJob), [baseJob]);
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Video URL"), {
+      target: { value: "https://example.com/watch?v=1" },
+    });
+    const button = screen.getByRole("button", { name: "Download" });
+    button.focus();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(document.activeElement).toBe(button);
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveTextContent("Downloading…");
+  });
+
+  it("ignores submits while a job runs", async () => {
+    const fetchMock = mockApi(jsonResponse(201, baseJob), [baseJob]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Downloading…" }));
+    });
+    const posts = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(posts).toHaveLength(1);
+  });
+
+  it("says the server can't be reached when fetch fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(
+      "Can't reach the server. Check it's running.",
+    );
+    expect(status).not.toHaveTextContent("Failed to fetch");
+    expect(screen.getByText(/Can't reach the server/)).toHaveClass(
+      "text-destructive",
+    );
+  });
+
   it.each([
     ["an ftp url", "ftp://example.com/a.mp3", notHTTPError],
     ["a url without a scheme", "www.youtube.com/watch?v=1", notHTTPError],
@@ -157,6 +268,7 @@ describe("App", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expectURLError(message);
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(document.activeElement).toBe(screen.getByLabelText("Video URL"));
   });
 
   it("clears the field error on a later successful submit", async () => {
@@ -220,11 +332,10 @@ describe("App", () => {
     await tick();
     expect(getCalls(fetchMock)).toHaveLength(1);
     expect(getCalls(fetchMock)[0]?.[0]).toBe("/api/jobs/job-1");
-    expect(status).toHaveTextContent(/running/i);
-    expect(status).toHaveTextContent(/downloading/i);
+    expect(status).toHaveTextContent("Running (Downloading)");
 
     await tick();
-    expect(status).toHaveTextContent(/postprocessing/i);
+    expect(status).toHaveTextContent("Running (Converting)");
 
     await tick();
     expect(status).toHaveTextContent(/completed/i);
@@ -245,7 +356,8 @@ describe("App", () => {
     await tick();
 
     expect(screen.getByRole("status")).toHaveTextContent(/failed/i);
-    expect(screen.getByText(ytdlpError)).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toHaveClass("text-destructive");
+    expect(screen.getByText(ytdlpError)).toHaveClass("text-destructive");
   });
 
   it("links to the file endpoint when the job completes", async () => {
@@ -261,8 +373,18 @@ describe("App", () => {
     await submit("https://example.com/watch?v=1");
     await tick();
 
-    const link = screen.getByRole("link", { name: "Download file" });
+    const link = screen.getByRole("link", { name: "Save Song.mp3" });
     expect(link).toHaveAttribute("href", "/api/jobs/job-1/files/file-9");
+  });
+
+  it("labels the saving phase", async () => {
+    mockApi(jsonResponse(201, baseJob), [
+      job({ state: "running", phase: "saving" }),
+    ]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    await tick();
+    expect(screen.getByRole("status")).toHaveTextContent("Running (Saving)");
   });
 
   it("stops polling on unmount", async () => {

@@ -1,9 +1,12 @@
 // The UI's API layer: the generated client (src/api/gen, from
-// api/openapi.yaml) with non-2xx responses turned into a ProblemError.
+// api/openapi.yaml) with non-2xx responses turned into a ProblemError and
+// network failures into a NetworkError (from fetch.ts).
 
 import type { CreateJobRequest, Info, Job } from "@/api/gen/api.schemas.ts";
 import * as info from "@/api/gen/info/info.ts";
 import * as jobs from "@/api/gen/jobs/jobs.ts";
+
+export { NetworkError } from "@/api/fetch.ts";
 
 export type {
   CreateJobRequest,

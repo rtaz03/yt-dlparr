@@ -6,6 +6,7 @@ import {
   getJob,
   type Info,
   type Job,
+  NetworkError,
   type Options,
   ProblemError,
 } from "./client.ts";
@@ -189,6 +190,33 @@ describe("createJob", () => {
     await expect(
       createJob({ url: "https://x.test", options: {} }),
     ).rejects.toMatchObject({ status: 500, fields: {} });
+  });
+});
+
+describe("network failures", () => {
+  it("turns a fetch TypeError into a plain message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    );
+    const err = await getJob("x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as Error).message).toBe(
+      "Can't reach the server. Check it's running.",
+    );
+  });
+
+  it("turns a body read that fails mid-stream into the same message", async () => {
+    const res = jsonResponse(200, sampleJob);
+    vi.spyOn(res, "text").mockRejectedValue(new TypeError("network error"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res));
+    await expect(getJob("x")).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("passes an abort through unchanged", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
+    await expect(getJob("x")).rejects.toBe(abort);
   });
 });
 
