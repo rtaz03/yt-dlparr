@@ -16,18 +16,20 @@ function audioDir(): string {
 async function submit(page: Page, url: string) {
   await page.goto("/");
   await page.getByLabel("Video URL").fill(url);
-  await page.getByRole("button", { name: "Download" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
 }
 
 test("a download completes, reaches the browser and the save folder", async ({
   page,
 }) => {
   await submit(page, "https://fixtures.invalid/audio");
+  // The busy button keeps focus (aria-disabled, not disabled).
+  await expect(page.getByRole("button", { name: /^Download/ })).toBeFocused();
   const status = page.getByRole("status");
   await expect(status).toContainText("Completed", { timeout: 30_000 });
 
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download file" }).click();
+  await page.getByRole("link", { name: `Save ${audioName}` }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe(audioName);
   expect(await readFile(await file.path(), "utf8")).toBe(audioBytes);
@@ -47,6 +49,7 @@ test("an invalid URL shows the field error and sends no request", async ({
 
   const input = page.getByLabel("Video URL");
   await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toBeFocused();
   await expect(input).toHaveAccessibleDescription(
     "Enter a full http:// or https:// URL.",
   );

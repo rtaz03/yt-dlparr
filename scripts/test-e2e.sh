@@ -6,6 +6,14 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Each run leaves its server folder and Playwright output for inspection;
+# remove those over an hour old (never a run still in progress).
+tmp="${TMPDIR:-/tmp}"
+find "${tmp%/}" -maxdepth 1 -type d -name 'yt-dlparr-e2e-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+if [[ -d web/test-results ]]; then
+  find web/test-results -maxdepth 1 -type d -name 'e2e-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+fi
+
 if [[ -d e2e ]]; then
   go test -race ./e2e/...
 fi

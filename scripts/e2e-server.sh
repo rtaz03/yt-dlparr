@@ -15,12 +15,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root="$PWD"
 
-port="${YTDLPARR_E2E_PORT:-8181}"
-dir="${YTDLPARR_E2E_DIR:-${TMPDIR:-/tmp}}"
+# web/playwright.config.ts picks a free port per run and names the folder
+# after it, so concurrent runs get their own server and folder.
+port="${YTDLPARR_E2E_PORT:?set by web/playwright.config.ts}"
+dir="${YTDLPARR_E2E_DIR:-${TMPDIR:-/tmp}/yt-dlparr-e2e-${port}}"
 dir="${dir%/}"
-if [[ -z "${YTDLPARR_E2E_DIR:-}" ]]; then
-  dir="${dir}/yt-dlparr-e2e-${port}"
-fi
 # The folder is emptied below, so refuse anything not made for this script.
 case "$(basename "$dir")" in
 yt-dlparr-e2e*) ;;
