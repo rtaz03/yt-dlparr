@@ -2,7 +2,9 @@ package config
 
 import (
 	"flag"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,6 +24,10 @@ func TestLoadDefaults(t *testing.T) {
 		AudioTemplate:     "%(title)s [%(id)s].%(ext)s",
 		RestrictFilenames: false,
 		MaxConcurrent:     2,
+		MaxQueued:         50,
+		JobTimeout:        6 * time.Hour,
+		StagingTTL:        24 * time.Hour,
+		MinFreeSpace:      1 << 30,
 	}
 	assert.Equal(t, want, c)
 }
@@ -37,6 +43,11 @@ func TestLoadEnv(t *testing.T) {
 		"YTDLPARR_RESTRICT_FILENAMES": "true",
 		"YTDLPARR_MAX_CONCURRENT":     "4",
 		"YTDLPARR_ALLOWED_HOSTS":      "nas.local:8080, Media.Example ",
+		"YTDLPARR_MAX_QUEUED":         "10",
+		"YTDLPARR_JOB_TIMEOUT":        "90m",
+		"YTDLPARR_STAGING_TTL":        "2h30m",
+		"YTDLPARR_MIN_FREE_SPACE":     "500MB",
+		"YTDLPARR_MAX_FILESIZE":       "2G",
 	}
 	c, err := Load(nil, envMap(env))
 	require.NoError(t, err)
@@ -50,6 +61,11 @@ func TestLoadEnv(t *testing.T) {
 		RestrictFilenames: true,
 		MaxConcurrent:     4,
 		AllowedHosts:      []string{"nas.local:8080", "media.example"},
+		MaxQueued:         10,
+		JobTimeout:        90 * time.Minute,
+		StagingTTL:        150 * time.Minute,
+		MinFreeSpace:      500_000_000,
+		MaxFilesize:       "2G",
 	}
 	assert.Equal(t, want, c)
 }
@@ -88,6 +104,7 @@ func TestLoadFlagNames(t *testing.T) {
 	for _, name := range []string{
 		"port", "data-dir", "video-dir", "audio-dir", "video-template",
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
+		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {
@@ -96,10 +113,71 @@ func TestLoadFlagNames(t *testing.T) {
 	}
 }
 
-func TestLoadPhase2SettingsNotFlags(t *testing.T) {
-	for _, name := range []string{"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize"} {
-		_, err := Load([]string{"--" + name + "=1"}, envMap(nil))
-		assert.Error(t, err, "--%s", name)
+func TestLoadPhase2SettingsFromFlags(t *testing.T) {
+	args := []string{
+		"--max-queued=5", "--job-timeout=1h", "--staging-ttl=30m",
+		"--min-free-space=0", "--max-filesize=500M",
+	}
+	c, err := Load(args, envMap(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 5, c.MaxQueued)
+	assert.Equal(t, time.Hour, c.JobTimeout)
+	assert.Equal(t, 30*time.Minute, c.StagingTTL)
+	assert.Zero(t, c.MinFreeSpace)
+	assert.Equal(t, "500M", c.MaxFilesize)
+}
+
+func TestUsageListsPhase2Settings(t *testing.T) {
+	var b strings.Builder
+	Usage(&b)
+	for _, env := range []string{
+		"YTDLPARR_MAX_QUEUED", "YTDLPARR_JOB_TIMEOUT", "YTDLPARR_STAGING_TTL",
+		"YTDLPARR_MIN_FREE_SPACE", "YTDLPARR_MAX_FILESIZE",
+	} {
+		assert.Contains(t, b.String(), env)
+	}
+}
+
+func TestParseSize(t *testing.T) {
+	tests := []struct {
+		in   string
+		want uint64
+		ok   bool
+	}{
+		{"0", 0, true},
+		{"0GiB", 0, true},
+		{"1234", 1234, true},
+		{"10B", 10, true},
+		{"1KB", 1000, true},
+		{"500MB", 500_000_000, true},
+		{"1GB", 1_000_000_000, true},
+		{"2TB", 2_000_000_000_000, true},
+		{"1KiB", 1 << 10, true},
+		{"3MiB", 3 << 20, true},
+		{"1GiB", 1 << 30, true},
+		{"1TiB", 1 << 40, true},
+		{" 1GiB ", 1 << 30, true},
+		{"", 0, false},
+		{"-1", 0, false},
+		{"-1GiB", 0, false},
+		{"1.5GiB", 0, false},
+		{"GiB", 0, false},
+		{"1 GiB", 0, false},
+		{"1gib", 0, false},
+		{"1G", 0, false},
+		{"1PiB", 0, false},
+		{"99999999999999999999", 0, false},
+		{"20000000TiB", 0, false},
+	}
+	for _, tt := range tests {
+		got, err := parseSize(tt.in)
+		if !tt.ok {
+			require.Error(t, err, "%q", tt.in)
+			continue
+		}
+		if assert.NoError(t, err, "%q", tt.in) {
+			assert.Equal(t, tt.want, got, "%q", tt.in)
+		}
 	}
 }
 
@@ -135,6 +213,22 @@ func TestLoadErrorsNameSetting(t *testing.T) {
 		{"allowed hosts scheme", map[string]string{"YTDLPARR_ALLOWED_HOSTS": "http://nas.local"}, nil, "YTDLPARR_ALLOWED_HOSTS"},
 		{"allowed hosts space inside", map[string]string{"YTDLPARR_ALLOWED_HOSTS": "nas local"}, nil, "YTDLPARR_ALLOWED_HOSTS"},
 		{"allowed hosts empty host", map[string]string{"YTDLPARR_ALLOWED_HOSTS": ":8080"}, nil, "YTDLPARR_ALLOWED_HOSTS"},
+		{"max queued zero", map[string]string{"YTDLPARR_MAX_QUEUED": "0"}, nil, "YTDLPARR_MAX_QUEUED"},
+		{"max queued negative", map[string]string{"YTDLPARR_MAX_QUEUED": "-3"}, nil, "YTDLPARR_MAX_QUEUED"},
+		{"max queued text", nil, []string{"--max-queued=many"}, "YTDLPARR_MAX_QUEUED"},
+		{"job timeout no unit", map[string]string{"YTDLPARR_JOB_TIMEOUT": "60"}, nil, "YTDLPARR_JOB_TIMEOUT"},
+		{"job timeout zero", map[string]string{"YTDLPARR_JOB_TIMEOUT": "0s"}, nil, "YTDLPARR_JOB_TIMEOUT"},
+		{"job timeout negative", map[string]string{"YTDLPARR_JOB_TIMEOUT": "-1h"}, nil, "YTDLPARR_JOB_TIMEOUT"},
+		{"staging ttl text", map[string]string{"YTDLPARR_STAGING_TTL": "a day"}, nil, "YTDLPARR_STAGING_TTL"},
+		{"staging ttl negative", nil, []string{"--staging-ttl=-24h"}, "YTDLPARR_STAGING_TTL"},
+		{"staging ttl empty flag", nil, []string{"--staging-ttl="}, "YTDLPARR_STAGING_TTL"},
+		{"min free space negative", map[string]string{"YTDLPARR_MIN_FREE_SPACE": "-1GiB"}, nil, "YTDLPARR_MIN_FREE_SPACE"},
+		{"min free space unit", map[string]string{"YTDLPARR_MIN_FREE_SPACE": "1PB"}, nil, "YTDLPARR_MIN_FREE_SPACE"},
+		{"min free space empty flag", nil, []string{"--min-free-space="}, "YTDLPARR_MIN_FREE_SPACE"},
+		{"max filesize unit", map[string]string{"YTDLPARR_MAX_FILESIZE": "1GB"}, nil, "YTDLPARR_MAX_FILESIZE"},
+		{"max filesize negative", map[string]string{"YTDLPARR_MAX_FILESIZE": "-5M"}, nil, "YTDLPARR_MAX_FILESIZE"},
+		{"max filesize decimal", nil, []string{"--max-filesize=1.5G"}, "YTDLPARR_MAX_FILESIZE"},
+		{"max filesize option", nil, []string{"--max-filesize=1G --exec"}, "YTDLPARR_MAX_FILESIZE"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

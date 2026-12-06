@@ -5,10 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -22,6 +25,11 @@ var (
 	errNotHostPortIPv6  = errors.New("is not a host with an optional port (IPv6 needs brackets)")
 	errNoHostName       = errors.New("has no host name")
 	errInvalidChar      = errors.New("has invalid character")
+	errNotDuration      = errors.New("is not a duration such as 90m or 6h")
+	errNotPositive      = errors.New("must be more than zero")
+	errNotSize          = errors.New("is not a size such as 0, 500MB or 1GiB")
+	errSizeTooBig       = errors.New("is too large")
+	errNotMaxFilesize   = errors.New("is not a whole number with an optional K, M or G suffix")
 )
 
 type Config struct {
@@ -34,6 +42,11 @@ type Config struct {
 	RestrictFilenames bool
 	MaxConcurrent     int
 	AllowedHosts      []string
+	MaxQueued         int
+	JobTimeout        time.Duration
+	StagingTTL        time.Duration
+	MinFreeSpace      uint64
+	MaxFilesize       string
 }
 
 const envPrefix = "YTDLPARR_"
@@ -52,7 +65,7 @@ var settings = []setting{
 	{
 		env: "YTDLPARR_PORT", def: "8080", usage: "HTTP port, on all interfaces",
 		apply: func(c *Config, v string) (err error) {
-			c.Port, err = parseInt(v, 1, 65535)
+			c.Port, err = parsePositive(v, 65535)
 			return err
 		},
 	},
@@ -104,7 +117,7 @@ var settings = []setting{
 	{
 		env: "YTDLPARR_MAX_CONCURRENT", def: "2", usage: "jobs running at once",
 		apply: func(c *Config, v string) (err error) {
-			c.MaxConcurrent, err = parseInt(v, 1, 1000)
+			c.MaxConcurrent, err = parsePositive(v, 1000)
 			return err
 		},
 	},
@@ -115,6 +128,79 @@ var settings = []setting{
 			return err
 		},
 	},
+	{
+		env: "YTDLPARR_MAX_QUEUED", def: "50", usage: "queued jobs before new ones are refused with 429",
+		apply: func(c *Config, v string) (err error) {
+			c.MaxQueued, err = parsePositive(v, 100000)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_JOB_TIMEOUT", def: "6h", usage: "running time after which a job is killed",
+		apply: func(c *Config, v string) (err error) {
+			c.JobTimeout, err = parseDuration(v)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_STAGING_TTL", def: "24h", usage: "how long a finished job and its unsaved file stay on the server",
+		apply: func(c *Config, v string) (err error) {
+			c.StagingTTL, err = parseDuration(v)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_MIN_FREE_SPACE", def: "1GiB",
+		usage: "free space below which new jobs are refused with 507 (B, KB, MB, GB, TB, KiB, MiB, GiB, TiB; 0 disables)",
+		apply: func(c *Config, v string) (err error) {
+			c.MinFreeSpace, err = parseSize(v)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_MAX_FILESIZE", usage: "passed to yt-dlp as --max-filesize, such as 500M or 2G; empty sets no limit",
+		apply: func(c *Config, v string) error {
+			if v != "" && !maxFilesizeRE.MatchString(v) {
+				return fmt.Errorf("%q %w", v, errNotMaxFilesize)
+			}
+			c.MaxFilesize = v
+			return nil
+		},
+	},
+}
+
+var maxFilesizeRE = regexp.MustCompile(`^\d+[KMG]?$`)
+
+var sizeRE = regexp.MustCompile(`^(\d+)(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
+
+var sizeUnits = map[string]uint64{
+	"": 1, "B": 1,
+	"KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
+	"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30, "TiB": 1 << 40,
+}
+
+func parseSize(v string) (uint64, error) {
+	m := sizeRE.FindStringSubmatch(strings.TrimSpace(v))
+	if m == nil {
+		return 0, fmt.Errorf("%q %w", v, errNotSize)
+	}
+	n, err := strconv.ParseUint(m[1], 10, 64)
+	unit := sizeUnits[m[2]]
+	if err != nil || n > math.MaxUint64/unit {
+		return 0, fmt.Errorf("%q %w", v, errSizeTooBig)
+	}
+	return n * unit, nil
+}
+
+func parseDuration(v string) (time.Duration, error) {
+	d, err := time.ParseDuration(strings.TrimSpace(v))
+	if err != nil {
+		return 0, fmt.Errorf("%q %w", v, errNotDuration)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%q %w", v, errNotPositive)
+	}
+	return d, nil
 }
 
 func flagName(env string) string {
@@ -187,13 +273,13 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
-func parseInt(v string, lo, hi int) (int, error) {
+func parsePositive(v string, hi int) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil {
 		return 0, fmt.Errorf("%q %w", v, errNotWholeNumber)
 	}
-	if n < lo || n > hi {
-		return 0, fmt.Errorf("%d %w %d to %d", n, errOutside, lo, hi)
+	if n < 1 || n > hi {
+		return 0, fmt.Errorf("%d %w %d to %d", n, errOutside, 1, hi)
 	}
 	return n, nil
 }
@@ -262,7 +348,7 @@ func validHost(h string) error {
 }
 
 func validPort(p string) error {
-	if _, err := parseInt(p, 1, 65535); err != nil {
+	if _, err := parsePositive(p, 65535); err != nil {
 		return fmt.Errorf("port %w", err)
 	}
 	return nil
