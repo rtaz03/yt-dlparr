@@ -25,6 +25,13 @@ type Stager interface {
 	Remove(jobID string) error
 }
 
+type CookieJar interface {
+	Path(jobID string) string
+	Write(jobID, text string) error
+	Remove(jobID string) error
+	Sweep() error
+}
+
 type Publisher interface {
 	Publish(staged, stagingDir, saveDir string) (string, error)
 }

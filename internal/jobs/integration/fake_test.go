@@ -46,7 +46,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	audioDir := filepath.Join(base, "audio")
 	require.NoError(t, os.MkdirAll(audioDir, 0o750))
 	store := jobstore.NewMemory()
-	m := jobs.New(t.Context(), jobs.Deps{
+	m, err := jobs.New(t.Context(), jobs.Deps{
 		Runner:        ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
 		Stager:        files.Staging{Root: filepath.Join(dataDir, "staging")},
 		Publisher:     files.Publisher{},
@@ -60,6 +60,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		Now:           (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
 		NewID:         sequentialIDs(),
 	})
+	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
 	ctx := t.Context()
 
@@ -75,7 +76,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	}
 
 	t.Run("audio", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true})
+		created, err := m.Create(ctx, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -104,7 +105,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	})
 
 	t.Run("failure", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/failure", ytdlp.Options{AudioOnly: true})
+		created, err := m.Create(ctx, "https://fixtures.invalid/failure", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -116,7 +117,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	})
 
 	t.Run("staging path hidden in error", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/destination-failure", ytdlp.Options{AudioOnly: true})
+		created, err := m.Create(ctx, "https://fixtures.invalid/destination-failure", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 

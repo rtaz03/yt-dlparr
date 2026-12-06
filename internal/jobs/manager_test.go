@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
@@ -156,15 +157,61 @@ func sequentialIDs() func() string {
 }
 
 type clock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu   sync.Mutex
+	now  time.Time
+	step time.Duration
+}
+
+func newClock() *clock {
+	return &clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC), step: time.Second}
 }
 
 func (c *clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.now = c.now.Add(time.Second)
+	c.now = c.now.Add(c.step)
 	return c.now
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+func (c *clock) Freeze() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.step = 0
+}
+
+type fakeTimer struct {
+	d       time.Duration
+	fn      func()
+	stopped atomic.Bool
+}
+
+type fakeTimers struct {
+	armed chan *fakeTimer
+}
+
+func newFakeTimers() *fakeTimers { return &fakeTimers{armed: make(chan *fakeTimer, 16)} }
+
+func (f *fakeTimers) AfterFunc(d time.Duration, fn func()) func() bool {
+	t := &fakeTimer{d: d, fn: fn}
+	f.armed <- t
+	return func() bool { return !t.stopped.Swap(true) }
+}
+
+func (f *fakeTimers) next(t *testing.T) *fakeTimer {
+	t.Helper()
+	select {
+	case tm := <-f.armed:
+		return tm
+	case <-time.After(waitFor):
+		require.FailNow(t, "no timer was armed")
+		return nil
+	}
 }
 
 type harness struct {
@@ -173,6 +220,10 @@ type harness struct {
 	stager   *fakeStager
 	pub      *fakePublisher
 	logs     *syncBuffer
+	clock    *clock
+	timers   *fakeTimers
+	ticks    chan time.Time
+	tickD    atomic.Int64
 	dataDir  string
 	audioDir string
 }
@@ -184,6 +235,9 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 		store:    &putLog{Memory: jobstore.NewMemory(), puts: map[string][]string{}},
 		pub:      &fakePublisher{},
 		logs:     &syncBuffer{},
+		clock:    newClock(),
+		timers:   newFakeTimers(),
+		ticks:    make(chan time.Time),
 		dataDir:  filepath.Join(base, "data"),
 		audioDir: filepath.Join(base, "audio"),
 	}
@@ -200,21 +254,30 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 		AudioTemplate: audioTemplate,
 		DenoPath:      denoPath,
 		MaxConcurrent: 2,
-		Now:           (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
-		NewID:         sequentialIDs(),
-		Logger:        slog.New(slog.NewTextHandler(h.logs, nil)),
+		Cookies:       cookies.Jar{Dir: filepath.Join(h.dataDir, "cookies")},
+		StagingTTL:    24 * time.Hour,
+		AfterFunc:     h.timers.AfterFunc,
+		Tick: func(d time.Duration) (<-chan time.Time, func()) {
+			h.tickD.Store(int64(d))
+			return h.ticks, func() {}
+		},
+		Now:    h.clock.Now,
+		NewID:  sequentialIDs(),
+		Logger: slog.New(slog.NewTextHandler(h.logs, nil)),
 	}
 	for _, tw := range tweaks {
 		tw(&d)
 	}
-	h.m = jobs.New(t.Context(), d)
+	m, err := jobs.New(t.Context(), d)
+	require.NoError(t, err)
+	h.m = m
 	t.Cleanup(func() { _ = h.m.Shutdown(context.WithoutCancel(t.Context())) })
 	return h
 }
 
 func (h *harness) create(t *testing.T, o ytdlp.Options) jobs.Job {
 	t.Helper()
-	j, err := h.m.Create(t.Context(), testURL, o)
+	j, err := h.m.Create(t.Context(), testURL, o, "")
 	require.NoError(t, err)
 	return j
 }
@@ -409,6 +472,7 @@ func TestFailedJobs(t *testing.T) {
 	cases := []struct {
 		name      string
 		res       ytdlp.Result
+		maxSize   string
 		wantError string
 	}{
 		{
@@ -426,8 +490,14 @@ func TestFailedJobs(t *testing.T) {
 		},
 		{
 			name:      "exit 0 without a file",
-			res:       ytdlp.Result{ExitCode: 0},
-			wantError: "yt-dlp finished without reporting a file.",
+			res:       ytdlp.Result{ExitCode: 0, Err: ytdlp.ErrNoFile},
+			wantError: "yt-dlp finished without a file.",
+		},
+		{
+			name:      "exit 101 without a file and a size limit",
+			res:       ytdlp.Result{ExitCode: 101, Err: ytdlp.ErrNoFile, ErrorText: "[download] File is larger than max-filesize"},
+			maxSize:   "50M",
+			wantError: "Nothing was downloaded. The file is probably larger than the server's limit (50M).",
 		},
 		{
 			name:      "non-zero exit without error text",
@@ -442,7 +512,7 @@ func TestFailedJobs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, returning(tc.res))
+			h := newHarness(t, returning(tc.res), func(d *jobs.Deps) { d.MaxFilesize = tc.maxSize })
 			id := h.create(t, audioOptions()).ID
 			j := h.waitTerminal(t, id)
 
@@ -596,12 +666,12 @@ func TestFilePathWhileRunning(t *testing.T) {
 func TestCreateValidation(t *testing.T) {
 	h := newHarness(t, succeed())
 
-	_, err := h.m.Create(t.Context(), "ftp://example.com/x", ytdlp.Options{})
+	_, err := h.m.Create(t.Context(), "ftp://example.com/x", ytdlp.Options{SubtitleLangs: "!"}, "")
 
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
 	assert.Equal(t, "Enter a full http:// or https:// URL.", verr.Fields["url"])
-	assert.Equal(t, "Not supported yet.", verr.Fields["audioOnly"])
+	assert.Contains(t, verr.Fields, "subtitleLangs", "option errors are reported with the URL error")
 	assert.Empty(t, h.m.List(t.Context()))
 	all, err := h.store.List(t.Context())
 	require.NoError(t, err)
@@ -614,7 +684,7 @@ func TestCreateValidationUsesSaveFolders(t *testing.T) {
 	o := audioOptions()
 	o.SaveToServer = &yes
 
-	_, err := h.m.Create(t.Context(), testURL, o)
+	_, err := h.m.Create(t.Context(), testURL, o, "")
 
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
@@ -623,7 +693,7 @@ func TestCreateValidationUsesSaveFolders(t *testing.T) {
 
 func TestCreateTrimsURL(t *testing.T) {
 	h := newHarness(t, succeed())
-	j, err := h.m.Create(t.Context(), "  "+testURL+"\n", audioOptions())
+	j, err := h.m.Create(t.Context(), "  "+testURL+"\n", audioOptions(), "")
 	require.NoError(t, err)
 	assert.Equal(t, testURL, j.URL)
 }
@@ -764,7 +834,7 @@ func TestConcurrentCreateListGet(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			for range 5 {
-				j, err := h.m.Create(ctx, testURL, audioOptions())
+				j, err := h.m.Create(ctx, testURL, audioOptions(), "")
 				if err != nil {
 					assert.Failf(t, "create failed", "%v", err)
 					return
@@ -815,7 +885,7 @@ func TestShutdownRequeuesRunningJobsBecauseAttemptsCountCrashRecoveriesOnly(t *t
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateQueued, q.State, "nothing is dispatched during shutdown")
 
-	_, err = h.m.Create(ctx, testURL, audioOptions())
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrShuttingDown)
 	require.NoError(t, h.m.Shutdown(ctx), "a second Shutdown is harmless")
 }
@@ -835,7 +905,7 @@ func TestShutdownHonoursDeadline(t *testing.T) {
 }
 
 func TestStoreErrorsAreLoggedNotFatal(t *testing.T) {
-	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Store = failingStore{} })
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Store = failingStore{jobstore.NewMemory()} })
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
 	assert.Equal(t, jobs.StateCompleted, j.State)
 }

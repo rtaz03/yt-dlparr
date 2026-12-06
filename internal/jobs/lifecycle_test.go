@@ -1,0 +1,709 @@
+package jobs_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+)
+
+const (
+	cookieSentinel = "SENTINEL-COOKIE-a1b2c3"
+	validCookies   = "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\t" + cookieSentinel + "\n"
+	invalidCookies = ".example.com\tTRUE\t/\tTRUE\t0\t" + cookieSentinel + "\n"
+)
+
+func (h *harness) subscribe(t *testing.T) <-chan jobs.Event {
+	t.Helper()
+	ch, stop := h.m.Subscribe()
+	t.Cleanup(stop)
+	return ch
+}
+
+func nextEvent(t *testing.T, ch <-chan jobs.Event) jobs.Event {
+	t.Helper()
+	select {
+	case ev, ok := <-ch:
+		require.True(t, ok, "the event channel closed")
+		return ev
+	case <-time.After(waitFor):
+		require.FailNow(t, "no event")
+		return jobs.Event{}
+	}
+}
+
+func nextJobEvent(t *testing.T, ch <-chan jobs.Event, id string) jobs.Job {
+	t.Helper()
+	for {
+		ev := nextEvent(t, ch)
+		if ev.Kind == jobs.EventJob && ev.Job.ID == id {
+			return *ev.Job
+		}
+	}
+}
+
+type blocker struct {
+	started chan string
+	calls   atomic.Int32
+}
+
+func newBlocker() *blocker { return &blocker{started: make(chan string, 16)} }
+
+func (b *blocker) runner() runnerFunc {
+	return func(ctx context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		b.calls.Add(1)
+		on(downloadEvents[0])
+		b.started <- filepath.Base(stagingDir(argv))
+		<-ctx.Done()
+		return ytdlp.Result{ExitCode: -1, Err: ctx.Err()}
+	}
+}
+
+func (b *blocker) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-b.started:
+	case <-time.After(waitFor):
+		require.FailNow(t, "no run started")
+	}
+}
+
+func cookiesOptions() ytdlp.Options {
+	o := audioOptions()
+	o.UseCookies = true
+	return o
+}
+
+func cookiePath(h *harness, id string) string {
+	return filepath.Join(h.dataDir, "cookies", id+".txt")
+}
+
+func TestCancelQueuedJob(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
+	ctx := t.Context()
+	first := h.create(t, audioOptions()).ID
+	b.wait(t)
+	queued := h.create(t, audioOptions()).ID
+	events := h.subscribe(t)
+
+	j, err := h.m.Cancel(ctx, queued)
+	require.NoError(t, err)
+
+	assert.Equal(t, jobs.StateCancelled, j.State)
+	require.NotNil(t, j.FinishedAt)
+	require.NotNil(t, j.ExpiresAt)
+	assert.Equal(t, j.FinishedAt.Add(24*time.Hour), *j.ExpiresAt)
+	assert.Empty(t, j.Error)
+	assert.Empty(t, j.ErrorCode)
+	ev := nextJobEvent(t, events, queued)
+	assert.Equal(t, jobs.StateCancelled, ev.State)
+
+	_, err = h.m.Cancel(ctx, queued)
+	require.ErrorIs(t, err, jobs.ErrConflict)
+
+	_, err = h.m.Cancel(ctx, first)
+	require.NoError(t, err)
+	h.waitTerminal(t, first)
+	assert.Equal(t, int32(1), b.calls.Load(), "a cancelled queued job never runs")
+	assert.Equal(t, []string{"queued", "cancelled"}, h.flushedPuts(t, queued))
+}
+
+func TestCancelRunningJobIsARequest(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner())
+	ctx := t.Context()
+	created, err := h.m.Create(ctx, testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	id := created.ID
+	b.wait(t)
+	events := h.subscribe(t)
+
+	j, err := h.m.Cancel(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateRunning, j.State, "the job stays running until the process exits")
+
+	ev := nextEvent(t, events)
+	require.Equal(t, jobs.EventJob, ev.Kind, "one job event, at the final state")
+	assert.Equal(t, jobs.StateCancelled, ev.Job.State)
+
+	j = h.waitTerminal(t, id)
+	assert.Equal(t, jobs.StateCancelled, j.State)
+	assert.Empty(t, j.Error)
+	assert.Nil(t, j.Phase)
+	assert.Nil(t, j.Progress)
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+	assert.NoFileExists(t, cookiePath(h, id))
+	assert.Equal(t, []string{"queued", "running/downloading", "cancelled"}, h.flushedPuts(t, id))
+}
+
+type gatedPublisher struct {
+	fakePublisher
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *gatedPublisher) Publish(staged, dir, saveDir string) (string, error) {
+	p.entered <- struct{}{}
+	<-p.release
+	return p.fakePublisher.Publish(staged, dir, saveDir)
+}
+
+func TestCancelWhileSavingWaitsForThePublish(t *testing.T) {
+	pub := &gatedPublisher{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Publisher = pub })
+	id := h.create(t, audioOptions()).ID
+	<-pub.entered
+
+	j, err := h.m.Cancel(t.Context(), id)
+	require.NoError(t, err)
+	require.NotNil(t, j.Phase)
+	assert.Equal(t, jobs.PhaseSaving, *j.Phase)
+
+	close(pub.release)
+	j = h.waitTerminal(t, id)
+	assert.Equal(t, jobs.StateCompleted, j.State, "a published file is never half-cancelled")
+	assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
+}
+
+func TestCancelAndDeleteConflicts(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
+	ctx := t.Context()
+	running := h.create(t, audioOptions()).ID
+	b.wait(t)
+	queued := h.create(t, audioOptions()).ID
+
+	require.ErrorIs(t, h.m.Delete(ctx, running), jobs.ErrConflict)
+	require.ErrorIs(t, h.m.Delete(ctx, queued), jobs.ErrConflict)
+	_, err := h.m.Cancel(ctx, "unknown")
+	require.ErrorIs(t, err, jobs.ErrNotFound)
+	require.ErrorIs(t, h.m.Delete(ctx, "unknown"), jobs.ErrNotFound)
+}
+
+func TestCancelAfterCompletionStands(t *testing.T) {
+	h := newHarness(t, succeed())
+	id := h.create(t, audioOptions()).ID
+	h.waitTerminal(t, id)
+
+	_, err := h.m.Cancel(t.Context(), id)
+	require.ErrorIs(t, err, jobs.ErrConflict)
+	j, err := h.m.Get(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateCompleted, j.State)
+}
+
+func TestDeleteRemovesStagingButNeverSavedFiles(t *testing.T) {
+	t.Run("staged", func(t *testing.T) {
+		h := newHarness(t, succeed(), func(d *jobs.Deps) { d.AudioDir = "" })
+		id := h.create(t, audioOptions()).ID
+		j := h.waitTerminal(t, id)
+		require.Equal(t, jobs.StateCompleted, j.State)
+		require.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName))
+		events := h.subscribe(t)
+
+		require.NoError(t, h.m.Delete(t.Context(), id))
+
+		ev := nextEvent(t, events)
+		assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: id}, ev)
+		_, err := h.m.Get(t.Context(), id)
+		require.ErrorIs(t, err, jobs.ErrNotFound)
+		_, err = h.m.FilePath(t.Context(), id, j.Files[0].ID)
+		require.ErrorIs(t, err, jobs.ErrNotFound)
+		require.ErrorIs(t, h.m.Delete(t.Context(), id), jobs.ErrNotFound)
+		h.flushedPuts(t, id)
+		assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+		_, err = h.store.Get(t.Context(), id)
+		assert.ErrorIs(t, err, jobs.ErrNotFound)
+	})
+	t.Run("saved", func(t *testing.T) {
+		h := newHarness(t, succeed())
+		id := h.create(t, audioOptions()).ID
+		require.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
+
+		require.NoError(t, h.m.Delete(t.Context(), id))
+
+		assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
+	})
+}
+
+func TestTimeoutFailsTheJob(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.JobTimeout = 6 * time.Hour })
+	id := h.create(t, audioOptions()).ID
+	b.wait(t)
+
+	tm := h.timers.next(t)
+	assert.Equal(t, 6*time.Hour, tm.d)
+	tm.fn()
+
+	j := h.waitTerminal(t, id)
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
+	assert.Equal(t, "The download timed out.", j.Error)
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+}
+
+func TestTimeoutIsStoppedWhenTheRunEnds(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.JobTimeout = time.Hour })
+	id := h.create(t, audioOptions()).ID
+	tm := h.timers.next(t)
+	require.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
+	assert.True(t, tm.stopped.Load())
+}
+
+func TestExpiryRemovesFinishedJobs(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.AudioDir = ""; d.StagingTTL = time.Hour })
+	old := h.create(t, audioOptions()).ID
+	j := h.waitTerminal(t, old)
+	require.NotNil(t, j.ExpiresAt)
+	assert.Equal(t, j.FinishedAt.Add(time.Hour), *j.ExpiresAt)
+	assert.Equal(t, time.Minute, time.Duration(h.tickD.Load()), "expiry runs every minute")
+
+	h.clock.Advance(30 * time.Minute)
+	young := h.create(t, audioOptions()).ID
+	h.waitTerminal(t, young)
+	h.clock.Advance(40 * time.Minute)
+	events := h.subscribe(t)
+
+	h.ticks <- time.Time{}
+
+	assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: old}, nextEvent(t, events))
+	_, err := h.m.Get(t.Context(), old)
+	require.ErrorIs(t, err, jobs.ErrNotFound)
+	_, err = h.m.Get(t.Context(), young)
+	require.NoError(t, err)
+	h.flushedPuts(t, old)
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", old))
+	assert.DirExists(t, filepath.Join(h.dataDir, "staging", young))
+	_, err = h.store.Get(t.Context(), old)
+	assert.ErrorIs(t, err, jobs.ErrNotFound)
+}
+
+func TestQueueFull(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 1 })
+	ctx := t.Context()
+	h.create(t, audioOptions())
+	b.wait(t)
+	queued := h.create(t, audioOptions()).ID
+
+	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	require.ErrorIs(t, err, jobs.ErrQueueFull)
+	assert.Len(t, h.m.List(ctx), 2)
+
+	_, err = h.m.Cancel(ctx, queued)
+	require.NoError(t, err)
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	require.NoError(t, err, "only queued jobs count")
+}
+
+func TestLowDisk(t *testing.T) {
+	free := map[string]uint64{}
+	var mu sync.Mutex
+	h := newHarness(t, newBlocker().runner(), func(d *jobs.Deps) {
+		d.MinFreeSpace = 100
+		d.FreeSpace = func(p string) (uint64, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			v, ok := free[p]
+			if !ok {
+				return 0, errors.New("statfs failed")
+			}
+			return v, nil
+		}
+	})
+	ctx := t.Context()
+	set := func(data, audio uint64) {
+		mu.Lock()
+		defer mu.Unlock()
+		free[h.dataDir] = data
+		free[h.audioDir] = audio
+	}
+	notSaved := audioOptions()
+	notSaved.SaveToServer = new(false)
+
+	set(99, 1000)
+	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	require.ErrorIs(t, err, jobs.ErrLowDisk, "data folder")
+
+	set(1000, 99)
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	require.ErrorIs(t, err, jobs.ErrLowDisk, "save folder")
+	_, err = h.m.Create(ctx, testURL, notSaved, "")
+	require.NoError(t, err, "the save folder only counts when saving")
+
+	set(100, 100)
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	require.NoError(t, err)
+
+	mu.Lock()
+	delete(free, h.dataDir)
+	mu.Unlock()
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, jobs.ErrLowDisk)
+	assert.Len(t, h.m.List(ctx), 2)
+}
+
+func TestCookiesAreWrittenForTheRunAndRemoved(t *testing.T) {
+	var argv []string
+	var during []byte
+	var mode os.FileMode
+	inner := succeed()
+	h := newHarness(t, nil, func(d *jobs.Deps) {
+		d.Runner = runnerFunc(func(ctx context.Context, a []string, on func(ytdlp.Event)) ytdlp.Result {
+			argv = a
+			p := filepath.Join(filepath.Dir(filepath.Dir(stagingDir(a))), "cookies", filepath.Base(stagingDir(a))+".txt")
+			during, _ = os.ReadFile(filepath.Clean(p))
+			if info, err := os.Stat(p); err == nil {
+				mode = info.Mode().Perm()
+			}
+			return inner(ctx, a, on)
+		})
+	})
+	events := h.subscribe(t)
+
+	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	j := h.waitTerminal(t, created.ID)
+
+	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+	assert.True(t, j.Options.UseCookies)
+	assert.Equal(t, validCookies, string(during))
+	assert.Equal(t, os.FileMode(0o600), mode)
+	assert.Contains(t, argv, "--cookies="+cookiePath(h, j.ID))
+	assert.NoFileExists(t, cookiePath(h, j.ID), "removed when the run ends")
+	assertNoSentinel(t, h, events, created, j)
+}
+
+func TestCookiesFileExistsBeforeCreateReturns(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
+	h.create(t, audioOptions())
+	b.wait(t)
+
+	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	info, err := os.Stat(cookiePath(h, j.ID))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	dir, err := os.Stat(filepath.Join(h.dataDir, "cookies"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), dir.Mode().Perm())
+
+	_, err = h.m.Cancel(t.Context(), j.ID)
+	require.NoError(t, err)
+	assert.NoFileExists(t, cookiePath(h, j.ID), "removed when a queued job is cancelled")
+}
+
+func TestCookiesRemovedWhenTheJobEndsWithoutRunning(t *testing.T) {
+	h := newHarness(t, succeed())
+	h.stager.err = errors.New("no space left on device")
+
+	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateFailed, h.waitTerminal(t, j.ID).State)
+	assert.NoFileExists(t, cookiePath(h, j.ID))
+}
+
+func TestCookiesRemovedOnShutdown(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
+	h.create(t, audioOptions())
+	b.wait(t)
+	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+
+	require.NoError(t, h.m.Shutdown(t.Context()))
+	assert.NoFileExists(t, cookiePath(h, j.ID))
+}
+
+func TestCookiesValidation(t *testing.T) {
+	h := newHarness(t, succeed())
+	ctx := t.Context()
+
+	_, err := h.m.Create(ctx, testURL, cookiesOptions(), invalidCookies)
+	var verr *jobs.ValidationError
+	require.ErrorAs(t, err, &verr)
+	assert.Equal(t, "Line 1 isn't a cookies.txt entry. Export the file again in Netscape format.", verr.Fields["cookies"])
+	assert.NotContains(t, err.Error(), cookieSentinel)
+
+	_, err = h.m.Create(ctx, testURL, audioOptions(), validCookies)
+	require.ErrorAs(t, err, &verr)
+	assert.Contains(t, verr.Fields, "useCookies")
+
+	_, err = h.m.Create(ctx, testURL, cookiesOptions(), "")
+	require.ErrorAs(t, err, &verr)
+	assert.Contains(t, verr.Fields, "useCookies")
+
+	assert.Empty(t, h.m.List(ctx))
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "cookies"))
+	assert.NotContains(t, h.logs.String(), cookieSentinel)
+}
+
+func assertNoSentinel(t *testing.T, h *harness, events <-chan jobs.Event, js ...jobs.Job) {
+	t.Helper()
+	for _, j := range js {
+		b, err := json.Marshal(j.Record)
+		require.NoError(t, err)
+		assert.NotContains(t, string(b), cookieSentinel)
+	}
+	require.NoError(t, h.m.Shutdown(t.Context()))
+	for ev := range events {
+		var v any = ev.RemovedID
+		switch ev.Kind {
+		case jobs.EventJob:
+			v = ev.Job.Record
+		case jobs.EventProgress:
+			v = ev.Progress
+		case jobs.EventRemoved:
+		}
+		b, err := json.Marshal(v)
+		require.NoError(t, err)
+		assert.NotContains(t, string(b), cookieSentinel)
+	}
+	recs, err := h.store.List(t.Context())
+	require.NoError(t, err)
+	b, err := json.Marshal(recs)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), cookieSentinel)
+	assert.NotContains(t, h.logs.String(), cookieSentinel)
+}
+
+func TestEventsFollowTheJob(t *testing.T) {
+	h := newHarness(t, succeed())
+	events := h.subscribe(t)
+	id := h.create(t, audioOptions()).ID
+
+	var got []string
+	for {
+		ev := nextEvent(t, events)
+		switch ev.Kind {
+		case jobs.EventJob:
+			s := string(ev.Job.State)
+			if ev.Job.Phase != nil {
+				s += "/" + string(*ev.Job.Phase)
+			}
+			got = append(got, s)
+		case jobs.EventProgress:
+			assert.Equal(t, id, ev.Progress.JobID)
+			got = append(got, "progress")
+		case jobs.EventRemoved:
+			require.FailNow(t, "unexpected removal")
+		}
+		if ev.Kind == jobs.EventJob && ev.Job.State.Terminal() {
+			break
+		}
+	}
+	assert.Equal(t, []string{
+		"queued", "running/downloading", "progress", "progress", "progress",
+		"running/postprocessing", "running/saving", "completed",
+	}, got)
+}
+
+func TestProgressEventsAreThrottled(t *testing.T) {
+	var c *clock
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		for i := range 5 {
+			on(ytdlp.ProgressEvent{Status: "downloading", Downloaded: floatPtr(float64(i)), Total: floatPtr(100), Format: "251"})
+		}
+		c.Advance(500 * time.Millisecond)
+		on(ytdlp.ProgressEvent{Status: "downloading", Downloaded: floatPtr(50), Total: floatPtr(100), Format: "251"})
+		on(ytdlp.ProgressEvent{Status: "downloading", Downloaded: floatPtr(60), Total: floatPtr(100), Format: "251"})
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}))
+	c = h.clock
+	c.Freeze()
+	events := h.subscribe(t)
+	id := h.create(t, audioOptions()).ID
+
+	var downloaded []int64
+	for {
+		ev := nextEvent(t, events)
+		if ev.Kind == jobs.EventProgress {
+			downloaded = append(downloaded, *ev.Progress.DownloadedBytes)
+		}
+		if ev.Kind == jobs.EventJob && ev.Job.ID == id && ev.Job.State.Terminal() {
+			break
+		}
+	}
+	assert.Equal(t, []int64{0, 50}, downloaded, "at most 2 progress events per second per job")
+}
+
+func TestSlowSubscriberIsDisconnected(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 100 })
+	slow, _ := h.m.Subscribe()
+	fast := h.subscribe(t)
+
+	for range 65 {
+		id := h.create(t, audioOptions()).ID
+		nextJobEvent(t, fast, id)
+	}
+
+	n := 0
+	for range slow {
+		n++
+	}
+	assert.Equal(t, 64, n, "the channel closes once it falls 64 events behind")
+}
+
+func TestUnsubscribeClosesTheChannel(t *testing.T) {
+	h := newHarness(t, succeed())
+	ch, stop := h.m.Subscribe()
+	stop()
+	stop()
+	_, ok := <-ch
+	assert.False(t, ok)
+}
+
+func TestShutdownClosesSubscribers(t *testing.T) {
+	h := newHarness(t, succeed())
+	ch, stop := h.m.Subscribe()
+	defer stop()
+	require.NoError(t, h.m.Shutdown(t.Context()))
+	for range ch {
+	}
+	late, lateStop := h.m.Subscribe()
+	defer lateStop()
+	_, ok := <-late
+	assert.False(t, ok)
+}
+
+func TestLifecycleStress(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.MaxConcurrent = 3; d.MaxQueued = 1000 })
+	ctx := t.Context()
+	events := h.subscribe(t)
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		for range events {
+		}
+	}()
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 10 {
+				j, err := h.m.Create(ctx, testURL, audioOptions(), "")
+				if err != nil {
+					assert.Failf(t, "create failed", "%v", err)
+					return
+				}
+				_, _ = h.m.Cancel(ctx, j.ID)
+				_ = h.m.List(ctx)
+				_ = h.m.Delete(ctx, j.ID)
+				ch, stop := h.m.Subscribe()
+				stop()
+				for range ch {
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for _, j := range h.m.List(ctx) {
+		h.waitTerminal(t, j.ID)
+	}
+	require.NoError(t, h.m.Shutdown(ctx))
+	<-drained
+	for _, j := range h.m.List(ctx) {
+		assert.True(t, j.State.Terminal(), "job %s is %s", j.ID, j.State)
+	}
+	entries, err := os.ReadDir(filepath.Join(h.dataDir, "staging"))
+	if err == nil {
+		for _, e := range entries {
+			_, gerr := h.m.Get(ctx, e.Name())
+			require.NoError(t, gerr, "staging %s belongs to a held job", e.Name())
+		}
+	}
+}
+
+func browserOnlyOptions() ytdlp.Options {
+	o := audioOptions()
+	o.SaveToServer = new(false)
+	o.DownloadToBrowser = new(true)
+	return o
+}
+
+func TestCancelAfterASuccessfulRunWinsWhenNotSaving(t *testing.T) {
+	var h *harness
+	var ran string
+	inner := succeed()
+	h = newHarness(t, runnerFunc(func(ctx context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		ran = filepath.Base(stagingDir(argv))
+		return inner(ctx, argv, on)
+	}), func(d *jobs.Deps) {
+		d.JobTimeout = time.Hour
+		d.AfterFunc = func(time.Duration, func()) func() bool {
+			return func() bool {
+				_, err := h.m.Cancel(t.Context(), ran)
+				assert.NoError(t, err)
+				return true
+			}
+		}
+	})
+	created, err := h.m.Create(t.Context(), testURL, browserOnlyOptions(), "")
+	require.NoError(t, err)
+
+	j := h.waitTerminal(t, created.ID)
+	assert.Equal(t, jobs.StateCancelled, j.State)
+	assert.Empty(t, j.Files)
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", created.ID))
+}
+
+func TestErrorsHideTheCookiesPath(t *testing.T) {
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
+		var p string
+		for _, a := range argv {
+			if v, ok := strings.CutPrefix(a, "--cookies="); ok {
+				p = v
+			}
+		}
+		resolved, err := filepath.EvalSymlinks(filepath.Dir(p))
+		if err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		text := "ERROR: can't load " + p + " or " + filepath.Join(resolved, filepath.Base(p))
+		return ytdlp.Result{ExitCode: 1, ErrorText: text}
+	}))
+	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+
+	j := h.waitTerminal(t, created.ID)
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, "ERROR: can't load <cookies> or <cookies>", j.Error)
+}
+
+func TestShutdownRemovesCookiesEvenWhenARunOutlivesIt(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	h := newHarness(t, runnerFunc(func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {
+		started <- struct{}{}
+		<-release
+		return ytdlp.Result{ExitCode: -1, Err: context.Canceled}
+	}))
+	t.Cleanup(func() { close(release) })
+	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	<-started
+	require.FileExists(t, cookiePath(h, created.ID))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	require.ErrorIs(t, h.m.Shutdown(ctx), context.DeadlineExceeded)
+	assert.NoFileExists(t, cookiePath(h, created.ID))
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "cookies"))
+}

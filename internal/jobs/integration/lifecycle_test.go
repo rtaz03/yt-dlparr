@@ -1,0 +1,160 @@
+package integration_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/cookies"
+	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
+)
+
+const cookieSentinel = "SENTINEL-COOKIE-d4e5f6"
+
+type lifecycle struct {
+	m       *jobs.Manager
+	dataDir string
+	timers  chan func()
+}
+
+func newLifecycle(t *testing.T, tweak func(*jobs.Deps)) *lifecycle {
+	t.Helper()
+	bin := ytdlptest.BuildFake(t)
+	base := t.TempDir()
+	l := &lifecycle{dataDir: filepath.Join(base, "data"), timers: make(chan func(), 4)}
+	audioDir := filepath.Join(base, "audio")
+	require.NoError(t, os.MkdirAll(audioDir, 0o750))
+	d := jobs.Deps{
+		Runner:        ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
+		Stager:        files.Staging{Root: filepath.Join(l.dataDir, "staging")},
+		Publisher:     files.Publisher{},
+		Store:         jobstore.NewMemory(),
+		Cookies:       cookies.Jar{Dir: filepath.Join(l.dataDir, "cookies")},
+		DataDir:       l.dataDir,
+		AudioDir:      audioDir,
+		VideoTemplate: audioTemplate,
+		AudioTemplate: audioTemplate,
+		DenoPath:      filepath.Join(bin, "deno"),
+		MaxConcurrent: 2,
+		StagingTTL:    24 * time.Hour,
+		AfterFunc: func(_ time.Duration, fn func()) func() bool {
+			l.timers <- fn
+			return func() bool { return true }
+		},
+		Tick:  func(time.Duration) (<-chan time.Time, func()) { return nil, func() {} },
+		Now:   (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
+		NewID: sequentialIDs(),
+	}
+	if tweak != nil {
+		tweak(&d)
+	}
+	m, err := jobs.New(t.Context(), d)
+	require.NoError(t, err)
+	l.m = m
+	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
+	return l
+}
+
+func (l *lifecycle) wait(t *testing.T, id string, ok func(jobs.Job) bool) jobs.Job {
+	t.Helper()
+	var j jobs.Job
+	require.Eventually(t, func() bool {
+		var err error
+		j, err = l.m.Get(t.Context(), id)
+		return err == nil && ok(j)
+	}, 30*time.Second, 20*time.Millisecond)
+	return j
+}
+
+func terminal(j jobs.Job) bool { return j.State.Terminal() }
+
+func downloading(j jobs.Job) bool { return j.Progress != nil }
+
+func TestCancelSlowDownload(t *testing.T) {
+	l := newLifecycle(t, nil)
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	l.wait(t, created.ID, downloading)
+
+	_, err = l.m.Cancel(t.Context(), created.ID)
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateCancelled, j.State)
+	assert.Empty(t, j.Files)
+	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+}
+
+func TestTimeoutSlowDownload(t *testing.T) {
+	l := newLifecycle(t, func(d *jobs.Deps) { d.JobTimeout = time.Hour })
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	l.wait(t, created.ID, downloading)
+
+	(<-l.timers)()
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
+	assert.Equal(t, "The download timed out.", j.Error)
+	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+}
+
+func TestCookiesReachYtDlpAndAreRemoved(t *testing.T) {
+	l := newLifecycle(t, nil)
+	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\t" + cookieSentinel + "\n"
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+	assert.NoFileExists(t, filepath.Join(l.dataDir, "cookies", j.ID+".txt"))
+	assert.NotContains(t, j.Error, cookieSentinel)
+}
+
+func TestCookieWarningsStayOutOfTheError(t *testing.T) {
+	l := newLifecycle(t, nil)
+	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\t" + cookieSentinel + "\n"
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-warning", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	require.Equal(t, jobs.StateFailed, j.State)
+	assert.NotContains(t, j.Error, cookieSentinel)
+	assert.NotContains(t, j.Error, "skipping cookie file entry")
+	assert.NoFileExists(t, filepath.Join(l.dataDir, "cookies", j.ID+".txt"))
+}
+
+func TestCookiesCheckFailsWithoutCookies(t *testing.T) {
+	l := newLifecycle(t, nil)
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Contains(t, j.Error, "cookies-check needs --cookies")
+}
+
+func TestNoFileWithSizeLimit(t *testing.T) {
+	l := newLifecycle(t, func(d *jobs.Deps) { d.MaxFilesize = "50M" })
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+	assert.Equal(t, "Nothing was downloaded. The file is probably larger than the server's limit (50M).", j.Error)
+}

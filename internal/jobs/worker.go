@@ -13,7 +13,10 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const stagingPlaceholder = "<staging>"
+const (
+	stagingPlaceholder = "<staging>"
+	cookiesPlaceholder = "<cookies>"
+)
 
 const (
 	errStorage       ytdlp.UserError = "Couldn't save the file. Check the server log for details."
@@ -21,44 +24,70 @@ const (
 	errFileMissing   ytdlp.UserError = "yt-dlp's file is missing."
 	errMultipleFiles ytdlp.UserError = "yt-dlp reported more than one file."
 	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
-	errNoFile        ytdlp.UserError = "yt-dlp finished without reporting a file."
+	errNoFile        ytdlp.UserError = "yt-dlp finished without a file."
+	errTimedOut      ytdlp.UserError = "The download timed out."
 )
 
-func (m *Manager) run(id string) {
+func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event)) ytdlp.Result) {
 	defer func() {
 		m.mu.Lock()
 		m.running--
 		m.dispatch()
-		m.unlock()
+		m.unlock(m.ctx)
 	}()
 
 	m.mu.Lock()
-	rec := m.jobs[id].rec.Clone()
+	rec := e.rec.Clone()
 	m.mu.Unlock()
+	id, useCookies := rec.ID, rec.Options.UseCookies
 
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
+		m.removeCookies(id, useCookies)
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		m.fail(id, ErrorCodeStorage, string(errStorage))
 		return
 	}
 
-	argv := ytdlp.BuildArgv(ytdlp.ArgvConfig{
+	cfg := ytdlp.ArgvConfig{
 		StagingDir:        dir,
 		CacheDir:          filepath.Join(m.d.DataDir, "cache", "yt-dlp"),
 		DenoPath:          m.d.DenoPath,
 		Template:          m.template(rec.Kind),
 		RestrictFilenames: m.d.RestrictFilenames,
-	}, rec.Options, rec.URL)
-	res := m.d.Runner.Run(m.ctx, argv, func(ev ytdlp.Event) { m.onEvent(id, ev) })
+		MaxFilesize:       m.d.MaxFilesize,
+	}
+	if useCookies && m.d.Cookies != nil {
+		cfg.CookiesFile = m.d.Cookies.Path(id)
+	}
+	stop := func() bool { return false }
+	if m.d.JobTimeout > 0 {
+		stop = m.d.AfterFunc(m.d.JobTimeout, func() { m.timeout(e) })
+	}
+	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) { m.onEvent(id, ev) })
+	stop()
+	m.removeCookies(id, useCookies)
 
-	if !res.Succeeded() {
-		msg := hideStaging(failureText(res), dir)
+	m.mu.Lock()
+	cancelled, timedOut := e.cancelAsked, e.timedOut
+	m.mu.Unlock()
+	switch {
+	case res.Succeeded():
+	case cancelled:
 		m.removeStaging(id)
-		if m.ctx.Err() != nil {
-			m.requeue(id)
-			return
-		}
+		m.finish(id, StateCancelled, "", "")
+		return
+	case m.ctx.Err() != nil:
+		m.removeStaging(id)
+		m.requeue(id)
+		return
+	case timedOut:
+		m.removeStaging(id)
+		m.fail(id, ErrorCodeTimeout, string(errTimedOut))
+		return
+	default:
+		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
+		m.removeStaging(id)
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
 		}
@@ -66,49 +95,74 @@ func (m *Manager) run(id string) {
 		return
 	}
 
-	f, code, msg := m.collect(id, rec, dir, res.Files[0])
-	if msg != "" {
-		m.fail(id, code, string(msg))
-		return
+	f, code, msg, cancelled := m.collect(id, rec, dir, res.Files[0])
+	if cancelled || !m.settle(id, f, code, msg) {
+		m.removeStaging(id)
+		m.finish(id, StateCancelled, "", "")
 	}
-	m.complete(id, f)
 }
 
-func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, ytdlp.UserError) {
+func (m *Manager) timeout(e *entry) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e.rec.State != StateRunning {
+		return
+	}
+	e.timedOut = true
+	if e.cancelRun != nil {
+		e.cancelRun()
+	}
+}
+
+func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, ytdlp.UserError, bool) {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeStorage, errStorage
+		return File{}, ErrorCodeStorage, errStorage, false
 	}
 	p, err := files.Contained(dir, staged)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeYtdlp, errOutsideStage
+		return File{}, ErrorCodeYtdlp, errOutsideStage, false
 	}
 	rel, err := filepath.Rel(realDir, p)
 	info, statErr := os.Lstat(p)
 	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, errors.Join(err, statErr)))
-		return File{}, ErrorCodeYtdlp, errFileMissing
+		return File{}, ErrorCodeYtdlp, errFileMissing, false
 	}
 
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
-		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, "", ""
+		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, "", "", false
 	}
-	m.setPhase(id, PhaseSaving)
+	if !m.enterSaving(id) {
+		return File{}, "", "", true
+	}
 	saved, err := m.d.Publisher.Publish(staged, dir, m.saveDir(rec.Kind))
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeStorage, errStorage
+		return File{}, ErrorCodeStorage, errStorage, false
 	}
 	m.removeStaging(id)
 	saved = filepath.ToSlash(saved)
-	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, "", ""
+	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, "", "", false
+}
+
+func (m *Manager) enterSaving(id string) bool {
+	m.mu.Lock()
+	e := m.jobs[id]
+	if e.cancelAsked {
+		m.mu.Unlock()
+		return false
+	}
+	m.setPhaseLocked(e, PhaseSaving)
+	m.unlock(m.ctx)
+	return true
 }
 
 func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 	m.mu.Lock()
-	defer m.unlock()
+	defer m.unlock(m.ctx)
 	e := m.jobs[id]
 	if e.rec.State != StateRunning {
 		return
@@ -128,18 +182,16 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 		p.Phase = string(phase)
 		e.progress = &p
 		m.setPhaseLocked(e, phase)
+		if now := m.d.Now(); e.lastProgress.IsZero() || now.Sub(e.lastProgress) >= progressInterval {
+			e.lastProgress = now
+			m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
+		}
 	case ytdlp.PostprocessEvent:
 		m.setPhaseLocked(e, PhasePostprocessing)
 		if e.progress != nil {
 			e.progress.Phase = string(PhasePostprocessing)
 		}
 	}
-}
-
-func (m *Manager) setPhase(id string, p Phase) {
-	m.mu.Lock()
-	defer m.unlock()
-	m.setPhaseLocked(m.jobs[id], p)
 }
 
 func (m *Manager) setPhaseLocked(e *entry, p Phase) {
@@ -153,40 +205,56 @@ func (m *Manager) setPhaseLocked(e *entry, p Phase) {
 	m.put(e)
 }
 
-func (m *Manager) complete(id string, f File) {
+func (m *Manager) settle(id string, f File, code ErrorCode, msg ytdlp.UserError) bool {
 	m.mu.Lock()
-	defer m.unlock()
+	defer m.unlock(m.ctx)
 	e := m.jobs[id]
+	saving := e.rec.Phase != nil && *e.rec.Phase == PhaseSaving
+	if e.cancelAsked && !saving {
+		return false
+	}
+	if msg != "" {
+		m.finishLocked(e, StateFailed, code, string(msg))
+		return true
+	}
 	f.ID = m.d.NewID()
 	e.rec.Files = []File{f}
 	m.finishLocked(e, StateCompleted, "", "")
+	return true
 }
 
 func (m *Manager) fail(id string, code ErrorCode, msg string) {
+	m.finish(id, StateFailed, code, msg)
+}
+
+func (m *Manager) finish(id string, s State, code ErrorCode, msg string) {
 	m.mu.Lock()
-	defer m.unlock()
-	m.finishLocked(m.jobs[id], StateFailed, code, msg)
+	defer m.unlock(m.ctx)
+	m.finishLocked(m.jobs[id], s, code, msg)
 }
 
 func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
 	now := m.d.Now()
+	expires := now.Add(m.d.StagingTTL)
 	e.rec.State = s
 	e.rec.ErrorCode = code
 	e.rec.Error = msg
 	e.rec.Phase = nil
 	e.rec.FinishedAt = &now
+	e.rec.ExpiresAt = &expires
 	e.progress = nil
 	m.put(e)
 }
 
 func (m *Manager) requeue(id string) {
 	m.mu.Lock()
-	defer m.unlock()
+	defer m.unlock(m.ctx)
 	e := m.jobs[id]
 	e.rec.State = StateQueued
 	e.rec.Phase = nil
 	e.rec.StartedAt = nil
 	e.progress = nil
+	e.cancelRun = nil
 	m.put(e)
 }
 
@@ -196,28 +264,50 @@ func (m *Manager) removeStaging(id string) {
 	}
 }
 
-func hideStaging(text, dir string) string {
-	dirs := []string{dir}
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != dir {
-		dirs = append(dirs, resolved)
+func hidePaths(text string, placeholders map[string]string) string {
+	type swap struct{ path, with string }
+	var swaps []swap
+	for p, with := range placeholders {
+		if p == "" {
+			continue
+		}
+		swaps = append(swaps, swap{p, with})
+		if resolved, err := resolveDir(p); err == nil && resolved != p {
+			swaps = append(swaps, swap{resolved, with})
+		}
 	}
-	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
-	for _, d := range dirs {
-		text = strings.ReplaceAll(text, d, stagingPlaceholder)
+	slices.SortFunc(swaps, func(a, b swap) int { return len(b.path) - len(a.path) })
+	for _, s := range swaps {
+		text = strings.ReplaceAll(text, s.path, s.with)
 	}
 	return text
 }
 
-func failureText(res ytdlp.Result) string {
+func resolveDir(p string) (string, error) {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return resolved, nil
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(p))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(p)), nil
+}
+
+func failureText(res ytdlp.Result, maxFilesize string) string {
+	noFile := errors.Is(res.Err, ytdlp.ErrNoFile) ||
+		(res.Err == nil && len(res.Files) == 0 && (res.ExitCode == 0 || res.ExitCode == 101))
 	switch {
 	case errors.Is(res.Err, ytdlp.ErrMultipleFiles):
 		return string(errMultipleFiles)
+	case noFile && maxFilesize != "":
+		return string(ytdlp.UserError(fmt.Sprintf("Nothing was downloaded. The file is probably larger than the server's limit (%s).", maxFilesize)))
+	case noFile:
+		return string(errNoFile)
 	case res.ErrorText != "":
 		return res.ErrorText
 	case res.Err != nil:
 		return string(errCouldntRun)
-	case res.ExitCode == 0 || res.ExitCode == 101:
-		return string(errNoFile)
 	default:
 		return string(ytdlp.UserError(fmt.Sprintf("yt-dlp exited with code %d.", res.ExitCode)))
 	}
