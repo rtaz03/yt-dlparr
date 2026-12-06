@@ -73,6 +73,15 @@ linters:
               desc: files imports no other internal package
           allow:
             - github.com/rtaz03/yt-dlparr/internal/files
+        cookies-is-a-leaf:
+          list-mode: lax
+          files:
+            - "**/internal/cookies/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: cookies imports no other internal package
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/cookies
         config-is-a-leaf:
           list-mode: lax
           files:

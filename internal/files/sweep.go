@@ -9,18 +9,36 @@ import (
 
 const tempPattern = ".*" + tempSuffix
 
-func Sweep(dataDir string, saveDirs ...string) error {
+func Sweep(dataDir string, owned map[string]bool, saveDirs ...string) error {
 	var errs []error
-	for _, name := range []string{"staging", cookiesFolder} {
-		if err := os.RemoveAll(filepath.Join(dataDir, name)); err != nil {
-			errs = append(errs, err)
-		}
+	if err := sweepStaging(filepath.Join(dataDir, "staging"), owned); err != nil {
+		errs = append(errs, err)
 	}
 	for _, dir := range saveDirs {
 		if dir == "" {
 			continue
 		}
 		if err := sweepTemp(dir); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func sweepStaging(root string, owned map[string]bool) error {
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if e.IsDir() && owned[e.Name()] {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -46,7 +64,11 @@ func sweepTemp(dir string) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if ok, _ := filepath.Match(tempPattern, d.Name()); ok {
+		ok, err := isTempName(d.Name())
+		if err != nil {
+			return err
+		}
+		if ok {
 			if err := root.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				errs = append(errs, err)
 			}
@@ -57,4 +79,8 @@ func sweepTemp(dir string) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func isTempName(name string) (bool, error) {
+	return filepath.Match(tempPattern, name)
 }
