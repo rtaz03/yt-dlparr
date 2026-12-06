@@ -1,0 +1,455 @@
+openapi: 3.1.1
+info:
+  title: yt-dlparr
+  version: 0.0.0
+  description: Self-hosted web UI around yt-dlp.
+  license:
+    name: 0BSD
+    identifier: 0BSD
+tags:
+  - name: info
+  - name: jobs
+  - name: probes
+paths:
+  /api/info:
+    get:
+      operationId: getInfo
+      tags: [info]
+      summary: Capabilities and versions, for the UI. Never the configuration.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Info" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: Every job the server still holds, newest first.
+      responses:
+        "200":
+          description: OK, without pagination
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Job" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a job. The response never includes cookies.
+      x-ytdlparr-policy:
+        maxBodyBytes: 262144
+        requiresReady: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateJobRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/NotReadyProblem" }
+        "507": { $ref: "#/components/responses/Problem" }
+  /api/jobs/{jobId}:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: One job.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/jobs/{jobId}/files/{fileId}:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: getJobFile
+      tags: [jobs]
+      summary: The job's file, as an attachment. Range requests are supported.
+      x-ytdlparr-policy:
+        streaming: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            Content-Disposition:
+              { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206":
+          description: Partial content
+          headers:
+            Content-Disposition:
+              { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "410":
+          description: The saved file was moved or deleted; the problem type is `/problems/missing`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /livez:
+    get:
+      operationId: livez
+      tags: [probes]
+      summary: Liveness. Checks no dependencies. Also answers HEAD.
+      x-ytdlparr-policy:
+        probe: true
+      responses:
+        "200": { $ref: "#/components/responses/ProbeOK" }
+  /readyz:
+    get:
+      operationId: readyz
+      tags: [probes]
+      summary: Readiness, with every check. Also answers HEAD.
+      x-ytdlparr-policy:
+        probe: true
+      parameters:
+        - $ref: "#/components/parameters/Verbose"
+      responses:
+        "200": { $ref: "#/components/responses/ProbeOK" }
+        "503": { $ref: "#/components/responses/ProbeNotReady" }
+  /readyz/{check}:
+    get:
+      operationId: readyzCheck
+      tags: [probes]
+      summary: Readiness for one named check. Also answers HEAD.
+      x-ytdlparr-policy:
+        probe: true
+      parameters:
+        - name: check
+          in: path
+          required: true
+          description: A check name, as listed by `/readyz?verbose`.
+          schema: { type: string }
+        - $ref: "#/components/parameters/Verbose"
+      responses:
+        "200": { $ref: "#/components/responses/ProbeOK" }
+        "404":
+          description: No check has this name.
+          content:
+            text/plain:
+              schema: { type: string }
+        "503": { $ref: "#/components/responses/ProbeNotReady" }
+components:
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      description: A UUID v4.
+      schema: { type: string }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string }
+    Verbose:
+      name: verbose
+      in: query
+      required: false
+      allowEmptyValue: true
+      description: "Present (any value) to list each check as `[+]<name> ok` or `[-]<name> failed: <reason>`."
+      schema: { type: string }
+  headers:
+    ContentDisposition:
+      description: "`attachment` with an RFC 5987 `filename*`."
+      schema: { type: string }
+    RetryAfter:
+      description: Seconds.
+      schema: { type: integer }
+  responses:
+    Problem:
+      description: RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationProblem:
+      description: RFC 9457 problem details with every invalid field.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+    NotReadyProblem:
+      description: The server is starting or shutting down.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ProbeOK:
+      description: "`ok`, or with `verbose` one line per check."
+      content:
+        text/plain:
+          schema: { type: string }
+    ProbeNotReady:
+      description: Not ready; the body names the failed checks.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        text/plain:
+          schema: { type: string }
+  schemas:
+    Problem:
+      type: object
+      description: "`type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text."
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+    ValidationProblem:
+      description: "`fields` holds every invalid field's message, keyed by JSON name."
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [fields]
+          properties:
+            fields:
+              type: object
+              additionalProperties: { type: string }
+    Info:
+      type: object
+      required: [version, commit, goVersion, tools, saveFolders]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        goVersion: { type: string }
+        tools: { $ref: "#/components/schemas/Tools" }
+        saveFolders: { $ref: "#/components/schemas/SaveFolders" }
+    Tools:
+      type: object
+      description: Versions reported at startup.
+      required: [ytDlp, ffmpeg, deno]
+      properties:
+        ytDlp: { type: string }
+        ffmpeg: { type: string }
+        deno: { type: string }
+    SaveFolders:
+      type: object
+      description: Null when the folder is not configured.
+      required: [video, audio]
+      properties:
+        video: { type: [string, "null"] }
+        audio: { type: [string, "null"] }
+    CreateJobRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          description: One video's absolute http or https URL without control characters; playlists and channels are rejected.
+        options: { $ref: "#/components/schemas/Options" }
+        cookies:
+          type: string
+          description: A Netscape cookies.txt of at most 200 KiB, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
+    VideoQuality:
+      type: string
+      enum: [best, "2160", "1440", "1080", "720", "480"]
+      description: A preference, not a cap; N prefers the largest format at or below N.
+    VideoContainer:
+      type: string
+      enum: [mp4, mkv, webm]
+    AudioFormat:
+      type: string
+      enum: [mp3, m4a, opus, flac, wav, best]
+      description: "`best` keeps the source codec."
+    SponsorblockMode:
+      type: string
+      enum: ["off", cut, mark]
+    SponsorblockCategory:
+      type: string
+      enum:
+        [
+          sponsor,
+          intro,
+          outro,
+          selfpromo,
+          preview,
+          filler,
+          interaction,
+          music_offtopic,
+          hook,
+        ]
+    Options:
+      type: object
+      description: Mirrored field for field by the web form; a job's `options` have the defaults applied.
+      properties:
+        audioOnly:
+          type: boolean
+          default: false
+          description: Every video field is ignored when true.
+        videoQuality:
+          $ref: "#/components/schemas/VideoQuality"
+          default: best
+        videoContainer:
+          $ref: "#/components/schemas/VideoContainer"
+          default: mp4
+        audioFormat:
+          $ref: "#/components/schemas/AudioFormat"
+          default: mp3
+        audioQuality:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: 0 is best; only with mp3, m4a and opus.
+        embedThumbnail:
+          type: boolean
+          description: Defaults to true where supported (not wav or webm).
+        embedMetadata:
+          type: boolean
+          default: true
+        embedChapters:
+          type: boolean
+          default: true
+        subtitles:
+          type: boolean
+          default: false
+          description: Video only.
+        subtitleLangs:
+          type: string
+          default: en
+          pattern: "^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$"
+        sponsorblockMode:
+          $ref: "#/components/schemas/SponsorblockMode"
+          default: "off"
+        sponsorblockCategories:
+          type: array
+          items: { $ref: "#/components/schemas/SponsorblockCategory" }
+          uniqueItems: true
+          maxItems: 9
+          default: [sponsor, selfpromo]
+          description: Ignored when the mode is off; empty with cut or mark is a 400.
+        useCookies:
+          type: boolean
+          default: false
+          description: Use the request's `cookies` for this job.
+        saveToServer:
+          type: boolean
+          description: Defaults to true when the kind has a save folder; true without one is a 400.
+        downloadToBrowser:
+          type: boolean
+          default: true
+          description: Auto-downloads in the creating tab; turning off both delivery toggles is a 400.
+    JobKind:
+      type: string
+      enum: [video, audio]
+    JobState:
+      type: string
+      enum: [queued, running, completed, failed, cancelled]
+    JobPhase:
+      type: string
+      enum: [downloading, postprocessing, saving]
+    Progress:
+      type: object
+      description: The `progress` event's data, and a running job's `progress`.
+      required:
+        [jobId, phase, percent, downloadedBytes, totalBytes, speed, eta, pass]
+      properties:
+        jobId: { type: string }
+        phase: { $ref: "#/components/schemas/JobPhase" }
+        percent:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Rounded to one decimal.
+        downloadedBytes: { type: [integer, "null"], format: int64 }
+        totalBytes: { type: [integer, "null"], format: int64 }
+        speed:
+          type: [number, "null"]
+          format: double
+          description: Bytes per second.
+        eta:
+          type: [integer, "null"]
+          description: Seconds.
+        pass:
+          type: integer
+          minimum: 1
+          description: Increments when the format changes (video, then audio).
+    JobFile:
+      type: object
+      required: [id, name, size, savedPath]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        size: { type: integer, format: int64 }
+        savedPath:
+          type: [string, "null"]
+          description: Relative to the kind's save folder, or null when not saved.
+    Job:
+      type: object
+      description: Also the `job` event's data; never includes cookies.
+      required:
+        [
+          id,
+          url,
+          kind,
+          options,
+          state,
+          phase,
+          progress,
+          error,
+          createdAt,
+          startedAt,
+          finishedAt,
+          expiresAt,
+          files,
+        ]
+      properties:
+        id: { type: string }
+        url: { type: string }
+        kind: { $ref: "#/components/schemas/JobKind" }
+        options: { $ref: "#/components/schemas/Options" }
+        state: { $ref: "#/components/schemas/JobState" }
+        phase:
+          description: Null unless running.
+          oneOf:
+            - $ref: "#/components/schemas/JobPhase"
+            - type: "null"
+        progress:
+          description: Null unless running.
+          oneOf:
+            - $ref: "#/components/schemas/Progress"
+            - type: "null"
+        error:
+          type: [string, "null"]
+          description: yt-dlp's error text verbatim, or a yt-dlparr message.
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, "null"], format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        files:
+          type: array
+          description: Empty until the job completes; one entry in v1.
+          items: { $ref: "#/components/schemas/JobFile" }
+    JobRemoved:
+      type: object
+      description: The `job-removed` event's data.
+      required: [id]
+      properties:
+        id: { type: string }
