@@ -34,7 +34,7 @@ We wrap yt-dlp as a subprocess and depend only on its command-line interface; we
 | 2026-12-06 | Name collisions | Never overwrite: suffix `Title (2).mp3` up to `(999)`, published atomically ([Publish algorithm](#publish-algorithm)). |
 | 2026-12-06 | Filename templates | Operator-only env vars per kind, subfolders allowed, validated at startup, every final path containment-checked. No UI field: one template per library suits media servers. |
 | 2026-12-06 | Video quality | A preference, never a hard cap or re-encode ([Options](#options)). |
-| 2026-12-06 | Server state | In memory only: a FIFO queue and a job map; finished jobs are kept for `YTDLPARR_STAGING_TTL`. A restart cancels and forgets every job; saved files are untouched. No database. |
+| 2026-12-06 | Server state | A FIFO queue and a job map in memory, snapshotted to `<dataDir>/jobs.jsonl` ([Persistence](#persistence)) so queued, interrupted and finished-but-unexpired jobs survive a restart (image updates are the release model, so restarts are routine). Finished jobs are kept for `YTDLPARR_STAGING_TTL`. Behind a store interface (the manager sees records, not files). Standard library only, no database: the data is a few hundred records at most, and SQLite (pure-Go driver: +3.8 MB binary, 25 modules) adds nothing at that size and is unreliable on SMB/NFS, where a NAS user might put `/data`. Without a `/data` volume the snapshot is lost with the container and behaviour matches a memory-only server. Browser history stays per browser. |
 | 2026-12-06 | History | Per browser, in IndexedDB via `idb-keyval`: records are small, keyed by job ID and listed in full, so Dexie's query layer isn't needed. Retry re-POSTs from the local record. |
 | 2026-12-06 | IDs | UUID v4 from `crypto/rand`: path-safe, unguessable, no dependency. |
 | 2026-12-06 | Output parsing | Sentinel-tagged `--print after_move:` and `--progress-template` lines, read from stdout and stderr, give the real final path and [Progress](#progress). |
@@ -42,12 +42,17 @@ We wrap yt-dlp as a subprocess and depend only on its command-line interface; we
 | 2026-12-06 | Process lifecycle | `Setpgid`; cancel, timeout and shutdown SIGTERM the group, SIGKILL after 5 s; tini is PID 1 to reap FFmpeg and Deno. |
 | 2026-12-06 | CSRF and DNS rebinding | JSON content type on writes, `http.CrossOriginProtection`, optional `YTDLPARR_ALLOWED_HOSTS`. Cheap protection without auth. |
 | 2026-12-06 | Auth | None in v1. Compose listens on all interfaces like other arr-style apps; the README's first screen says to put a reverse proxy with auth in front beyond the LAN. |
-| 2026-12-06 | Cookies | Kept per browser, not on the server. The user exports a `cookies.txt` from their own browser and loads it in the Sign-in tab, which stores it in IndexedDB. A job created with "Use cookies" carries it in the `POST /api/jobs` body. The server writes it to the job's staging folder for that one run and never stores, returns or logs it. This replaces an operator cookies file: one path, a stateless server, and each browser uses its own account (for example YouTube Premium). See [Cookies](#cookies). |
+| 2026-12-06 | Cookies | Kept per browser, not on the server. The user exports a `cookies.txt` from their own browser and loads it in the Sign-in tab, which stores it in IndexedDB. A job created with "Use cookies" carries it in the `POST /api/jobs` body. The server writes it to `<dataDir>/cookies/<jobId>.txt`, outside staging, for that one run and never stores, returns or logs it. This replaces an operator cookies file: one path, a stateless server, and each browser uses its own account (for example YouTube Premium). See [Cookies](#cookies). |
 | 2026-12-06 | Image | `debian:trixie-slim` by digest; FFmpeg and tini from apt (FFmpeg-Builds assets are rolling and can't be checksum-pinned); yt-dlp and Deno release binaries with checksums. Non-root 1000:1000; amd64 and arm64 from `v0.1.0`. |
 | 2026-12-06 | yt-dlp version | `ARG YTDLP_VERSION`, bumped by Renovate and shipped as a patch release. No runtime self-update or binary override: the image is the release. |
 | 2026-12-06 | UI embedding | `web/embed.go` with `//go:embed all:dist` and a committed `web/dist/.gitkeep`, so Go builds on a clean clone; `ignore ./web/node_modules` in `go.mod`. |
 | 2026-12-06 | CI and release | `check` on every push and PR; `edge` image on `main`; SemVer images on `v*` tags to `ghcr.io/rtaz03/yt-dlparr`. |
 | 2026-12-06 | Commits and hooks | One-line conventional commits with a required scope, no body (commitlint). Pre-commit: gitleaks and `just lint`. `just check` in CI and before a phase ends. |
+| 2026-12-06 | API contract and server codegen | `api/openapi.yaml` (OpenAPI 3.1.1: the newest version both generators handle correctly; under 3.2.0 Orval mistypes the SSE `itemSchema` and oapi-codegen ignores it) is the source of truth for the HTTP contract. Spec rules: every value carries the tightest constraint that is true of it (`format`: `uuid`, `uri`, `date-time`, `int64`, `double`; `pattern`, `minLength`/`maxLength`, `minimum`/`maximum`, `minItems`/`maxItems`/`uniqueItems`, `enum`), and request objects set `additionalProperties: false`; the generated code does not enforce these, so the Go validator does, and a shared table of request examples (`api/testdata/requests.yaml`, each valid or invalid with the expected field) is checked against the spec (kin-openapi, in the tools module), the generated zod schema (Vitest) and the server (handler tests), so they cannot drift. Orval also generates zod schemas (`web/src/api/gen/zod/`); the form validates with them before submitting, and the server stays the authority; no YAML comments (the design holds the reasoning); a `description` only where it tells a client something the names and schema can't (a unit, a rule across fields, a non-obvious default), one short sentence, and response descriptions (required by OpenAPI) as terse as possible; nullable values as `type: [x, "null"]` or `oneOf: [$ref, {type: "null"}]`, never an inline `enum` containing `null` (oapi-codegen v2.9.0 bug); numbers with `format: double`. oapi-codegen v2.9.0 (runtime v1.10.0), run with `go -C tools tool`, generates the models and the strict server (`std-http-server` routing on `net/http.ServeMux` patterns, typed request and response objects including RFC 9457 problems). The file endpoint and SSE, which strict mode can't express (`http.ServeContent`, `http.ResponseController`), are plain `(w, r)` methods on the same server type that override the strict wrapper. The generator's request, response and binding error hooks return RFC 9457 problems (its defaults are plain text). Orval's output lives in `web/src/api/gen/`, excluded from Biome lint but formatted; SSE events are spec schemas consumed by hand-written code on both sides. The owner accepts the generated code's runtime modules in the binary: `github.com/oapi-codegen/runtime`, `github.com/google/uuid` and `github.com/apapsch/go-jsonmerge/v2`. On the web side Orval (`client: 'fetch'`, no runtime dependencies) generates the typed client from the same spec for the `info` and `jobs` tags (probes are for orchestrators); every call goes through a hand-written fetch mutator (`web/src/api/fetch.ts`) that reads non-JSON error bodies without throwing, and `web/src/api/client.ts` turns non-2xx results into a `ProblemError`. Both generators and the OpenAPI version are pinned at the latest releases that work together (verified per phase by the researcher). Go generation runs only through `//go:generate` directives beside the generated files; `just generate` runs `go generate ./...` and then Orval. Generated code is committed, and `just lint` fails on a diff. `httpapi` maps generated types to the domain types (`ytdlp.Options`, `jobs.Job`), with a test that every generated field is mapped. |
+| 2026-12-06 | Operation policy | Per-route transport rules live in the spec as the `x-ytdlparr-policy` vendor extension ([Operation policy](#operation-policy)), enforced by one middleware from a generated table. Standard OpenAPI fields are used where they exist: `requestBody.content` for content types, and `security` with scopes if auth arrives. |
+| 2026-12-06 | Probes, info and errors | `/livez` and `/readyz` in the Kubernetes style (which deprecated `/healthz`), plain text with `?verbose`; the expired IETF `application/health+json` draft was considered and not used. `/api/info` reports capabilities and versions only; no config endpoint, because config dumps (such as Spring Boot Actuator's `/env`) leak paths and settings and this app has no auth. Errors use RFC 9457 problem details. Phase 3's Docker `HEALTHCHECK` runs a `yt-dlparr healthcheck` subcommand that calls `/livez`, since the image has no curl. |
+| 2026-12-06 | Dependency injection | Each package receives its dependencies through constructor arguments or a `Deps` struct and declares, in its own package, the small interfaces it relies on; producers return concrete types. `cmd/yt-dlparr` is the only place that wires concrete types together. This keeps packages testable with small fakes and free of import cycles. |
+| 2026-12-06 | Go test library | `github.com/stretchr/testify` in tests only (`require` for preconditions and fatal checks, `assert` for the rest); it never ships in the binary. Production code stays on the standard library. Considered and rejected: cobra (one command, no subcommands), viper (no config file; its case-folding and key registration fight per-setting validation), OpenTelemetry (no collector in a typical home deployment; `slog` and job errors cover v1). |
 | 2026-12-06 | Licence | 0BSD for yt-dlparr's own code: the most permissive OSI-approved licence (no attribution required), without the Unlicense's public-domain doubts in some jurisdictions. The README's "Built on" section credits yt-dlp, FFmpeg, Deno, tini, Go and the UI libraries with their licences, and states that the image's components keep theirs (the `yt-dlp_linux` binary is GPLv3+ as shipped). |
 | 2026-12-06 | Repo process | `AGENTS.md` plus [agents and skills](#agents-and-skills) in `.agents/`; this living design plus disposable phase plans; git is the history. |
 
@@ -61,17 +66,24 @@ We wrap yt-dlp as a subprocess and depend only on its command-line interface; we
 - **Polling instead of SSE.** Simpler, but SSE with refetch-on-reconnect is a small amount of code and avoids 1 s polling from every tab.
 - **Operator cookies file (`YTDLPARR_COOKIES_FILE`) or a server-stored upload.** Rejected for per-browser cookies: a shared server-side jar lets anyone on the LAN download as its owner (and replace it, for an upload), and an upload needs a persistent `/data`.
 - **Logging in to YouTube from a popup.** Impossible: browsers don't let one site read another's cookies, and yt-dlp's YouTube OAuth login was removed because YouTube blocked it.
-- **Server-side SQLite history.** Rejected: the user wants a stateless backend; history is per browser.
+- **Server-side SQLite history.** Rejected: history is per browser; the server keeps only the jobs it still holds (see [Persistence](#persistence)).
+- **Memory-only jobs.** Rejected: every image update would cancel the queue and delete staged files waiting for download.
+- **JSONL append-only log.** Rejected for a whole-file snapshot: a log needs compaction and torn-line recovery, which a few hundred records don't justify.
+- **Automatic retries with backoff** (as in River). yt-dlp failures are mostly permanent (removed, private, region-locked); the user retries from history, which creates a new job.
+- **Priorities, several queues, pausing.** One FIFO queue of a single user's downloads needs none of them.
+- **Server-side unique jobs.** The UI disables Submit while a request is in flight and hints when the same URL and kind is already active; deliberate duplicates stay possible.
+- **Retention per terminal state.** One `STAGING_TTL`; browser history keeps failures.
+- **Per-attempt error history.** Only the final run produces an error; interruptions are counted, not described.
 - **linuxserver-style `PUID`/`PGID` with a root entrypoint.** Docker's `user:` key needs no root step; it doesn't chown volumes, so the README covers folder permissions.
 
 ## Versions and dependencies
 
 Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the Dockerfile; the researcher agent checks versions before a phase plan pins them.
 
-- Go (latest stable: 1.27 at scaffold time; at least 1.25 for the `ignore` directive and `http.CrossOriginProtection`), Node 24, React, Vite, Tailwind CSS v4, shadcn/ui CLI, Biome, Vitest, Testing Library, `idb-keyval`. Playwright and axe-core are dev-only, for the `ui-check` skill.
-- Go modules: none beyond the standard library unless a phase plan justifies one.
+- Go (latest stable: 1.27 at scaffold time; at least 1.25 for the `ignore` directive and `http.CrossOriginProtection`), Node 24, React, Vite, Tailwind CSS v4, shadcn/ui CLI, Biome, Vitest, Testing Library, `idb-keyval`. Playwright (browser e2e and the `ui-check` skill) and axe-core are dev-only.
+- Go modules: production code uses the standard library plus the generated API's runtime (`oapi-codegen/runtime`, `google/uuid`, `go-jsonmerge`); anything else needs a phase plan's justification. Go tools (oapi-codegen, kin-openapi, `policygen`) live in a separate module, `tools/go.mod`, run with `go -C tools tool <tool>`; the main `go.mod` lists only what the code imports. Tests use `github.com/stretchr/testify`.
 - Image: `debian:trixie-slim` by digest; `ffmpeg` and `tini` from apt; yt-dlp assets `yt-dlp_linux` (amd64) and `yt-dlp_linux_aarch64` (arm64) checked against `SHA2-256SUMS`; Deno 2.x release binary with a pinned checksum.
-- Dev tools (in `tools/`): commitlint, markdownlint-cli2; golangci-lint, shellcheck and gitleaks checked by `scripts/setup.sh`.
+- Dev tools (in `tools/`): commitlint, markdownlint-cli2 and Biome (npm, `tools/package.json`); oapi-codegen, `policygen`, govulncheck and gitleaks (Go, `tools/go.mod`, a separate module, run with `go -C tools tool`); actionlint in its own module, `tools/actionlint/go.mod` (`go -C tools/actionlint tool actionlint`), because it pins `go.yaml.in/yaml/v4` at `v4.0.0-rc.3`, which conflicts with the `v4.0.0` that kin-openapi and oapi-codegen need; golangci-lint (pinned binary, as its maintainers recommend) and shellcheck checked by `scripts/setup.sh`. The conventions tests parse YAML with `go.yaml.in/yaml/v3` (already in the graph through testify): an approved test-only dependency of the root module that never enters the binary (the conventions binary-dependency check enforces this).
 
 ## Repository layout
 
@@ -81,6 +93,7 @@ Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the 
 | `internal/config/` | Flags and env vars, validation, startup checks. |
 | `internal/ytdlp/` | Option types and validation, argv builder, line parser, process runner. `testdata/`: fake binary and recorded fixtures. |
 | `internal/jobs/` | In-memory job map, queue, worker pool, state machine, TTL expiry, event broadcaster. |
+| `internal/jobstore/` | Job stores (`Memory`, `JSONL`) and their conformance suite, `jobstoretest`. |
 | `internal/files/` | Staging folders, publish algorithm, containment checks, TTL and orphan sweeps. |
 | `internal/httpapi/` | Routes, middleware (security, limits), JSON handlers, SSE, file serving, static UI with SPA fallback. |
 | `web/` | Vite app (including the IndexedDB history module); `web/embed.go` embeds `web/dist` as package `web`. |
@@ -101,7 +114,7 @@ Flags, then env vars, then defaults; no config file. Each flag is the env var wi
 | `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video. Unset disables saving video. |
 | `YTDLPARR_AUDIO_DIR` | unset | Save folder for audio. Unset disables saving audio. |
-| `YTDLPARR_DATA_DIR` | `/data` | Staging folders and the yt-dlp and Deno caches only; may be ephemeral. |
+| `YTDLPARR_DATA_DIR` | `/data` | The job snapshot (`jobs.jsonl`), staging folders and the yt-dlp and Deno caches. Mount a volume for jobs to survive restarts; without one it is ephemeral and still works. |
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
 | `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | Same, for audio. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Pass `--restrict-filenames` (ASCII, no spaces). |
@@ -113,14 +126,14 @@ Flags, then env vars, then defaults; no config file. Each flag is the env var wi
 | `YTDLPARR_MAX_FILESIZE` | unset | Passed as `--max-filesize=<v>`; pattern `^\d+[KMG]?$`. |
 | `YTDLPARR_ALLOWED_HOSTS` | empty | Comma-separated `Host` values (with or without port) accepted; empty accepts any. |
 
-Startup fails, naming the setting, unless: folders exist and are writable (probe file); templates are relative, have no `..` segment or `type:` prefix, and end in `.%(ext)s`; values parse; `yt-dlp`, `ffmpeg` and `deno` report versions.
+Startup fails, naming the setting, unless: folders exist and are writable (probe file); templates are relative, have no `..` segment or `type:` prefix, and end in `.%(ext)s`; values parse; `yt-dlp`, `ffmpeg` and `deno` are found on `PATH` (there is no binary override setting) and report versions. Each version command gets 30 s, because the one-file yt-dlp unpacks itself on its first run.
 
 ### Container
 
 | Item | Value |
 | --- | --- |
 | Port | 8080 |
-| Volumes | Save folders such as `/media/video` and `/media/audio`. `/data` needs no volume; the compose example leaves it in the container. |
+| Volumes | Save folders such as `/media/video` and `/media/audio`, and `/data` (recommended; the compose example mounts it so jobs survive restarts and image updates). |
 | User | 1000:1000; `/data` is created owned by it. Host folders must be writable by the uid the container runs as. |
 | PID 1 | `tini -- yt-dlparr` |
 | Environment | `HOME=/data/home`, `XDG_CACHE_HOME=/data/cache`, `DENO_DIR=/data/deno`, `LANG=C.UTF-8`; `/tmp` writable (the one-file yt-dlp extracts there). |
@@ -129,21 +142,48 @@ Startup fails, naming the setting, unless: folders exist and are writable (probe
 
 ### HTTP API
 
-Request and response bodies are JSON except file downloads and SSE. Errors are `{"error": "<message>"}`; validation errors (400) add `"fields": {"<field>": "<message>"}` with every invalid field. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
+Request and response bodies are JSON except file downloads and SSE. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with `Content-Type: application/problem+json`: `{"type", "title", "status", "detail"}`. `type` is `about:blank` (with `title` the status phrase) unless the error has its own meaning, which gets a relative URI under `/problems/` (`/problems/missing` for the file endpoint's 410). Validation errors (400) add the extension member `"fields": {"<field>": "<message>"}` with every invalid field, keyed by JSON name. `detail` is plain language for the user and never contains cookie text. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
 
 | Method and path | Purpose | Notable statuses |
 | --- | --- | --- |
-| `GET /api/info` | App and yt-dlp versions, configured save folders (`{video, audio}`, path or null). Drives what the UI enables. | |
+| `GET /api/info` | Capabilities and versions, for the UI: `{"version", "commit", "goVersion", "tools": {"ytDlp", "ffmpeg", "deno"}, "saveFolders": {"video", "audio"}}`, each folder a path or null. Phase 2 adds `limits` the form needs (such as `maxFilesize`). Never the full configuration: there is no config endpoint. | |
 | `POST /api/jobs` | Create a job from `{url, options, cookies?}` ([Cookies](#cookies)). Returns the job, which never includes cookies. Retry uses this too. | 201, 400, 429 queue full, 507 low disk |
 | `GET /api/jobs` | Every job the server still holds (active and recently finished, from all clients), newest first. No pagination. | |
 | `GET /api/jobs/{jobId}` | One job. | 404 |
 | `POST /api/jobs/{jobId}/cancel` | Cancel a `queued` or `running` job. | 409 otherwise |
 | `DELETE /api/jobs/{jobId}` | Drop a finished job early; deletes its staging folder, never a saved file. | 204, 404, 409 if not terminal |
-| `GET /api/jobs/{jobId}/files/{fileId}` | The file via `http.ServeContent` (Range for free), `Content-Disposition: attachment` with RFC 5987 `filename*`. | 404 once the job is forgotten; 410 `missing` if a saved file was moved or deleted |
+| `GET /api/jobs/{jobId}/files/{fileId}` | The file via `http.ServeContent` (Range for free), `Content-Disposition: attachment` with RFC 5987 `filename*`. | 404 once the job is forgotten; 410 with type `/problems/missing` if a saved file was moved or deleted |
 | `GET /api/events` | SSE stream ([Events](#events)). | |
-| `GET /healthz` | 200 when startup checks passed. | 503 |
+| `GET /livez` | Liveness (Kubernetes style): `200` with `ok` whenever the server answers. Checks no dependencies, so a full disk or lost mount never causes a restart loop. | |
+| `GET /readyz` | Readiness: `200` with `ok` when startup checks passed, the server isn't shutting down, and the data and save folders are writable (rechecked every 30 s). `?verbose` lists each check as `[+]<name> ok` or `[-]<name> failed: <reason>`; `/readyz/<name>` checks one. | 503 with `Retry-After` |
 
-Routing: `GET /{$}` and an SPA fallback serve the UI; unknown `/api/` paths return a JSON 404, never the UI.
+Routing: `GET /{$}` and an SPA fallback serve the UI; unknown `/api/` paths return a problem-details 404, never the UI. `/livez` and `/readyz` sit outside `/api/`, answer `HEAD` as well as `GET`, return `text/plain`, and are exempt from the `Host` check so probes work by IP.
+
+### Generated code
+
+Go marks generated files only by the header `// Code generated ... DO NOT EDIT.` before the package clause (`go help generate`, `ast.IsGenerated`); it sets no rule for names or folders. golangci-lint (`exclusions.generated: strict`) and GitHub Linguist both detect the header.
+
+- Go: generated files are named `*.gen.go` and sit beside the hand-written `generate.go` that holds their `//go:generate` directives, as oapi-codegen's own examples do (`internal/httpapi/api/{api,policy}.gen.go`). A file has the header if and only if its name ends in `.gen.go`; the conventions test checks both directions.
+- TypeScript: Orval writes into `web/src/api/gen/`; every file there carries Orval's header and nothing hand-written lives there. `indexFiles` is off because Orval's index files carry no header; `client.ts` imports the tag files directly.
+- Generated output is committed, never hand-edited, and checked for drift by `just lint`.
+- The `//go:generate` directives run the generators with `go -C ../../../tools tool ...` (paths after `-C` are relative to `tools/`): `-modfile` would keep the root module's folder as the module root, so `policygen`, a package inside the tools module, would not resolve.
+- `.gitattributes`: `*.gen.go linguist-generated` and `web/src/api/gen/** linguist-generated` (collapsed in GitHub diffs, left out of language stats). Not `-diff` or a merge driver: generated changes are reviewed locally and conflicts are resolved by regenerating. Lockfiles keep `-diff`.
+
+### Operation policy
+
+Each operation in `api/openapi.yaml` may carry `x-ytdlparr-policy`; omitted fields take the defaults.
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| `maxBodyBytes` | `16384` | `http.MaxBytesReader` limit; over it, 413 problem. `POST /api/jobs` sets `262144` (cookies). |
+| `streaming` | `false` | Clears the 60 s write deadline (file download, SSE). |
+| `probe` | `false` | Skips the `Host` check (`/livez`, `/readyz`). |
+| `requiresReady` | `false` | 503 problem with `Retry-After` while starting or shutting down (`POST /api/jobs`). |
+
+- `tools/cmd/policygen`, in the tools module and run by `go generate` beside oapi-codegen, reads the spec (kin-openapi, in the tools module only) and writes `policy.gen.go`: a map from `ServeMux` patterns (`"POST /api/jobs"`) to `Policy`, plus `DefaultPolicy` for routes the spec doesn't declare. The spec declares `/readyz/{check}` as well, so every probe route is exempt from the `Host` check. Unknown keys fail generation; the drift check covers the output.
+- One middleware wraps the mux, looks up the route with `mux.Handler(r)` before dispatch, and applies, in order: the `Host` check unless `probe`; the content type against the operation's `requestBody.content` (415); the body limit; `requiresReady`; `streaming`. Unknown routes get the defaults. It runs before the generated code decodes a body.
+- Consistency tests: every spec operation has a registered route and a policy entry; an operation with a body limit declares 413; one with `requiresReady` declares 503.
+- Domain rules (free space, queue cap) stay in handlers. Authentication and scopes, if v2 adds them, use the standard `security` field through the same generated table.
 
 ### Job
 
@@ -156,7 +196,7 @@ Routing: `GET /{$}` and an SPA fallback serve the UI; unknown `/api/` paths retu
   "state": "running",
   "phase": "downloading",
   "progress": { "…": "see Progress, null unless running" },
-  "error": null,
+  "error": null, "errorCode": null,
   "createdAt": "2026-12-06T10:00:00Z",
   "startedAt": "…", "finishedAt": null,
   "expiresAt": null,
@@ -165,20 +205,22 @@ Routing: `GET /{$}` and an SPA fallback serve the UI; unknown `/api/` paths retu
 }
 ```
 
-`files` is empty until the job completes and holds one entry in v1. `expiresAt` is `finishedAt + YTDLPARR_STAGING_TTL` once the job is terminal, else null. `savedPath` is relative to the save folder for the job's kind, or null when not saved. `error` is yt-dlp's error text verbatim (lines starting `ERROR:`, else the last 5 untagged lines), or a yt-dlparr message such as "timed out".
+`files` is empty until the job completes and holds one entry in v1. `expiresAt` is `finishedAt + YTDLPARR_STAGING_TTL` once the job is terminal, else null. `savedPath` is relative to the save folder for the job's kind, or null when not saved. `error` is yt-dlp's error text verbatim (lines starting `ERROR:`, else the last 5 untagged lines), or a yt-dlparr message such as "timed out". `errorCode` is null unless `failed`, then one of `ytdlp`, `timeout`, `publish`, `interrupted` (crashed while saving, or the crash cap), `cookies-lost`; the UI keys its hints on it, never on `error` text. `startedAt` is the start of the current attempt and is cleared when the job is requeued. `attempts` (internal, not in the API) counts crash recoveries only.
 
 States and transitions; anything else is a 409:
 
 | From | To | Trigger |
 | --- | --- | --- |
 | `queued` | `running` | A worker is free. |
-| `queued`, `running` | `cancelled` | Cancel. Running jobs are killed; their staging folder is deleted. |
-| `running` | `completed` | Exit 0 (or the one-download cap, see Argv), one file reported, publish succeeded. |
+| `queued` | `cancelled` | Cancel. |
+| `running` | `cancelled` | Cancel is a request: the process group is signalled and the job stays `running` until it exits, then becomes `cancelled` unless it already reached `completed` or `failed`, which stand. During `saving` the cancel waits for the publish to finish (a local move), so a published file is never half-cancelled. The staging folder is deleted. One `job` event at the final state. |
+| `running` | `completed` | Exit 0 or 101 (see Argv), exactly one file reported, publish succeeded. |
 | `running` | `failed` | Non-zero exit, timeout, publish error or a second file reported. |
+| `running` | `queued` | Clean shutdown: the job keeps its `attempts` and restarts later. A crash is handled at startup ([Persistence](#persistence)). |
 
 `phase` (running only): `downloading`, `postprocessing` (merge, extraction, SponsorBlock cuts or chapters, embedding), `saving` (publish).
 
-On SIGTERM: stop accepting jobs, signal every process group, SIGKILL after 5 s, exit (within Docker's 10 s). A restart cancels running and queued jobs and forgets all jobs. On startup the server deletes `<dataDir>/staging/`, `<dataDir>/cookies/` and any `.*.yt-dlparr-tmp` files in save folders; other files in save folders are untouched.
+On SIGTERM: `/readyz` turns 503, stop accepting and dispatching jobs, signal every process group, SIGKILL after 5 s, move interrupted jobs back to `queued`, write a final snapshot, exit (within Docker's 10 s). Startup is described in [Persistence](#persistence). Files in save folders are never touched except stray `.*.yt-dlparr-tmp` files.
 
 ### Progress
 
@@ -189,7 +231,7 @@ yt-dlp progress templates (Argv) produce one JSON object per line. The runner tu
   "totalBytes": 2490368, "speed": 524288, "eta": 3, "pass": 1 }
 ```
 
-`percent` is `downloaded / (total ?? estimate)`, else fragment index over count, else null. `speed` (bytes/s), `eta` (s) and `totalBytes` may be null (`NA` parses as null). `pass` increments when `format_id` changes, so the bar can label video then audio instead of jumping back to zero.
+`percent` is `downloaded / (total ?? estimate)`, else fragment index over count, else null, rounded to one decimal and capped at 100. `totalBytes` is `total ?? estimate`. `speed` (bytes/s), `eta` (s) and `totalBytes` may be null: every template field is written `%(field|null)j`, because yt-dlp prints a missing value as a bare `NA`, which isn't JSON. `pass` increments when `format_id` changes, so the bar can label video then audio instead of jumping back to zero.
 
 ### Events
 
@@ -206,7 +248,7 @@ Each subscriber has a 64-event channel; one that falls behind is disconnected, t
 
 ### Options
 
-The Go type is normative; the UI form mirrors it field for field. Omitted fields take the default. Validation failures return 400 with `fields`.
+The Go type is normative; the UI form mirrors it field for field. Omitted fields take the default. Validation failures return 400 with `fields`, keyed by the option's JSON name (`url` and `cookies` for the request's other fields). Values are checked even when the kind ignores the field; cross-field rules apply only to the job's kind.
 
 | Field | Type / values | Default | argv | Rules |
 | --- | --- | --- | --- | --- |
@@ -217,10 +259,10 @@ The Go type is normative; the UI form mirrors it field for field. Omitted fields
 | `audioQuality` | int 0–10 (0 best) | unset | `--audio-quality=<n>` | Only with `mp3`, `m4a`, `opus`. |
 | `embedThumbnail` | bool | `true` where supported | `--embed-thumbnail` | Not with `wav` or `webm`. |
 | `embedMetadata` | bool | `true` | `--embed-metadata` | |
-| `embedChapters` | bool | `true` | `--embed-chapters` | |
-| `subtitles` | bool | `false` | `--write-subs --embed-subs --sub-langs=<langs>` | Video only. No sidecar files. |
+| `embedChapters` | bool | `true` | `true`: `--embed-chapters`; `false`: `--no-embed-chapters` | `--embed-metadata` and `--sponsorblock-mark` turn chapters on by themselves, so off needs the explicit flag. |
+| `subtitles` | bool | `false` | `--embed-subs --sub-langs=<langs>` | Video only. No sidecar files: `--write-subs` would keep them, so it is never passed. |
 | `subtitleLangs` | `all` or up to 10 comma-separated codes matching `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$` | `en` | `all` becomes `all,-live_chat` | |
-| `sponsorblockMode` | `off`, `cut`, `mark` | `off` | `cut`: `--sponsorblock-remove=<csv>`; `mark`: `--sponsorblock-mark=<csv>` (segments become chapters, nothing removed); `off`: nothing | Sends the video ID to the SponsorBlock API unless `off`. YouTube only. |
+| `sponsorblockMode` | `off`, `cut`, `mark` | `off` | `cut`: `--sponsorblock-remove=<csv>`; `mark`: `--sponsorblock-mark=<csv>` (segments become chapters, nothing removed); `off`: nothing | Sends the video ID to the SponsorBlock API unless `off`. YouTube only; on other sites yt-dlp skips it silently. |
 | `sponsorblockCategories` | subset of `sponsor`, `intro`, `outro`, `selfpromo`, `preview`, `filler`, `interaction`, `music_offtopic`, `hook` | `["sponsor", "selfpromo"]` | the `<csv>` above; ignored when mode is `off`; empty with `cut`/`mark` is a 400 | |
 | `useCookies` | bool | `false` | `--cookies=<dataDir>/cookies/<jobId>.txt` | 400 if true without `cookies` in the request, or with `cookies` while false. |
 | `saveToServer` | bool | `true` if the kind has a save folder | none | 400 if true without a save folder. UI switch hidden when there is none. |
@@ -238,29 +280,32 @@ yt-dlp
   --no-playlist --max-downloads=1
   --no-mtime --progress --newline --color=no_color
   --cache-dir=<dataDir>/cache/yt-dlp
-  --js-runtimes=deno:/usr/local/bin/deno
+  --js-runtimes=deno:<Deno's resolved path>
   --paths=<dataDir>/staging/<jobId>
   --output=<template for the kind>
   [--restrict-filenames] [--max-filesize=<v>]
-  --progress-template=download:YTDLPARR_P {"status":%(progress.status)j,"downloaded":%(progress.downloaded_bytes)j,"total":%(progress.total_bytes)j,"estimate":%(progress.total_bytes_estimate)j,"speed":%(progress.speed)j,"eta":%(progress.eta)j,"frag":%(progress.fragment_index)j,"frags":%(progress.fragment_count)j,"format":%(info.format_id)j}
-  --progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status)j,"pp":%(progress.postprocessor)j}
+  --progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}
+  --progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}
   --print=after_move:YTDLPARR_F %(filepath)j
   <option flags, in Options table order>
   -- <url>
 ```
 
-The subprocess gets a minimal environment: `PATH`, `HOME`, `XDG_CACHE_HOME`, `DENO_DIR`, `LANG`, `TMPDIR`. The runner reads stdout and stderr concurrently and matches lines by sentinel prefix (`YTDLPARR_P`, `YTDLPARR_PP` or `YTDLPARR_F`, each followed by one space), not by stream. Untagged lines go to a 200-line ring buffer for `error`. A second `YTDLPARR_F` line fails the job.
+The subprocess gets a minimal environment: `PATH`, `HOME`, `XDG_CACHE_HOME`, `DENO_DIR`, `LANG`, `TMPDIR`. The runner reads stdout and stderr concurrently and matches lines by sentinel prefix (`YTDLPARR_P`, `YTDLPARR_PP` or `YTDLPARR_F`, each followed by one space), not by stream (at 2026.12.06, `YTDLPARR_P` and `YTDLPARR_F` arrive on stdout, and `YTDLPARR_PP`, `ERROR:` and `WARNING:` lines on stderr). Untagged lines go to a 200-line ring buffer for `error`. A second `YTDLPARR_F` line fails the job. Once the main process exits, the runner SIGKILLs anything left in its process group, so stragglers never hold the pipes or outlive the job.
 
-To verify against the pinned binary (the Phase 1 plan confirms each with the researcher agent and records real output):
+Exit codes: with `--max-downloads=1`, a successful download exits **101**, so 0 and 101 both mean success, and success also needs exactly one `YTDLPARR_F` line. Any other code (1 for a download or post-processing error, 2 for a usage error) is a failure.
 
-- `--print` implies `--quiet`, and `--progress` restores progress output; which stream each goes to.
-- `%(progress.x)j` and `%(info.x)j` fields in progress templates, and the output for missing values.
-- `--max-downloads=1` exit code (expected 101) when the cap is reached.
-- `--color=no_color`, `--no-plugin-dirs` and `--js-runtimes` spelling at the pinned version; whether `yt-dlp_linux` bundles `yt-dlp-ejs`, so no `--remote-components` fetch is needed.
-- `--embed-thumbnail` with `webm` and `wav`; `--embed-subs` with `-x`; `--merge-output-format=webm` with non-webm streams.
+Verified by the researcher at yt-dlp 2026.12.06 (source at the tag, plus real runs on macOS):
+
+- Every flag above exists with this spelling; `--print` implies `--quiet` and `--progress` restores progress output; streams and exit codes are as stated above.
+- `%(filepath)j` in `after_move` is the final absolute path (the `.mp3` after extraction), JSON-quoted with non-ASCII escaped.
+- Every progress field is `%(field|null)j` because yt-dlp prints a missing value as a bare `NA`, which isn't JSON.
+- The official binaries bundle `yt-dlp-ejs` (0.9.0), so no `--remote-components` fetch is needed (confirmed on macOS; the Linux binary's requirements pin it too, and Phase 3 confirms it in the image).
 - yt-dlp writes the cookie jar back to the `--cookies` path on exit.
-- Whether `--sponsorblock-mark` chapters end up in the file without `--embed-chapters`, and how both SponsorBlock modes behave on non-YouTube URLs and audio-only jobs.
-- YouTube Premium: with a Premium account's cookies, whether yt-dlp lists the Premium formats (the higher-bitrate video streams and higher-quality audio), and whether the default format order already picks them, or `--format-sort=` needs a term for them.
+- `--embed-thumbnail` fails the job for `wav` and `webm`. `--embed-subs` with `-x` is skipped for mp3, opus, flac and wav, but embeds for m4a.
+- `--remux-video=mp4` fails the job when the codecs can't go in mp4 (for example Theora).
+
+Still to verify, in the Phase 2 plan: SponsorBlock with audio-only jobs; `--merge-output-format=webm` with non-webm streams; YouTube Premium formats with Premium cookies (whether they are listed, and whether the default format order picks them).
 
 ### Files and storage
 
@@ -276,15 +321,16 @@ To verify against the pinned binary (the Phase 1 plan confirms each with the res
 - **Serving**: the file endpoint resolves the staged or saved path, checks containment and `stat`s it. Unknown or expired job: 404. A saved file the media server renamed or deleted: 410 `missing`.
 - **Containment**: `filepath.EvalSymlinks` then `filepath.Rel` must stay inside the staging folder (for the reported path) and inside the save folder (for the destination), checked when publishing and again when serving.
 - **Free space**: checked at `POST` and when a job starts.
+- **Modes**: files are `0644` and folders `0755`, set explicitly with `chmod`, so the result does not depend on the process umask.
 
 ### Publish algorithm
 
-The destination is the save folder joined with the file's path relative to the staging folder, so template subfolders carry over (created `0755` after a containment check).
+The destination is the save folder joined with the file's path relative to the staging folder, so template subfolders carry over (created `0755` after a containment check). The staged file must be a regular file inside the staging folder, and the staging folder itself must not be a symlink. Published files are `0644`; both modes are set explicitly, whatever the umask.
 
-1. `os.Link(staged, dest)`. Success: remove `staged`, done. `EEXIST`: next suffix (`Title (2).mp3`), retry. `EXDEV` (normal with separate Docker mounts): go to 2.
-2. Create `.<name>.yt-dlparr-tmp` in the destination folder with `O_CREATE|O_EXCL`, copy, `fsync`.
+1. `os.Link(staged, dest)`. Success: remove `staged`, done. `EEXIST`: next suffix (`Title (2).mp3`), retry. `EXDEV` (normal with separate Docker mounts), or links refused (`EPERM`, `ENOTSUP`, `EOPNOTSUPP`, `EMLINK`, `ENOSYS`): go to 2. Suffixes stop at `(999)`; past that the publish fails.
+2. Create `.<name>.<random>.yt-dlparr-tmp` in the destination folder with `O_CREATE|O_EXCL` (`os.CreateTemp`, so two jobs publishing the same name don't collide; `<name>` is cut to 200 bytes), copy, `fsync`.
 3. `os.Link(tmp, dest)`, incrementing the suffix on `EEXIST`. Then remove `tmp`, `fsync` the folder, remove `staged`.
-4. If the filesystem refuses hard links (some SMB and FUSE mounts), create `dest` with `O_EXCL` as a reservation and `rename(tmp, dest)` over it.
+4. If the filesystem refuses hard links (some SMB and FUSE mounts), create `dest` with `O_EXCL` as a reservation (next suffix if taken) and `rename(tmp, dest)` over it.
 5. Any failure removes `tmp` and fails the job with the error; the staged file stays until the job is removed or expires.
 
 Media servers only see complete files under final names, and nothing is overwritten.
@@ -292,9 +338,36 @@ Media servers only see complete files under final names, and nothing is overwrit
 ### Cookies
 
 - **Format.** `cookies` is the text of a Netscape `cookies.txt`, at most 200 KiB, UTF-8, with no NUL bytes. Every non-blank line is either a comment (`#`, including `#HttpOnly_` prefixed entries) or 7 tab-separated fields. Anything else returns 400 with `fields.cookies`, and the message never echoes the content.
-- **Per job.** The `POST /api/jobs` handler writes it to `<dataDir>/cookies/<jobId>.txt` (`0600`, `O_EXCL`; the folder `0700`) before returning, so a queued job never holds it in memory; it is never kept in the job map. The file sits outside the staging folder, so yt-dlp's output, publish and file serving never see it, and publish and serve also refuse any path under `<dataDir>/cookies/`. It is deleted when the process exits, or on cancel, delete or expiry if the job never ran; the startup sweep deletes `<dataDir>/cookies/` with `staging/`. yt-dlp's write-back goes to that copy and is discarded.
+- **Per job.** The `POST /api/jobs` handler writes it to `<dataDir>/cookies/<jobId>.txt` (`0600`, `O_EXCL`; the folder `0700`) before returning, so a queued job never holds it in memory; it is never kept in the job map. The file sits outside the staging folder, so yt-dlp's output, publish and file serving never see it, and publish and serve also refuse any path under `<dataDir>/cookies/`. It is deleted when the process exits, or on cancel, delete or expiry if the job never ran; the startup sweep always deletes `<dataDir>/cookies/`, so cookies never outlive the process. yt-dlp's write-back goes to that copy and is discarded.
 - **In the browser.** IndexedDB key `cookies` (outside the `jobs` store): `{text, savedAt, entryCount, domains}`. The Sign-in tab shows the count, domains and date, never the values, with Replace and Remove. Job records keep `useCookies` but never the text. Retry sends the browser's current cookies when the record had `useCookies`; if none are saved, Retry opens the Sign-in tab instead of posting.
 - **Rotation.** YouTube rotates cookies for open sessions, so the dialog says to export from a private window and then close it without signing out. When a job fails with a sign-in error, the error is shown verbatim and the card suggests re-exporting.
+
+### Persistence
+
+- **Store pattern.** `jobs` declares the repository it relies on, record by record; callers never see files, snapshots or JSON:
+
+  ```go
+  type Store interface {
+      Put(ctx context.Context, r Record) error           // insert or replace by ID
+      Get(ctx context.Context, id string) (Record, error) // ErrNotFound
+      List(ctx context.Context) ([]Record, error)         // newest first (createdAt, then ID)
+      Delete(ctx context.Context, id string) error        // no error if absent
+  }
+  ```
+
+  A `Record` is the durable part of a job: the [Job](#job) fields plus `attempts`, never progress, cancel functions or cookies. The manager calls `Put` on every state or phase change and on file publish (never on progress), and `Delete` on delete and expiry. Live state (progress, the running process) stays in the manager.
+- **Implementations** (package `internal/jobstore`, concrete types, no interfaces of its own; it imports `jobs` for `Record` and `ErrNotFound`, and `jobs` never imports it):
+  - `jobstore.Memory`: a map behind a mutex. Used in tests and wherever persistence isn't wanted.
+  - `jobstore.JSONL`: the same map, persisted to `<dataDir>/jobs.jsonl`, one record per line. Each mutation rewrites the whole file atomically (write `jobs.jsonl.tmp`, `fsync`, rename, `fsync` the folder), so a reader sees the old or the new file, never a mix. Writes are serialised and coalesced (at most one pending); `Close` flushes. `Open(path)` loads the file: a missing file is empty; a corrupt line is logged and skipped, and the original is kept as `jobs.jsonl.corrupt-<time>`.
+  - Both pass one shared conformance test suite, `jobstoretest.Run`. Stores take and return copies, so no record is shared with the manager.
+- **Startup.** The manager lists the store's records, then:
+  - Drop jobs past `expiresAt`.
+  - `queued` jobs go back on the queue unchanged, in `createdAt` order.
+  - A `running` record means a crash. If its phase was `saving`, it fails (`errorCode: interrupted`, "Interrupted while saving. Check the save folder.") instead of rerunning, so a file is never published twice. Otherwise `attempts` increments and it is requeued; the 3rd crash fails it (`errorCode: interrupted`, "Interrupted too many times."). Staging folders of requeued jobs are deleted, so they restart from the beginning.
+  - A requeued job with `useCookies` fails (`errorCode: cookies-lost`) with "Cookies aren't kept across restarts. Retry from the browser." (the browser's Retry sends them again).
+  - Finished jobs keep their staged files until `expiresAt`.
+  - Sweep: delete `<dataDir>/cookies/`, staging folders no job owns, and `.*.yt-dlparr-tmp` files in save folders.
+- **Failure.** If a `Put` or `Delete` can't be persisted, the store keeps the change in memory and returns the error; the manager logs it and keeps going, and `/readyz` reports `[-]job-store` (503) until a write succeeds.
 
 ### Browser history
 
@@ -310,7 +383,7 @@ IndexedDB store `jobs` via `idb-keyval`, keyed by job ID. Each record: `id`, `ur
 | Every reported, published and served path stays inside its staging or save folder after resolving symlinks. | `internal/files` |
 | Request cookies are validated, written per job to `<dataDir>/cookies/<jobId>.txt` (outside staging) with mode `0600`, deleted when the process exits or the job ends without running, and never stored in the job, returned by any endpoint or event, logged, included in error text, or served (only the recorded file is). | `internal/httpapi`, `internal/jobs` |
 | Writes need `Content-Type: application/json`; `http.CrossOriginProtection` wraps the mux; `Host` checked against `YTDLPARR_ALLOWED_HOSTS` when set (403 otherwise). | `internal/httpapi` |
-| Limits: 16 KiB bodies (256 KiB for `POST /api/jobs`), 2048-byte URLs, `ReadHeaderTimeout` 10 s, `WriteTimeout` 60 s (cleared for SSE and file downloads), queue cap, free-space floor, optional max file size, job timeout. | `internal/httpapi`, `internal/jobs` |
+| Limits ([Operation policy](#operation-policy)): 16 KiB bodies (256 KiB for `POST /api/jobs`), 2048-byte URLs, `ReadHeaderTimeout` 10 s, `WriteTimeout` 60 s (cleared for SSE and file downloads), queue cap, free-space floor, optional max file size, job timeout. | `internal/httpapi`, `internal/jobs` |
 | Container: non-root 1000:1000, no added capabilities, `no-new-privileges` in the compose example. | `Dockerfile`, `compose.yaml` |
 
 **Accepted risks**, each stated in the README:
@@ -355,12 +428,23 @@ Accessibility target: WCAG 2.2 AA. The `ui-reviewer` and `ui-check` (axe) hold t
 
 ## Testing
 
+Layers follow the testing trophy: static checks at the base, integration tests the largest layer, few e2e tests at the top. A test's layer is decided by what it touches:
+
+| Layer | Rule | Where | Command |
+| --- | --- | --- | --- |
+| Static | No test runs: golangci-lint, tsc, Biome, markdownlint, shellcheck, and the `internal/conventions` checks | | `just lint` |
+| Unit | One package, in-process; no subprocess, no listening socket (temporary folders allowed) | beside the code (`*_test.go`; web `*.test.ts`) | `just test-unit` |
+| Integration | Crosses a package boundary, runs a subprocess (the fake yt-dlp) or serves HTTP; black-box through exported APIs | test-only `integration/` folders beside the code; web `*.integ.test.tsx` (Testing Library) | `just test-integ` |
+| E2E | The built binary as a process, fake yt-dlp first on `PATH`, temporary folders | `e2e/` (Go: lifecycle) and `web/e2e/` (Playwright, Chromium: user journeys) | `just test-e2e` |
+
+`just test` runs unit and integration; `just check` runs lint, build and all three; the pre-commit hook runs lint and unit; CI runs each layer as its own job. A conventions check keeps subprocess and socket tests out of the unit layer. Real yt-dlp never runs in automated tests.
+
 - **Go, test first.** Table tests for options, argv, URLs and templates, one row per injection case (`-`-prefixed URLs, `ytsearch:`, values starting with `-`).
-- **Fake yt-dlp.** `scripts/record-fixtures.sh` runs the pinned yt-dlp once per scenario and commits stdout, stderr (timed) and exit code under `internal/ytdlp/testdata/fixtures/`. A small Go program replays the fixture named by `YTDLPARR_FAKE_SCENARIO` and writes the file its `YTDLPARR_F` line names; `TestMain` builds it, and the runner takes the binary path as a parameter. Scenarios: video, audio, progress-on-stderr, failure, slow, hang (ignores SIGTERM and spawns a child), cookie write-back, second file. The hang test asserts no process survives cancel.
+- **Fake yt-dlp.** `scripts/record-fixtures.sh` runs the pinned yt-dlp once per scenario and commits stdout, stderr (timed) and exit code under `internal/ytdlp/testdata/fixtures/`. A small Go program replays the fixture named by the last path segment of the URL after `--` (`https://fixtures.invalid/<scenario>`; the runner's minimal environment would drop an env var) and writes the file its `YTDLPARR_F` line names, rendering `%(title)s`, `%(id)s` and `%(ext)s` of the `--output` template from the recorded name (other fields become `NA`); a scenario without a recording falls back to `synthetic-<scenario>.jsonl`; `TestMain` builds it, and the runner takes the binary path as a parameter. Scenarios: video, audio, progress-on-stderr, failure, slow, hang (ignores SIGTERM and spawns a child), cookie write-back, second file. The hang test asserts no process survives cancel.
 - **Cookies.** Validation table tests; a test sends cookies with a sentinel value and asserts the value appears in no response, event, log line or error, and that `<dataDir>/cookies/<jobId>.txt` is gone after the run, after cancelling a queued job, and after a restart.
-- **Files and jobs.** Publish tests cover `EEXIST` suffixes, `EXDEV` (simulated by an injected link function), containment escapes and the startup sweep; job tests cover TTL expiry with an injected clock.
+- **Files and jobs.** Publish tests cover `EEXIST` suffixes, `EXDEV` (simulated by an injected link function), containment escapes and the startup sweep; job tests cover TTL expiry with an injected clock; persistence tests cover the atomic snapshot, startup requeue with attempts, cookie jobs failing on restart, corrupt lines, and SIGTERM writing a final snapshot within the deadline.
 - **Web.** Vitest + Testing Library with `fake-indexeddb`: option mapping, the cookies dialog (load, parse summary, Remove, Retry without saved cookies), hidden and disabled states, auto-download only in the creating tab, SSE updates, history merge, Expired, retry, Clear history.
-- **Smoke.** `scripts/smoke.sh` runs the built image with temp save folders. Every PR: `/healthz` is 200. Tags and manual dispatch: curl posts a permissively licensed video and a source needing the JS runtime, then checks the save folder and the file endpoint. Network failures block a release, not a merge.
+- **Smoke.** `scripts/smoke.sh` runs the built image with temp save folders. Every PR: `/livez` and `/readyz` return 200. Tags and manual dispatch: curl posts a permissively licensed video and a source needing the JS runtime, then checks the save folder and the file endpoint. Network failures block a release, not a merge.
 
 ## Documentation
 
@@ -372,9 +456,16 @@ Docs follow [Diátaxis](https://diataxis.fr/).
 
 ## Tooling
 
-- `justfile` (logic in `scripts/*.sh`): `setup`, `dev` (Go server with the fake yt-dlp or a local one, plus Vite with a proxy to `/api`), `build`, `lint`, `test`, `check` (lint + test + build), `image`, `run-image`, `smoke`, `record-fixtures`.
-- Lint and format: golangci-lint and `gofmt`; Biome with Tailwind directive parsing; markdownlint-cli2 (`MD013` off); shellcheck.
-- Hooks in `.githooks/`: pre-commit runs gitleaks and `just lint`; commit-msg runs commitlint.
+- `justfile` (logic in `scripts/*.sh`): `setup`, `dev` (Go server with the fake yt-dlp or a local one, plus Vite with a proxy to `/api`), `build`, `fmt`, `generate`, `lint`, `test`, `check` (lint + test + build), `image`, `run-image`, `smoke`, `record-fixtures`.
+- Lint and format:
+  - golangci-lint v2 in `.golangci.yaml`, covering both modules: the standard set plus correctness, error, context, HTTP, testify (`testifylint`, `thelper`, `tparallel`, `usetesting`), `exhaustive`, `musttag`, `sloglint` and `nolintlint` (specific, explained) linters; `govet` with everything except `fieldalignment` and `shadow`; formatters `gofumpt` and `goimports` (module imports grouped). Generated code and `testdata/` are excluded. `testpackage` is not used: tests may use package internals.
+  - `depguard` encodes the layering: `ytdlp`, `files` and `config` import no other `internal/` package; `jobstore` imports only `jobs` (for `Record` and `ErrNotFound`); `jobs` imports none of `httpapi`, `jobstore` or the generated `api`; only `httpapi` imports `api`; only `cmd/yt-dlparr` wires packages together; `*test` helper packages are test-only.
+  - `gomoddirectives` (no `tool` directive in the root module) and `gomodguard_v2` (generators, govulncheck, actionlint and gitleaks stay in the tools modules; no `pkg/errors`, logrus, zap or zerolog). Both are scoped to the root module: the config excludes `tools/`, whose `go.mod` holds the tool directives by design.
+  - `forbidigo`: no `fmt.Print*` (injected writer or logger), no `t.Error`/`t.Fatal`/`t.Fail` (testify), no `time.Sleep` in tests (`require.Eventually`; the fake yt-dlp is exempt), `os.Getenv`/`os.LookupEnv` only in `internal/config` and `cmd/`, `exec.Command` never and `exec.CommandContext` only in `internal/ytdlp` and `internal/config`; `time.Now` and `crypto/rand` only in `cmd/yt-dlparr` and the adapter packages, which wrap an OS or process boundary: `internal/config`, `internal/files`, `internal/jobstore` and `internal/ytdlp` (`jobs` and `httpapi` take `Deps.Now` and `Deps.NewID`; the UUID generator lives in `cmd/yt-dlparr`); `context.Background`/`context.TODO` only in `cmd/` and tests (`jobs.New` and `config.Check` take the caller's context).
+  - govulncheck on both modules; actionlint on `.github/workflows`; gitleaks on the working tree; `go mod tidy -diff` must be empty for every module. `scripts/lint.sh` takes step names (`golangci`, `tidy`, ...) to run a subset.
+  - Convention tests in `internal/conventions` (no comments in Go code outside `testdata/go_comments_allowlist.yaml`; no `//nolint` for a boundary linter; generated headers only on `*.gen.go` and `web/src/api/gen/`; no cookie field in jobs, records, generated response and event types or spec responses and events, except the `useCookies` flag; the binary's dependencies; user messages; no `*.yml`; spec hygiene). Each also runs against a `testdata/` fixture it must catch. User-facing messages are `ytdlp.UserError` values (a string type implementing `error`); the check type-checks every package that uses the type and reads each message it builds. Spec hygiene exempts the `probes` tag from the problem+json rule, since probes answer in plain text.
+  - Biome (pinned in `tools/package.json` and `web/package.json`): the root `biome.json` formats YAML, JSON and JSONC repo-wide except `web/`; `web/biome.json` is its own root (Biome 2.6.10 runs type-aware rules such as `noFloatingPromises` only in a root config), with the same formatter settings plus the recommended preset, the `react` and `test` domains and `nursery/noFloatingPromises`, generated client excluded from lint. `just lint` runs `biome ci` in both, and `just fmt` formats both; `test-tooling.sh` proves an unawaited promise fails lint. YAML files use the `.yaml` extension only; markdownlint-cli2 (`MD013` off); shellcheck.
+- Hooks in `.githooks/`: pre-commit refuses a staged `api/openapi.yaml` unless the spec and its generated code have no unstaged changes and `scripts/generate.sh --check` passes, runs gitleaks from the tools module, and runs `just lint`; commit-msg runs commitlint.
 - Commit scopes: `api`, `jobs`, `ytdlp`, `files`, `config`, `web`, `docker`, `ci`, `docs`, `plans`, `agents`, `tooling`, `deps`.
 - Renovate: Go modules, npm, Dockerfile base digest, `YTDLP_VERSION` (regex manager, loose versioning for CalVer) and Deno, GitHub Actions.
 
@@ -407,7 +498,7 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 | --- | --- | --- |
 | 0 | Foundation: `AGENTS.md`, the agents and skills above, `.claude/` links, README skeleton, `.gitignore`, `.gitattributes`, `.editorconfig`, justfile and scripts, hooks, commitlint, markdownlint, `go.mod` (`go 1.27`, `ignore ./web/node_modules`), Vite + shadcn skeleton, `web/embed.go` with `web/dist/.gitkeep`, `check` workflow. | `just check` passes on a clean clone. |
 | 1 | Thin end-to-end slice: researcher verifies the Argv list, `record-fixtures.sh` records real output, fake yt-dlp, minimal config, one option path (default audio MP3), runner, in-memory job map, publish algorithm, `POST`/`GET` jobs, file endpoint, security middleware, a bare form. | A test posts a URL; the fake yt-dlp runs; the file lands in the save folder and `GET /api/jobs/{jobId}/files/{fileId}` returns it. |
-| 2 | Widen: every v1 option, queue limits, cancel, delete, startup and shutdown lifecycle, timeout, SSE, TTL expiry, free-space check; IndexedDB history with retry and Clear history; UI built to the design brief. | Every API contract is covered by tests with the fake binary, and `ui-check` passes for every state in the brief. |
+| 2 | Widen: every v1 option, queue limits, cancel, delete, startup and shutdown lifecycle, timeout, SSE, TTL expiry, free-space check, the persistent job store; IndexedDB history with retry and Clear history; UI built to the design brief. | Every API contract is covered by tests with the fake binary, and `ui-check` passes for every state in the brief. |
 | 3 | Image and CI: Dockerfile, compose example, image workflow, smoke script, Renovate. | The `edge` image from ghcr downloads a real video into a mounted folder via `smoke.sh`. |
 | 4 | Docs and `v0.1.0` release for amd64 and arm64. | The README quickstart works from scratch on a clean host. |
 
@@ -421,7 +512,9 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 
 ## Open questions
 
-- YouTube Premium formats via cookies: should the Sign-in tab mention them? Depends on the Argv check above (Phase 1 or 2).
+- YouTube Premium formats via cookies: should the Sign-in tab mention them? Depends on the Argv check above (Phase 2).
+- Phase 2: `videoContainer=mp4` uses `--remux-video=mp4`, which fails on codecs mp4 can't hold. Keep it and show yt-dlp's error, use a conditional remux, or drop the remux?
+- Phase 2: allow subtitles on audio-only m4a jobs (yt-dlp embeds them there)?
 - v2: optional built-in auth (single user, password from env).
 - v2: block private IP ranges and cloud metadata addresses, opt-out by env var?
 - v2: playlists and channels: partial-failure state, item cap, "Download all".
@@ -430,7 +523,7 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 
 - **Arr-style app**: self-hosted media tools such as Sonarr and Radarr, run in Docker on a home server or NAS.
 - **Publish**: atomically moving a file from staging into a save folder.
-- **Job**: one URL and its options, from `queued` to a terminal state, held in server memory until it expires.
+- **Job**: one URL and its options, from `queued` to a terminal state, held by the server (in memory and in `jobs.jsonl`) until it expires.
 - **History**: the browser's IndexedDB records of jobs it has seen.
 - **Kind**: `video` or `audio`; picks the save folder and the template.
 - **Staging folder**: `<dataDir>/staging/<jobId>/`, where yt-dlp writes before publishing.
