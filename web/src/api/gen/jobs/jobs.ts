@@ -11,263 +11,352 @@ import type {
   NotReadyProblemResponse,
   Problem,
   ProblemResponse,
-  ValidationProblemResponse,
-} from "../api.schemas";
+  ValidationProblemResponse
+} from '../api.schemas';
 
-import { apiFetch } from "../../fetch";
+import { apiFetch } from '../../fetch';
 
-const getHeaders = (
-  ...sources: (
-    | RequestInit["headers"]
-    | Record<
-        string,
-        string | number | boolean | bigint | readonly string[] | undefined
-      >
-  )[]
-) => {
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
     if (!source) continue;
-    const entries =
-      source instanceof Headers
-        ? source.entries()
-        : Symbol.iterator in source
-          ? Array.from(
-              source as Iterable<Iterable<string>>,
-              (entry) => Array.from(entry) as [string, string],
-            )
-          : Object.entries<
-              string | number | boolean | bigint | readonly string[] | undefined
-            >(source);
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase()))
-        layer.push([name, typeof value === "object" ? value : String(value)]);
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
   }
-  return Object.fromEntries(layers.reverse().flat()) as Extract<
-    RequestInit["headers"],
-    Record<string, unknown>
-  >;
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
 
 export type listJobsResponse200 = {
-  data: Job[];
-  status: 200;
-};
+  data: Job[]
+  status: 200
+}
 
 export type listJobsResponse403 = {
-  data: ProblemResponse;
-  status: 403;
-};
+  data: ProblemResponse
+  status: 403
+}
 
-export type listJobsResponseSuccess = listJobsResponse200 & {
+export type listJobsResponseSuccess = (listJobsResponse200) & {
   headers: Headers;
 };
-export type listJobsResponseError = listJobsResponse403 & {
+export type listJobsResponseError = (listJobsResponse403) & {
   headers: Headers;
 };
 
-export type listJobsResponse = listJobsResponseSuccess | listJobsResponseError;
+export type listJobsResponse = (listJobsResponseSuccess | listJobsResponseError)
 
 export const getListJobsUrl = () => {
-  return `/api/jobs`;
-};
+
+
+
+
+  return `/api/jobs`
+}
 
 /**
  * @summary Every job the server still holds, newest first.
  */
-export const listJobs = async (
-  options?: Parameters<typeof apiFetch>[1],
-): Promise<listJobsResponse> => {
-  return apiFetch<listJobsResponse>(getListJobsUrl(), {
+export const listJobs = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listJobsResponse> => {
+
+  return apiFetch<listJobsResponse>(getListJobsUrl(),
+  {
     ...options,
-    method: "GET",
-  });
-};
+    method: 'GET'
+
+
+  }
+);}
+
 
 export type createJobResponse201 = {
-  data: Job;
-  status: 201;
-};
+  data: Job
+  status: 201
+}
 
 export type createJobResponse400 = {
-  data: ValidationProblemResponse;
-  status: 400;
-};
+  data: ValidationProblemResponse
+  status: 400
+}
 
 export type createJobResponse403 = {
-  data: ProblemResponse;
-  status: 403;
-};
+  data: ProblemResponse
+  status: 403
+}
 
 export type createJobResponse413 = {
-  data: ProblemResponse;
-  status: 413;
-};
+  data: ProblemResponse
+  status: 413
+}
 
 export type createJobResponse415 = {
-  data: ProblemResponse;
-  status: 415;
-};
+  data: ProblemResponse
+  status: 415
+}
 
 export type createJobResponse429 = {
-  data: ProblemResponse;
-  status: 429;
-};
+  data: ProblemResponse
+  status: 429
+}
 
 export type createJobResponse503 = {
-  data: NotReadyProblemResponse;
-  status: 503;
-};
+  data: NotReadyProblemResponse
+  status: 503
+}
 
 export type createJobResponse507 = {
-  data: ProblemResponse;
-  status: 507;
-};
+  data: ProblemResponse
+  status: 507
+}
 
-export type createJobResponseSuccess = createJobResponse201 & {
+export type createJobResponseSuccess = (createJobResponse201) & {
   headers: Headers;
 };
-export type createJobResponseError = (
-  | createJobResponse400
-  | createJobResponse403
-  | createJobResponse413
-  | createJobResponse415
-  | createJobResponse429
-  | createJobResponse503
-  | createJobResponse507
-) & {
+export type createJobResponseError = (createJobResponse400 | createJobResponse403 | createJobResponse413 | createJobResponse415 | createJobResponse429 | createJobResponse503 | createJobResponse507) & {
   headers: Headers;
 };
 
-export type createJobResponse =
-  | createJobResponseSuccess
-  | createJobResponseError;
+export type createJobResponse = (createJobResponseSuccess | createJobResponseError)
 
 export const getCreateJobUrl = () => {
-  return `/api/jobs`;
-};
+
+
+
+
+  return `/api/jobs`
+}
 
 /**
  * @summary Create a job. The response never includes cookies.
  */
-export const createJob = async (
-  createJobRequest: CreateJobRequest,
-  options?: Parameters<typeof apiFetch>[1],
-): Promise<createJobResponse> => {
-  return apiFetch<createJobResponse>(getCreateJobUrl(), {
+export const createJob = async (createJobRequest: CreateJobRequest, options?: Parameters<typeof apiFetch>[1]): Promise<createJobResponse> => {
+
+  return apiFetch<createJobResponse>(getCreateJobUrl(),
+  {
     ...options,
-    method: "POST",
-    headers: getHeaders(
-      { "Content-Type": "application/json" },
-      options?.headers,
-    ),
-    body: JSON.stringify(createJobRequest),
-  });
-};
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createJobRequest)
+  }
+);}
+
 
 export type getJobResponse200 = {
-  data: Job;
-  status: 200;
-};
+  data: Job
+  status: 200
+}
 
 export type getJobResponse403 = {
-  data: ProblemResponse;
-  status: 403;
-};
+  data: ProblemResponse
+  status: 403
+}
 
 export type getJobResponse404 = {
-  data: ProblemResponse;
-  status: 404;
-};
+  data: ProblemResponse
+  status: 404
+}
 
-export type getJobResponseSuccess = getJobResponse200 & {
+export type getJobResponseSuccess = (getJobResponse200) & {
   headers: Headers;
 };
 export type getJobResponseError = (getJobResponse403 | getJobResponse404) & {
   headers: Headers;
 };
 
-export type getJobResponse = getJobResponseSuccess | getJobResponseError;
+export type getJobResponse = (getJobResponseSuccess | getJobResponseError)
 
-export const getGetJobUrl = (jobId: string) => {
-  return `/api/jobs/${jobId}`;
-};
+export const getGetJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/jobs/${jobId}`
+}
 
 /**
  * @summary One job.
  */
-export const getJob = async (
-  jobId: string,
-  options?: Parameters<typeof apiFetch>[1],
-): Promise<getJobResponse> => {
-  return apiFetch<getJobResponse>(getGetJobUrl(jobId), {
+export const getJob = async (jobId: string, options?: Parameters<typeof apiFetch>[1]): Promise<getJobResponse> => {
+
+  return apiFetch<getJobResponse>(getGetJobUrl(jobId),
+  {
     ...options,
-    method: "GET",
-  });
+    method: 'GET'
+
+
+  }
+);}
+
+
+export type deleteJobResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteJobResponse403 = {
+  data: ProblemResponse
+  status: 403
+}
+
+export type deleteJobResponse404 = {
+  data: ProblemResponse
+  status: 404
+}
+
+export type deleteJobResponse409 = {
+  data: ProblemResponse
+  status: 409
+}
+
+export type deleteJobResponseSuccess = (deleteJobResponse204) & {
+  headers: Headers;
 };
+export type deleteJobResponseError = (deleteJobResponse403 | deleteJobResponse404 | deleteJobResponse409) & {
+  headers: Headers;
+};
+
+export type deleteJobResponse = (deleteJobResponseSuccess | deleteJobResponseError)
+
+export const getDeleteJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/jobs/${jobId}`
+}
+
+/**
+ * @summary Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
+ */
+export const deleteJob = async (jobId: string, options?: Parameters<typeof apiFetch>[1]): Promise<deleteJobResponse> => {
+
+  return apiFetch<deleteJobResponse>(getDeleteJobUrl(jobId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export type cancelJobResponse200 = {
+  data: Job
+  status: 200
+}
+
+export type cancelJobResponse403 = {
+  data: ProblemResponse
+  status: 403
+}
+
+export type cancelJobResponse404 = {
+  data: ProblemResponse
+  status: 404
+}
+
+export type cancelJobResponse409 = {
+  data: ProblemResponse
+  status: 409
+}
+
+export type cancelJobResponseSuccess = (cancelJobResponse200) & {
+  headers: Headers;
+};
+export type cancelJobResponseError = (cancelJobResponse403 | cancelJobResponse404 | cancelJobResponse409) & {
+  headers: Headers;
+};
+
+export type cancelJobResponse = (cancelJobResponseSuccess | cancelJobResponseError)
+
+export const getCancelJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/jobs/${jobId}/cancel`
+}
+
+/**
+ * @summary Cancel a queued or running job; 409 otherwise.
+ */
+export const cancelJob = async (jobId: string, options?: Parameters<typeof apiFetch>[1]): Promise<cancelJobResponse> => {
+
+  return apiFetch<cancelJobResponse>(getCancelJobUrl(jobId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
 
 export type getJobFileResponse200 = {
-  data: Blob;
-  status: 200;
-};
+  data: Blob
+  status: 200
+}
 
 export type getJobFileResponse206 = {
-  data: Blob;
-  status: 206;
-};
+  data: Blob
+  status: 206
+}
 
 export type getJobFileResponse403 = {
-  data: ProblemResponse;
-  status: 403;
-};
+  data: ProblemResponse
+  status: 403
+}
 
 export type getJobFileResponse404 = {
-  data: ProblemResponse;
-  status: 404;
-};
+  data: ProblemResponse
+  status: 404
+}
 
 export type getJobFileResponse410 = {
-  data: Problem;
-  status: 410;
-};
+  data: Problem
+  status: 410
+}
 
-export type getJobFileResponseSuccess = (
-  | getJobFileResponse200
-  | getJobFileResponse206
-) & {
+export type getJobFileResponseSuccess = (getJobFileResponse200 | getJobFileResponse206) & {
   headers: Headers;
 };
-export type getJobFileResponseError = (
-  | getJobFileResponse403
-  | getJobFileResponse404
-  | getJobFileResponse410
-) & {
+export type getJobFileResponseError = (getJobFileResponse403 | getJobFileResponse404 | getJobFileResponse410) & {
   headers: Headers;
 };
 
-export type getJobFileResponse =
-  | getJobFileResponseSuccess
-  | getJobFileResponseError;
+export type getJobFileResponse = (getJobFileResponseSuccess | getJobFileResponseError)
 
-export const getGetJobFileUrl = (jobId: string, fileId: string) => {
-  return `/api/jobs/${jobId}/files/${fileId}`;
-};
+export const getGetJobFileUrl = (jobId: string,
+    fileId: string,) => {
+
+
+
+
+  return `/api/jobs/${jobId}/files/${fileId}`
+}
 
 /**
  * @summary The job's file, as an attachment. Range requests are supported.
  */
-export const getJobFile = async (
-  jobId: string,
-  fileId: string,
-  options?: Parameters<typeof apiFetch>[1],
-): Promise<getJobFileResponse> => {
-  return apiFetch<getJobFileResponse>(getGetJobFileUrl(jobId, fileId), {
+export const getJobFile = async (jobId: string,
+    fileId: string, options?: Parameters<typeof apiFetch>[1]): Promise<getJobFileResponse> => {
+
+  return apiFetch<getJobFileResponse>(getGetJobFileUrl(jobId,fileId),
+  {
     ...options,
-    method: "GET",
-  });
-};
+    method: 'GET'
+
+
+  }
+);}
+
+

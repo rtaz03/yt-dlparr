@@ -22,15 +22,26 @@ export interface Tools {
  */
 export interface SaveFolders {
   /**
-   * @minLength 1
-   * @nullable
-   */
+     * @minLength 1
+     * @nullable
+     */
   video: string | null;
   /**
-   * @minLength 1
-   * @nullable
-   */
+     * @minLength 1
+     * @nullable
+     */
   audio: string | null;
+}
+
+export interface Limits {
+  /**
+     * yt-dlp's `--max-filesize`, or null for no limit.
+     * @nullable
+     * @pattern ^\d+[KMG]?$
+     */
+  maxFilesize: string | null;
+  /** @minimum 1 */
+  maxQueued: number;
 }
 
 export interface Info {
@@ -42,6 +53,7 @@ export interface Info {
   goVersion: string;
   tools: Tools;
   saveFolders: SaveFolders;
+  limits: Limits;
 }
 
 /**
@@ -50,72 +62,75 @@ export interface Info {
  */
 export type VideoURL = string;
 
-export type JobKind = (typeof JobKind)[keyof typeof JobKind];
+export type JobKind = typeof JobKind[keyof typeof JobKind];
+
 
 export const JobKind = {
-  video: "video",
-  audio: "audio",
+  video: 'video',
+  audio: 'audio',
 } as const;
 
 /**
  * A preference, not a cap; N prefers the largest format at or below N.
  */
-export type VideoQuality = (typeof VideoQuality)[keyof typeof VideoQuality];
+export type VideoQuality = typeof VideoQuality[keyof typeof VideoQuality];
+
 
 export const VideoQuality = {
-  best: "best",
-  NUMBER_2160: "2160",
-  NUMBER_1440: "1440",
-  NUMBER_1080: "1080",
-  NUMBER_720: "720",
-  NUMBER_480: "480",
+  best: 'best',
+  NUMBER_2160: '2160',
+  NUMBER_1440: '1440',
+  NUMBER_1080: '1080',
+  NUMBER_720: '720',
+  NUMBER_480: '480',
 } as const;
 
-export type VideoContainer =
-  (typeof VideoContainer)[keyof typeof VideoContainer];
+export type VideoContainer = typeof VideoContainer[keyof typeof VideoContainer];
+
 
 export const VideoContainer = {
-  mp4: "mp4",
-  mkv: "mkv",
-  webm: "webm",
+  mp4: 'mp4',
+  mkv: 'mkv',
+  webm: 'webm',
 } as const;
 
 /**
  * `best` keeps the source codec.
  */
-export type AudioFormat = (typeof AudioFormat)[keyof typeof AudioFormat];
+export type AudioFormat = typeof AudioFormat[keyof typeof AudioFormat];
+
 
 export const AudioFormat = {
-  mp3: "mp3",
-  m4a: "m4a",
-  opus: "opus",
-  flac: "flac",
-  wav: "wav",
-  best: "best",
+  mp3: 'mp3',
+  m4a: 'm4a',
+  opus: 'opus',
+  flac: 'flac',
+  wav: 'wav',
+  best: 'best',
 } as const;
 
-export type SponsorblockMode =
-  (typeof SponsorblockMode)[keyof typeof SponsorblockMode];
+export type SponsorblockMode = typeof SponsorblockMode[keyof typeof SponsorblockMode];
+
 
 export const SponsorblockMode = {
-  off: "off",
-  cut: "cut",
-  mark: "mark",
+  off: 'off',
+  cut: 'cut',
+  mark: 'mark',
 } as const;
 
-export type SponsorblockCategory =
-  (typeof SponsorblockCategory)[keyof typeof SponsorblockCategory];
+export type SponsorblockCategory = typeof SponsorblockCategory[keyof typeof SponsorblockCategory];
+
 
 export const SponsorblockCategory = {
-  sponsor: "sponsor",
-  intro: "intro",
-  outro: "outro",
-  selfpromo: "selfpromo",
-  preview: "preview",
-  filler: "filler",
-  interaction: "interaction",
-  music_offtopic: "music_offtopic",
-  hook: "hook",
+  sponsor: 'sponsor',
+  intro: 'intro',
+  outro: 'outro',
+  selfpromo: 'selfpromo',
+  preview: 'preview',
+  filler: 'filler',
+  interaction: 'interaction',
+  music_offtopic: 'music_offtopic',
+  hook: 'hook',
 } as const;
 
 /**
@@ -128,10 +143,10 @@ export interface Options {
   videoContainer?: VideoContainer;
   audioFormat?: AudioFormat;
   /**
-   * 0 is best; only with mp3, m4a and opus.
-   * @minimum 0
-   * @maximum 10
-   */
+     * 0 is best; only with mp3 and m4a.
+     * @minimum 0
+     * @maximum 10
+     */
   audioQuality?: number;
   /** Defaults to true where supported (not wav or webm). */
   embedThumbnail?: boolean;
@@ -143,9 +158,9 @@ export interface Options {
   subtitleLangs?: string;
   sponsorblockMode?: SponsorblockMode;
   /**
-   * Ignored when the mode is off; empty with cut or mark is a 400.
-   * @maxItems 9
-   */
+     * Ignored when the mode is off; empty with cut or mark is a 400.
+     * @maxItems 9
+     */
   sponsorblockCategories?: SponsorblockCategory[];
   /** Use the request's `cookies` for this job. */
   useCookies?: boolean;
@@ -155,22 +170,24 @@ export interface Options {
   downloadToBrowser?: boolean;
 }
 
-export type JobState = (typeof JobState)[keyof typeof JobState];
+export type JobState = typeof JobState[keyof typeof JobState];
+
 
 export const JobState = {
-  queued: "queued",
-  running: "running",
-  completed: "completed",
-  failed: "failed",
-  cancelled: "cancelled",
+  queued: 'queued',
+  running: 'running',
+  completed: 'completed',
+  failed: 'failed',
+  cancelled: 'cancelled',
 } as const;
 
-export type JobPhase = (typeof JobPhase)[keyof typeof JobPhase];
+export type JobPhase = typeof JobPhase[keyof typeof JobPhase];
+
 
 export const JobPhase = {
-  downloading: "downloading",
-  postprocessing: "postprocessing",
-  saving: "saving",
+  downloading: 'downloading',
+  postprocessing: 'postprocessing',
+  saving: 'saving',
 } as const;
 
 /**
@@ -180,49 +197,50 @@ export interface Progress {
   jobId: string;
   phase: JobPhase;
   /**
-   * Rounded to one decimal.
-   * @minimum 0
-   * @maximum 100
-   * @nullable
-   */
+     * Rounded to one decimal.
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
   percent: number | null;
   /**
-   * @minimum 0
-   * @nullable
-   */
+     * @minimum 0
+     * @nullable
+     */
   downloadedBytes: number | null;
   /**
-   * @minimum 0
-   * @nullable
-   */
+     * @minimum 0
+     * @nullable
+     */
   totalBytes: number | null;
   /**
-   * Bytes per second.
-   * @minimum 0
-   * @nullable
-   */
+     * Bytes per second.
+     * @minimum 0
+     * @nullable
+     */
   speed: number | null;
   /**
-   * Seconds.
-   * @minimum 0
-   * @nullable
-   */
+     * Seconds.
+     * @minimum 0
+     * @nullable
+     */
   eta: number | null;
   /**
-   * Increments when the format changes (video, then audio).
-   * @minimum 1
-   */
+     * Increments when the format changes (video, then audio).
+     * @minimum 1
+     */
   pass: number;
 }
 
-export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+export type ErrorCode = typeof ErrorCode[keyof typeof ErrorCode];
+
 
 export const ErrorCode = {
-  ytdlp: "ytdlp",
-  timeout: "timeout",
-  storage: "storage",
-  interrupted: "interrupted",
-  "cookies-lost": "cookies-lost",
+  ytdlp: 'ytdlp',
+  timeout: 'timeout',
+  storage: 'storage',
+  interrupted: 'interrupted',
+  'cookies-lost': 'cookies-lost',
 } as const;
 
 export interface JobFile {
@@ -232,10 +250,10 @@ export interface JobFile {
   /** @minimum 0 */
   size: number;
   /**
-   * Relative to the kind's save folder, or null when not saved.
-   * @minLength 1
-   * @nullable
-   */
+     * Relative to the kind's save folder, or null when not saved.
+     * @minLength 1
+     * @nullable
+     */
   savedPath: string | null;
 }
 
@@ -253,10 +271,10 @@ export interface Job {
   /** Null unless running. */
   progress: Progress | null;
   /**
-   * yt-dlp's error text verbatim, or a yt-dlparr message.
-   * @minLength 1
-   * @nullable
-   */
+     * yt-dlp's error text verbatim, or a yt-dlparr message.
+     * @minLength 1
+     * @nullable
+     */
   error: string | null;
   /** Null unless failed; clients key hints on it, never on `error`. */
   errorCode: ErrorCode | null;
@@ -268,9 +286,9 @@ export interface Job {
   /** @nullable */
   expiresAt: string | null;
   /**
-   * Empty until the job completes.
-   * @maxItems 1
-   */
+     * Empty until the job completes.
+     * @maxItems 1
+     */
   files: JobFile[];
 }
 
@@ -279,9 +297,10 @@ export interface CreateJobRequest {
   url: VideoURL;
   options?: Options;
   /**
-   * A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
-   * @maxLength 204800
-   */
+     * A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
+     * @maxLength 204800
+     * @pattern ^[^\x00]*$
+     */
   cookies?: string;
 }
 
@@ -293,15 +312,15 @@ export interface Problem {
   /** @minLength 1 */
   title: string;
   /**
-   * @minimum 400
-   * @maximum 599
-   */
+     * @minimum 400
+     * @maximum 599
+     */
   status: number;
   /** @minLength 1 */
   detail: string;
 }
 
-export type ValidationProblemFields = { [key: string]: string };
+export type ValidationProblemFields = {[key: string]: string};
 
 /**
  * `fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object.
@@ -324,3 +343,4 @@ export type ValidationProblemResponse = ValidationProblem;
  * Not ready, as `/readyz` reports.
  */
 export type NotReadyProblemResponse = Problem;
+

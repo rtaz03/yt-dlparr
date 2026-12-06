@@ -1,6 +1,5 @@
 - name: url only
   valid: true
-  since: 2
   request:
     url: https://www.youtube.com/watch?v=almHxrDJeuE
 
@@ -37,7 +36,6 @@
 
 - name: every audio option set
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options:
@@ -52,14 +50,12 @@
 
 - name: audio quality at the top of its range
   valid: true
-  since: 2
   request:
     url: https://example.com/a
-    options: { audioOnly: true, audioFormat: opus, audioQuality: 10 }
+    options: { audioOnly: true, audioFormat: m4a, audioQuality: 10 }
 
 - name: every video option set
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options:
@@ -72,21 +68,18 @@
 
 - name: all subtitle languages
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options: { subtitles: true, subtitleLangs: all }
 
 - name: ten subtitle languages
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options: { subtitleLangs: "en,de,fr,es,it,pt-BR,ja,ko,zh-Hans,ru" }
 
 - name: every sponsorblock category
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options:
@@ -106,14 +99,12 @@
 
 - name: no categories while sponsorblock is off
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options: { sponsorblockMode: "off", sponsorblockCategories: [] }
 
 - name: cookies with useCookies
   valid: true
-  since: 2
   request:
     url: https://example.com/a
     options: { useCookies: true }
@@ -121,12 +112,11 @@
 
 - name: cookies at the 200 KiB limit
   valid: true
-  since: 2
   fill: { cookies: 204800 }
   request:
     url: https://example.com/a
     options: { useCookies: true }
-    cookies: "# Netscape HTTP Cookie File\n"
+    cookies: "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\tvalue\n#"
 
 - name: no url
   valid: false
@@ -365,6 +355,14 @@
     options: { useCookies: true }
     cookies: "# Netscape HTTP Cookie File\n"
 
+- name: cookies with a NUL byte
+  valid: false
+  field: cookies
+  request:
+    url: https://example.com/a
+    options: { useCookies: true }
+    cookies: "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\tva\x00lue\n"
+
 - name: youtube playlist
   valid: false
   schema: false
@@ -393,6 +391,14 @@
   request:
     url: https://example.com/a
     options: { audioOnly: true, audioFormat: flac, audioQuality: 5 }
+
+- name: audio quality with opus
+  valid: false
+  schema: false
+  field: audioQuality
+  request:
+    url: https://example.com/a
+    options: { audioOnly: true, audioFormat: opus, audioQuality: 0 }
 
 - name: thumbnail in wav
   valid: false
@@ -440,4 +446,4 @@
   field: useCookies
   request:
     url: https://example.com/a
-    cookies: "# Netscape HTTP Cookie File\n"
+    cookies: "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\tvalue\n"

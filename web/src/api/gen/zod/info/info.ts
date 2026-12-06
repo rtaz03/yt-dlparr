@@ -5,7 +5,8 @@
  * Self-hosted web UI around yt-dlp.
  * OpenAPI spec version: 0.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 /**
  * @summary Capabilities and versions, for the UI. Never the configuration.
@@ -26,21 +27,27 @@ export const getInfoResponseSaveFoldersVideoMin = 1;
 
 export const getInfoResponseSaveFoldersAudioMin = 1;
 
+export const getInfoResponseLimitsMaxFilesizeRegExp = new RegExp('^\\d+[KMG]?$');
+export const getInfoResponseLimitsMaxQueuedMin = 1;
+
+
+
 export const GetInfoResponse = zod.object({
-  version: zod.string().min(getInfoResponseVersionMin),
-  commit: zod.string().min(getInfoResponseCommitMin),
-  goVersion: zod.string().min(getInfoResponseGoVersionMin),
-  tools: zod
-    .object({
-      ytDlp: zod.string().min(getInfoResponseToolsYtDlpMin),
-      ffmpeg: zod.string().min(getInfoResponseToolsFfmpegMin),
-      deno: zod.string().min(getInfoResponseToolsDenoMin),
-    })
-    .describe("Versions reported at startup."),
-  saveFolders: zod
-    .object({
-      video: zod.string().min(getInfoResponseSaveFoldersVideoMin).nullable(),
-      audio: zod.string().min(getInfoResponseSaveFoldersAudioMin).nullable(),
-    })
-    .describe("Null when the folder is not configured."),
-});
+  "version": zod.string().min(getInfoResponseVersionMin),
+  "commit": zod.string().min(getInfoResponseCommitMin),
+  "goVersion": zod.string().min(getInfoResponseGoVersionMin),
+  "tools": zod.object({
+  "ytDlp": zod.string().min(getInfoResponseToolsYtDlpMin),
+  "ffmpeg": zod.string().min(getInfoResponseToolsFfmpegMin),
+  "deno": zod.string().min(getInfoResponseToolsDenoMin)
+}).describe('Versions reported at startup.'),
+  "saveFolders": zod.object({
+  "video": zod.string().min(getInfoResponseSaveFoldersVideoMin).nullable(),
+  "audio": zod.string().min(getInfoResponseSaveFoldersAudioMin).nullable()
+}).describe('Null when the folder is not configured.'),
+  "limits": zod.object({
+  "maxFilesize": zod.string().regex(getInfoResponseLimitsMaxFilesizeRegExp).nullable().describe('yt-dlp\'s `--max-filesize`, or null for no limit.'),
+  "maxQueued": zod.int().min(getInfoResponseLimitsMaxQueuedMin)
+})
+})
+

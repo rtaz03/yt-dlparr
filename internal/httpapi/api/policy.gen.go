@@ -23,6 +23,8 @@ var DefaultPolicy = Policy{MaxBodyBytes: 16384}
 
 // Policies maps each operation's ServeMux pattern to its policy.
 var Policies = map[string]Policy{
+	"DELETE /api/jobs/{jobId}":             {MaxBodyBytes: 16384},
+	"GET /api/events":                      {MaxBodyBytes: 16384, Streaming: true},
 	"GET /api/info":                        {MaxBodyBytes: 16384},
 	"GET /api/jobs":                        {MaxBodyBytes: 16384},
 	"GET /api/jobs/{jobId}":                {MaxBodyBytes: 16384},
@@ -31,4 +33,5 @@ var Policies = map[string]Policy{
 	"GET /readyz":                          {MaxBodyBytes: 16384, Probe: true},
 	"GET /readyz/{check}":                  {MaxBodyBytes: 16384, Probe: true},
 	"POST /api/jobs":                       {MaxBodyBytes: 262144, RequiresReady: true, ContentTypes: []string{"application/json"}},
+	"POST /api/jobs/{jobId}/cancel":        {MaxBodyBytes: 16384},
 }

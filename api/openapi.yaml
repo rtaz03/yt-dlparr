@@ -9,6 +9,7 @@ info:
 tags:
   - name: info
   - name: jobs
+  - name: events
   - name: probes
 paths:
   /api/info:
@@ -77,6 +78,32 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
+      responses:
+        "204":
+          description: Deleted
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/jobs/{jobId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    post:
+      operationId: cancelJob
+      tags: [jobs]
+      summary: Cancel a queued or running job; 409 otherwise.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /api/jobs/{jobId}/files/{fileId}:
     parameters:
       - $ref: "#/components/parameters/JobId"
@@ -111,6 +138,21 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /api/events:
+    get:
+      operationId: streamEvents
+      tags: [events]
+      summary: "Server-sent `job` (Job), `progress` (Progress) and `job-removed` (JobRemoved) events, and a `: ping` comment every 15 s."
+      x-ytdlparr-policy:
+        streaming: true
+      responses:
+        "200":
+          description: OK
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "403": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/NotReadyProblem" }
   /livez:
     get:
       operationId: livez
@@ -232,13 +274,14 @@ components:
               additionalProperties: { type: string, minLength: 1 }
     Info:
       type: object
-      required: [version, commit, goVersion, tools, saveFolders]
+      required: [version, commit, goVersion, tools, saveFolders, limits]
       properties:
         version: { type: string, minLength: 1 }
         commit: { type: string, minLength: 1 }
         goVersion: { type: string, minLength: 1 }
         tools: { $ref: "#/components/schemas/Tools" }
         saveFolders: { $ref: "#/components/schemas/SaveFolders" }
+        limits: { $ref: "#/components/schemas/Limits" }
     Tools:
       type: object
       description: Versions reported at startup.
@@ -254,6 +297,15 @@ components:
       properties:
         video: { type: [string, "null"], minLength: 1 }
         audio: { type: [string, "null"], minLength: 1 }
+    Limits:
+      type: object
+      required: [maxFilesize, maxQueued]
+      properties:
+        maxFilesize:
+          type: [string, "null"]
+          pattern: "^\\d+[KMG]?$"
+          description: yt-dlp's `--max-filesize`, or null for no limit.
+        maxQueued: { type: integer, minimum: 1 }
     VideoURL:
       type: string
       format: uri
@@ -271,6 +323,7 @@ components:
         cookies:
           type: string
           maxLength: 204800
+          pattern: "^[^\\x00]*$"
           description: A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.
     VideoQuality:
       type: string
@@ -322,7 +375,7 @@ components:
           type: integer
           minimum: 0
           maximum: 10
-          description: 0 is best; only with mp3, m4a and opus.
+          description: 0 is best; only with mp3 and m4a.
         embedThumbnail:
           type: boolean
           description: Defaults to true where supported (not wav or webm).

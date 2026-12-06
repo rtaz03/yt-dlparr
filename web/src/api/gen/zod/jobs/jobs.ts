@@ -5,16 +5,16 @@
  * Self-hosted web UI around yt-dlp.
  * OpenAPI spec version: 0.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 /**
  * @summary Every job the server still holds, newest first.
  */
 export const listJobsResponseUrlMax = 2048;
 
-export const listJobsResponseUrlRegExp = new RegExp(
-  "^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$",
-);
+
+export const listJobsResponseUrlRegExp = new RegExp('^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$');
 export const listJobsResponseOptionsAudioOnlyDefault = false;
 export const listJobsResponseOptionsVideoQualityDefault = `best`;
 export const listJobsResponseOptionsVideoContainerDefault = `mp4`;
@@ -26,9 +26,7 @@ export const listJobsResponseOptionsEmbedMetadataDefault = true;
 export const listJobsResponseOptionsEmbedChaptersDefault = true;
 export const listJobsResponseOptionsSubtitlesDefault = false;
 export const listJobsResponseOptionsSubtitleLangsDefault = `en`;
-export const listJobsResponseOptionsSubtitleLangsRegExp = new RegExp(
-  "^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$",
-);
+export const listJobsResponseOptionsSubtitleLangsRegExp = new RegExp('^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$');
 export const listJobsResponseOptionsSponsorblockModeDefault = `off`;
 export const listJobsResponseOptionsSponsorblockCategoriesMax = 9;
 
@@ -57,198 +55,63 @@ export const listJobsResponseFilesItemSavedPathMin = 1;
 
 export const listJobsResponseFilesMax = 1;
 
-export const ListJobsResponseItem = zod
-  .object({
-    id: zod.uuid(),
-    url: zod.url().max(listJobsResponseUrlMax).regex(listJobsResponseUrlRegExp),
-    kind: zod.enum(["video", "audio"]),
-    options: zod
-      .object({
-        audioOnly: zod
-          .boolean()
-          .default(listJobsResponseOptionsAudioOnlyDefault)
-          .describe("Every video field is ignored when true."),
-        videoQuality: zod
-          .enum(["best", "2160", "1440", "1080", "720", "480"])
-          .default(listJobsResponseOptionsVideoQualityDefault)
-          .describe(
-            "A preference, not a cap; N prefers the largest format at or below N.",
-          ),
-        videoContainer: zod
-          .enum(["mp4", "mkv", "webm"])
-          .default(listJobsResponseOptionsVideoContainerDefault),
-        audioFormat: zod
-          .enum(["mp3", "m4a", "opus", "flac", "wav", "best"])
-          .default(listJobsResponseOptionsAudioFormatDefault)
-          .describe("`best` keeps the source codec."),
-        audioQuality: zod
-          .int()
-          .min(listJobsResponseOptionsAudioQualityMin)
-          .max(listJobsResponseOptionsAudioQualityMax)
-          .optional()
-          .describe("0 is best; only with mp3, m4a and opus."),
-        embedThumbnail: zod
-          .boolean()
-          .optional()
-          .describe("Defaults to true where supported (not wav or webm)."),
-        embedMetadata: zod
-          .boolean()
-          .default(listJobsResponseOptionsEmbedMetadataDefault),
-        embedChapters: zod
-          .boolean()
-          .default(listJobsResponseOptionsEmbedChaptersDefault),
-        subtitles: zod
-          .boolean()
-          .default(listJobsResponseOptionsSubtitlesDefault)
-          .describe("Video only."),
-        subtitleLangs: zod
-          .string()
-          .regex(listJobsResponseOptionsSubtitleLangsRegExp)
-          .default(listJobsResponseOptionsSubtitleLangsDefault),
-        sponsorblockMode: zod
-          .enum(["off", "cut", "mark"])
-          .default(listJobsResponseOptionsSponsorblockModeDefault),
-        sponsorblockCategories: zod
-          .array(
-            zod.enum([
-              "sponsor",
-              "intro",
-              "outro",
-              "selfpromo",
-              "preview",
-              "filler",
-              "interaction",
-              "music_offtopic",
-              "hook",
-            ]),
-          )
-          .max(listJobsResponseOptionsSponsorblockCategoriesMax)
-          .default([`sponsor`, `selfpromo`])
-          .describe(
-            "Ignored when the mode is off; empty with cut or mark is a 400.",
-          ),
-        useCookies: zod
-          .boolean()
-          .default(listJobsResponseOptionsUseCookiesDefault)
-          .describe("Use the request's `cookies` for this job."),
-        saveToServer: zod
-          .boolean()
-          .optional()
-          .describe(
-            "Defaults to true when the kind has a save folder; true without one is a 400.",
-          ),
-        downloadToBrowser: zod
-          .boolean()
-          .default(listJobsResponseOptionsDownloadToBrowserDefault)
-          .describe(
-            "Auto-downloads in the creating tab; turning off both delivery toggles is a 400.",
-          ),
-      })
-      .describe(
-        "Mirrored field for field by the web form; a job's `options` have the defaults applied.",
-      ),
-    state: zod.enum(["queued", "running", "completed", "failed", "cancelled"]),
-    phase: zod
-      .union([
-        zod.enum(["downloading", "postprocessing", "saving"]),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    progress: zod
-      .union([
-        zod
-          .object({
-            jobId: zod.uuid(),
-            phase: zod.enum(["downloading", "postprocessing", "saving"]),
-            percent: zod
-              .number()
-              .min(listJobsResponseProgressOnePercentMin)
-              .max(listJobsResponseProgressOnePercentMax)
-              .nullable()
-              .describe("Rounded to one decimal."),
-            downloadedBytes: zod
-              .int()
-              .min(listJobsResponseProgressOneDownloadedBytesMin)
-              .nullable(),
-            totalBytes: zod
-              .int()
-              .min(listJobsResponseProgressOneTotalBytesMin)
-              .nullable(),
-            speed: zod
-              .number()
-              .min(listJobsResponseProgressOneSpeedMin)
-              .nullable()
-              .describe("Bytes per second."),
-            eta: zod
-              .int()
-              .min(listJobsResponseProgressOneEtaMin)
-              .nullable()
-              .describe("Seconds."),
-            pass: zod
-              .int()
-              .min(listJobsResponseProgressOnePassMin)
-              .describe(
-                "Increments when the format changes (video, then audio).",
-              ),
-          })
-          .describe(
-            "The `progress` event's data, and a running job's `progress`.",
-          ),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    error: zod
-      .string()
-      .min(listJobsResponseErrorMin)
-      .nullable()
-      .describe("yt-dlp's error text verbatim, or a yt-dlparr message."),
-    errorCode: zod
-      .union([
-        zod.enum([
-          "ytdlp",
-          "timeout",
-          "storage",
-          "interrupted",
-          "cookies-lost",
-        ]),
-        zod.null(),
-      ])
-      .describe(
-        "Null unless failed; clients key hints on it, never on `error`.",
-      ),
-    createdAt: zod.iso.datetime({ offset: true }),
-    startedAt: zod.iso.datetime({ offset: true }).nullable(),
-    finishedAt: zod.iso.datetime({ offset: true }).nullable(),
-    expiresAt: zod.iso.datetime({ offset: true }).nullable(),
-    files: zod
-      .array(
-        zod.object({
-          id: zod.uuid(),
-          name: zod.string().min(listJobsResponseFilesItemNameMin),
-          size: zod.int().min(listJobsResponseFilesItemSizeMin),
-          savedPath: zod
-            .string()
-            .min(listJobsResponseFilesItemSavedPathMin)
-            .nullable()
-            .describe(
-              "Relative to the kind's save folder, or null when not saved.",
-            ),
-        }),
-      )
-      .max(listJobsResponseFilesMax)
-      .describe("Empty until the job completes."),
-  })
-  .describe("Also the `job` event's data; never includes cookies.");
-export const ListJobsResponse = zod.array(ListJobsResponseItem);
+
+
+export const ListJobsResponseItem = zod.object({
+  "id": zod.uuid(),
+  "url": zod.url().max(listJobsResponseUrlMax).regex(listJobsResponseUrlRegExp),
+  "kind": zod.enum(['video', 'audio']),
+  "options": zod.object({
+  "audioOnly": zod.boolean().default(listJobsResponseOptionsAudioOnlyDefault).describe('Every video field is ignored when true.'),
+  "videoQuality": zod.enum(['best', '2160', '1440', '1080', '720', '480']).default(listJobsResponseOptionsVideoQualityDefault).describe('A preference, not a cap; N prefers the largest format at or below N.'),
+  "videoContainer": zod.enum(['mp4', 'mkv', 'webm']).default(listJobsResponseOptionsVideoContainerDefault),
+  "audioFormat": zod.enum(['mp3', 'm4a', 'opus', 'flac', 'wav', 'best']).default(listJobsResponseOptionsAudioFormatDefault).describe('`best` keeps the source codec.'),
+  "audioQuality": zod.int().min(listJobsResponseOptionsAudioQualityMin).max(listJobsResponseOptionsAudioQualityMax).optional().describe('0 is best; only with mp3 and m4a.'),
+  "embedThumbnail": zod.boolean().optional().describe('Defaults to true where supported (not wav or webm).'),
+  "embedMetadata": zod.boolean().default(listJobsResponseOptionsEmbedMetadataDefault),
+  "embedChapters": zod.boolean().default(listJobsResponseOptionsEmbedChaptersDefault),
+  "subtitles": zod.boolean().default(listJobsResponseOptionsSubtitlesDefault).describe('Video only.'),
+  "subtitleLangs": zod.string().regex(listJobsResponseOptionsSubtitleLangsRegExp).default(listJobsResponseOptionsSubtitleLangsDefault),
+  "sponsorblockMode": zod.enum(['off', 'cut', 'mark']).default(listJobsResponseOptionsSponsorblockModeDefault),
+  "sponsorblockCategories": zod.array(zod.enum(['sponsor', 'intro', 'outro', 'selfpromo', 'preview', 'filler', 'interaction', 'music_offtopic', 'hook'])).max(listJobsResponseOptionsSponsorblockCategoriesMax).default([`sponsor`, `selfpromo`]).describe('Ignored when the mode is off; empty with cut or mark is a 400.'),
+  "useCookies": zod.boolean().default(listJobsResponseOptionsUseCookiesDefault).describe('Use the request\'s `cookies` for this job.'),
+  "saveToServer": zod.boolean().optional().describe('Defaults to true when the kind has a save folder; true without one is a 400.'),
+  "downloadToBrowser": zod.boolean().default(listJobsResponseOptionsDownloadToBrowserDefault).describe('Auto-downloads in the creating tab; turning off both delivery toggles is a 400.')
+}).describe('Mirrored field for field by the web form; a job\'s `options` have the defaults applied.'),
+  "state": zod.enum(['queued', 'running', 'completed', 'failed', 'cancelled']),
+  "phase": zod.union([zod.enum(['downloading', 'postprocessing', 'saving']),zod.null()]).describe('Null unless running.'),
+  "progress": zod.union([zod.object({
+  "jobId": zod.uuid(),
+  "phase": zod.enum(['downloading', 'postprocessing', 'saving']),
+  "percent": zod.number().min(listJobsResponseProgressOnePercentMin).max(listJobsResponseProgressOnePercentMax).nullable().describe('Rounded to one decimal.'),
+  "downloadedBytes": zod.int().min(listJobsResponseProgressOneDownloadedBytesMin).nullable(),
+  "totalBytes": zod.int().min(listJobsResponseProgressOneTotalBytesMin).nullable(),
+  "speed": zod.number().min(listJobsResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
+  "eta": zod.int().min(listJobsResponseProgressOneEtaMin).nullable().describe('Seconds.'),
+  "pass": zod.int().min(listJobsResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+}).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
+  "error": zod.string().min(listJobsResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "startedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "expiresAt": zod.iso.datetime({"offset":true}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(listJobsResponseFilesItemNameMin),
+  "size": zod.int().min(listJobsResponseFilesItemSizeMin),
+  "savedPath": zod.string().min(listJobsResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
+})).max(listJobsResponseFilesMax).describe('Empty until the job completes.')
+}).describe('Also the `job` event\'s data; never includes cookies.')
+export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
 /**
  * @summary Create a job. The response never includes cookies.
  */
 export const createJobBodyUrlMax = 2048;
 
-export const createJobBodyUrlRegExp = new RegExp(
-  "^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$",
-);
+
+export const createJobBodyUrlRegExp = new RegExp('^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$');
 export const createJobBodyOptionsAudioOnlyDefault = false;
 export const createJobBodyOptionsVideoQualityDefault = `best`;
 export const createJobBodyOptionsVideoContainerDefault = `mp4`;
@@ -260,9 +123,7 @@ export const createJobBodyOptionsEmbedMetadataDefault = true;
 export const createJobBodyOptionsEmbedChaptersDefault = true;
 export const createJobBodyOptionsSubtitlesDefault = false;
 export const createJobBodyOptionsSubtitleLangsDefault = `en`;
-export const createJobBodyOptionsSubtitleLangsRegExp = new RegExp(
-  "^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$",
-);
+export const createJobBodyOptionsSubtitleLangsRegExp = new RegExp('^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$');
 export const createJobBodyOptionsSponsorblockModeDefault = `off`;
 export const createJobBodyOptionsSponsorblockCategoriesMax = 9;
 
@@ -270,112 +131,36 @@ export const createJobBodyOptionsUseCookiesDefault = false;
 export const createJobBodyOptionsDownloadToBrowserDefault = true;
 export const createJobBodyCookiesMax = 204800;
 
+
+export const createJobBodyCookiesRegExp = new RegExp('^[^\\x00]*$');
+
+
 export const CreateJobBody = zod.strictObject({
-  url: zod
-    .url()
-    .max(createJobBodyUrlMax)
-    .regex(createJobBodyUrlRegExp)
-    .describe("One video, not a playlist or channel."),
-  options: zod
-    .strictObject({
-      audioOnly: zod
-        .boolean()
-        .default(createJobBodyOptionsAudioOnlyDefault)
-        .describe("Every video field is ignored when true."),
-      videoQuality: zod
-        .enum(["best", "2160", "1440", "1080", "720", "480"])
-        .default(createJobBodyOptionsVideoQualityDefault)
-        .describe(
-          "A preference, not a cap; N prefers the largest format at or below N.",
-        ),
-      videoContainer: zod
-        .enum(["mp4", "mkv", "webm"])
-        .default(createJobBodyOptionsVideoContainerDefault),
-      audioFormat: zod
-        .enum(["mp3", "m4a", "opus", "flac", "wav", "best"])
-        .default(createJobBodyOptionsAudioFormatDefault)
-        .describe("`best` keeps the source codec."),
-      audioQuality: zod
-        .int()
-        .min(createJobBodyOptionsAudioQualityMin)
-        .max(createJobBodyOptionsAudioQualityMax)
-        .optional()
-        .describe("0 is best; only with mp3, m4a and opus."),
-      embedThumbnail: zod
-        .boolean()
-        .optional()
-        .describe("Defaults to true where supported (not wav or webm)."),
-      embedMetadata: zod
-        .boolean()
-        .default(createJobBodyOptionsEmbedMetadataDefault),
-      embedChapters: zod
-        .boolean()
-        .default(createJobBodyOptionsEmbedChaptersDefault),
-      subtitles: zod
-        .boolean()
-        .default(createJobBodyOptionsSubtitlesDefault)
-        .describe("Video only."),
-      subtitleLangs: zod
-        .string()
-        .regex(createJobBodyOptionsSubtitleLangsRegExp)
-        .default(createJobBodyOptionsSubtitleLangsDefault),
-      sponsorblockMode: zod
-        .enum(["off", "cut", "mark"])
-        .default(createJobBodyOptionsSponsorblockModeDefault),
-      sponsorblockCategories: zod
-        .array(
-          zod.enum([
-            "sponsor",
-            "intro",
-            "outro",
-            "selfpromo",
-            "preview",
-            "filler",
-            "interaction",
-            "music_offtopic",
-            "hook",
-          ]),
-        )
-        .max(createJobBodyOptionsSponsorblockCategoriesMax)
-        .default([`sponsor`, `selfpromo`])
-        .describe(
-          "Ignored when the mode is off; empty with cut or mark is a 400.",
-        ),
-      useCookies: zod
-        .boolean()
-        .default(createJobBodyOptionsUseCookiesDefault)
-        .describe("Use the request's `cookies` for this job."),
-      saveToServer: zod
-        .boolean()
-        .optional()
-        .describe(
-          "Defaults to true when the kind has a save folder; true without one is a 400.",
-        ),
-      downloadToBrowser: zod
-        .boolean()
-        .default(createJobBodyOptionsDownloadToBrowserDefault)
-        .describe(
-          "Auto-downloads in the creating tab; turning off both delivery toggles is a 400.",
-        ),
-    })
-    .optional()
-    .describe(
-      "Mirrored field for field by the web form; a job's `options` have the defaults applied.",
-    ),
-  cookies: zod
-    .string()
-    .max(createJobBodyCookiesMax)
-    .optional()
-    .describe(
-      "A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.",
-    ),
-});
+  "url": zod.url().max(createJobBodyUrlMax).regex(createJobBodyUrlRegExp).describe('One video, not a playlist or channel.'),
+  "options": zod.strictObject({
+  "audioOnly": zod.boolean().default(createJobBodyOptionsAudioOnlyDefault).describe('Every video field is ignored when true.'),
+  "videoQuality": zod.enum(['best', '2160', '1440', '1080', '720', '480']).default(createJobBodyOptionsVideoQualityDefault).describe('A preference, not a cap; N prefers the largest format at or below N.'),
+  "videoContainer": zod.enum(['mp4', 'mkv', 'webm']).default(createJobBodyOptionsVideoContainerDefault),
+  "audioFormat": zod.enum(['mp3', 'm4a', 'opus', 'flac', 'wav', 'best']).default(createJobBodyOptionsAudioFormatDefault).describe('`best` keeps the source codec.'),
+  "audioQuality": zod.int().min(createJobBodyOptionsAudioQualityMin).max(createJobBodyOptionsAudioQualityMax).optional().describe('0 is best; only with mp3 and m4a.'),
+  "embedThumbnail": zod.boolean().optional().describe('Defaults to true where supported (not wav or webm).'),
+  "embedMetadata": zod.boolean().default(createJobBodyOptionsEmbedMetadataDefault),
+  "embedChapters": zod.boolean().default(createJobBodyOptionsEmbedChaptersDefault),
+  "subtitles": zod.boolean().default(createJobBodyOptionsSubtitlesDefault).describe('Video only.'),
+  "subtitleLangs": zod.string().regex(createJobBodyOptionsSubtitleLangsRegExp).default(createJobBodyOptionsSubtitleLangsDefault),
+  "sponsorblockMode": zod.enum(['off', 'cut', 'mark']).default(createJobBodyOptionsSponsorblockModeDefault),
+  "sponsorblockCategories": zod.array(zod.enum(['sponsor', 'intro', 'outro', 'selfpromo', 'preview', 'filler', 'interaction', 'music_offtopic', 'hook'])).max(createJobBodyOptionsSponsorblockCategoriesMax).default([`sponsor`, `selfpromo`]).describe('Ignored when the mode is off; empty with cut or mark is a 400.'),
+  "useCookies": zod.boolean().default(createJobBodyOptionsUseCookiesDefault).describe('Use the request\'s `cookies` for this job.'),
+  "saveToServer": zod.boolean().optional().describe('Defaults to true when the kind has a save folder; true without one is a 400.'),
+  "downloadToBrowser": zod.boolean().default(createJobBodyOptionsDownloadToBrowserDefault).describe('Auto-downloads in the creating tab; turning off both delivery toggles is a 400.')
+}).optional().describe('Mirrored field for field by the web form; a job\'s `options` have the defaults applied.'),
+  "cookies": zod.string().max(createJobBodyCookiesMax).regex(createJobBodyCookiesRegExp).optional().describe('A Netscape cookies.txt, required with `options.useCookies` and refused otherwise; never stored, returned or logged.')
+})
 
 export const createJobResponseUrlMax = 2048;
 
-export const createJobResponseUrlRegExp = new RegExp(
-  "^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$",
-);
+
+export const createJobResponseUrlRegExp = new RegExp('^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$');
 export const createJobResponseOptionsAudioOnlyDefault = false;
 export const createJobResponseOptionsVideoQualityDefault = `best`;
 export const createJobResponseOptionsVideoContainerDefault = `mp4`;
@@ -387,9 +172,7 @@ export const createJobResponseOptionsEmbedMetadataDefault = true;
 export const createJobResponseOptionsEmbedChaptersDefault = true;
 export const createJobResponseOptionsSubtitlesDefault = false;
 export const createJobResponseOptionsSubtitleLangsDefault = `en`;
-export const createJobResponseOptionsSubtitleLangsRegExp = new RegExp(
-  "^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$",
-);
+export const createJobResponseOptionsSubtitleLangsRegExp = new RegExp('^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$');
 export const createJobResponseOptionsSponsorblockModeDefault = `off`;
 export const createJobResponseOptionsSponsorblockCategoriesMax = 9;
 
@@ -418,204 +201,66 @@ export const createJobResponseFilesItemSavedPathMin = 1;
 
 export const createJobResponseFilesMax = 1;
 
-export const CreateJobResponse = zod
-  .object({
-    id: zod.uuid(),
-    url: zod
-      .url()
-      .max(createJobResponseUrlMax)
-      .regex(createJobResponseUrlRegExp),
-    kind: zod.enum(["video", "audio"]),
-    options: zod
-      .object({
-        audioOnly: zod
-          .boolean()
-          .default(createJobResponseOptionsAudioOnlyDefault)
-          .describe("Every video field is ignored when true."),
-        videoQuality: zod
-          .enum(["best", "2160", "1440", "1080", "720", "480"])
-          .default(createJobResponseOptionsVideoQualityDefault)
-          .describe(
-            "A preference, not a cap; N prefers the largest format at or below N.",
-          ),
-        videoContainer: zod
-          .enum(["mp4", "mkv", "webm"])
-          .default(createJobResponseOptionsVideoContainerDefault),
-        audioFormat: zod
-          .enum(["mp3", "m4a", "opus", "flac", "wav", "best"])
-          .default(createJobResponseOptionsAudioFormatDefault)
-          .describe("`best` keeps the source codec."),
-        audioQuality: zod
-          .int()
-          .min(createJobResponseOptionsAudioQualityMin)
-          .max(createJobResponseOptionsAudioQualityMax)
-          .optional()
-          .describe("0 is best; only with mp3, m4a and opus."),
-        embedThumbnail: zod
-          .boolean()
-          .optional()
-          .describe("Defaults to true where supported (not wav or webm)."),
-        embedMetadata: zod
-          .boolean()
-          .default(createJobResponseOptionsEmbedMetadataDefault),
-        embedChapters: zod
-          .boolean()
-          .default(createJobResponseOptionsEmbedChaptersDefault),
-        subtitles: zod
-          .boolean()
-          .default(createJobResponseOptionsSubtitlesDefault)
-          .describe("Video only."),
-        subtitleLangs: zod
-          .string()
-          .regex(createJobResponseOptionsSubtitleLangsRegExp)
-          .default(createJobResponseOptionsSubtitleLangsDefault),
-        sponsorblockMode: zod
-          .enum(["off", "cut", "mark"])
-          .default(createJobResponseOptionsSponsorblockModeDefault),
-        sponsorblockCategories: zod
-          .array(
-            zod.enum([
-              "sponsor",
-              "intro",
-              "outro",
-              "selfpromo",
-              "preview",
-              "filler",
-              "interaction",
-              "music_offtopic",
-              "hook",
-            ]),
-          )
-          .max(createJobResponseOptionsSponsorblockCategoriesMax)
-          .default([`sponsor`, `selfpromo`])
-          .describe(
-            "Ignored when the mode is off; empty with cut or mark is a 400.",
-          ),
-        useCookies: zod
-          .boolean()
-          .default(createJobResponseOptionsUseCookiesDefault)
-          .describe("Use the request's `cookies` for this job."),
-        saveToServer: zod
-          .boolean()
-          .optional()
-          .describe(
-            "Defaults to true when the kind has a save folder; true without one is a 400.",
-          ),
-        downloadToBrowser: zod
-          .boolean()
-          .default(createJobResponseOptionsDownloadToBrowserDefault)
-          .describe(
-            "Auto-downloads in the creating tab; turning off both delivery toggles is a 400.",
-          ),
-      })
-      .describe(
-        "Mirrored field for field by the web form; a job's `options` have the defaults applied.",
-      ),
-    state: zod.enum(["queued", "running", "completed", "failed", "cancelled"]),
-    phase: zod
-      .union([
-        zod.enum(["downloading", "postprocessing", "saving"]),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    progress: zod
-      .union([
-        zod
-          .object({
-            jobId: zod.uuid(),
-            phase: zod.enum(["downloading", "postprocessing", "saving"]),
-            percent: zod
-              .number()
-              .min(createJobResponseProgressOnePercentMin)
-              .max(createJobResponseProgressOnePercentMax)
-              .nullable()
-              .describe("Rounded to one decimal."),
-            downloadedBytes: zod
-              .int()
-              .min(createJobResponseProgressOneDownloadedBytesMin)
-              .nullable(),
-            totalBytes: zod
-              .int()
-              .min(createJobResponseProgressOneTotalBytesMin)
-              .nullable(),
-            speed: zod
-              .number()
-              .min(createJobResponseProgressOneSpeedMin)
-              .nullable()
-              .describe("Bytes per second."),
-            eta: zod
-              .int()
-              .min(createJobResponseProgressOneEtaMin)
-              .nullable()
-              .describe("Seconds."),
-            pass: zod
-              .int()
-              .min(createJobResponseProgressOnePassMin)
-              .describe(
-                "Increments when the format changes (video, then audio).",
-              ),
-          })
-          .describe(
-            "The `progress` event's data, and a running job's `progress`.",
-          ),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    error: zod
-      .string()
-      .min(createJobResponseErrorMin)
-      .nullable()
-      .describe("yt-dlp's error text verbatim, or a yt-dlparr message."),
-    errorCode: zod
-      .union([
-        zod.enum([
-          "ytdlp",
-          "timeout",
-          "storage",
-          "interrupted",
-          "cookies-lost",
-        ]),
-        zod.null(),
-      ])
-      .describe(
-        "Null unless failed; clients key hints on it, never on `error`.",
-      ),
-    createdAt: zod.iso.datetime({ offset: true }),
-    startedAt: zod.iso.datetime({ offset: true }).nullable(),
-    finishedAt: zod.iso.datetime({ offset: true }).nullable(),
-    expiresAt: zod.iso.datetime({ offset: true }).nullable(),
-    files: zod
-      .array(
-        zod.object({
-          id: zod.uuid(),
-          name: zod.string().min(createJobResponseFilesItemNameMin),
-          size: zod.int().min(createJobResponseFilesItemSizeMin),
-          savedPath: zod
-            .string()
-            .min(createJobResponseFilesItemSavedPathMin)
-            .nullable()
-            .describe(
-              "Relative to the kind's save folder, or null when not saved.",
-            ),
-        }),
-      )
-      .max(createJobResponseFilesMax)
-      .describe("Empty until the job completes."),
-  })
-  .describe("Also the `job` event's data; never includes cookies.");
+
+
+export const CreateJobResponse = zod.object({
+  "id": zod.uuid(),
+  "url": zod.url().max(createJobResponseUrlMax).regex(createJobResponseUrlRegExp),
+  "kind": zod.enum(['video', 'audio']),
+  "options": zod.object({
+  "audioOnly": zod.boolean().default(createJobResponseOptionsAudioOnlyDefault).describe('Every video field is ignored when true.'),
+  "videoQuality": zod.enum(['best', '2160', '1440', '1080', '720', '480']).default(createJobResponseOptionsVideoQualityDefault).describe('A preference, not a cap; N prefers the largest format at or below N.'),
+  "videoContainer": zod.enum(['mp4', 'mkv', 'webm']).default(createJobResponseOptionsVideoContainerDefault),
+  "audioFormat": zod.enum(['mp3', 'm4a', 'opus', 'flac', 'wav', 'best']).default(createJobResponseOptionsAudioFormatDefault).describe('`best` keeps the source codec.'),
+  "audioQuality": zod.int().min(createJobResponseOptionsAudioQualityMin).max(createJobResponseOptionsAudioQualityMax).optional().describe('0 is best; only with mp3 and m4a.'),
+  "embedThumbnail": zod.boolean().optional().describe('Defaults to true where supported (not wav or webm).'),
+  "embedMetadata": zod.boolean().default(createJobResponseOptionsEmbedMetadataDefault),
+  "embedChapters": zod.boolean().default(createJobResponseOptionsEmbedChaptersDefault),
+  "subtitles": zod.boolean().default(createJobResponseOptionsSubtitlesDefault).describe('Video only.'),
+  "subtitleLangs": zod.string().regex(createJobResponseOptionsSubtitleLangsRegExp).default(createJobResponseOptionsSubtitleLangsDefault),
+  "sponsorblockMode": zod.enum(['off', 'cut', 'mark']).default(createJobResponseOptionsSponsorblockModeDefault),
+  "sponsorblockCategories": zod.array(zod.enum(['sponsor', 'intro', 'outro', 'selfpromo', 'preview', 'filler', 'interaction', 'music_offtopic', 'hook'])).max(createJobResponseOptionsSponsorblockCategoriesMax).default([`sponsor`, `selfpromo`]).describe('Ignored when the mode is off; empty with cut or mark is a 400.'),
+  "useCookies": zod.boolean().default(createJobResponseOptionsUseCookiesDefault).describe('Use the request\'s `cookies` for this job.'),
+  "saveToServer": zod.boolean().optional().describe('Defaults to true when the kind has a save folder; true without one is a 400.'),
+  "downloadToBrowser": zod.boolean().default(createJobResponseOptionsDownloadToBrowserDefault).describe('Auto-downloads in the creating tab; turning off both delivery toggles is a 400.')
+}).describe('Mirrored field for field by the web form; a job\'s `options` have the defaults applied.'),
+  "state": zod.enum(['queued', 'running', 'completed', 'failed', 'cancelled']),
+  "phase": zod.union([zod.enum(['downloading', 'postprocessing', 'saving']),zod.null()]).describe('Null unless running.'),
+  "progress": zod.union([zod.object({
+  "jobId": zod.uuid(),
+  "phase": zod.enum(['downloading', 'postprocessing', 'saving']),
+  "percent": zod.number().min(createJobResponseProgressOnePercentMin).max(createJobResponseProgressOnePercentMax).nullable().describe('Rounded to one decimal.'),
+  "downloadedBytes": zod.int().min(createJobResponseProgressOneDownloadedBytesMin).nullable(),
+  "totalBytes": zod.int().min(createJobResponseProgressOneTotalBytesMin).nullable(),
+  "speed": zod.number().min(createJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
+  "eta": zod.int().min(createJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
+  "pass": zod.int().min(createJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+}).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
+  "error": zod.string().min(createJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "startedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "expiresAt": zod.iso.datetime({"offset":true}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(createJobResponseFilesItemNameMin),
+  "size": zod.int().min(createJobResponseFilesItemSizeMin),
+  "savedPath": zod.string().min(createJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
+})).max(createJobResponseFilesMax).describe('Empty until the job completes.')
+}).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**
  * @summary One job.
  */
 export const GetJobParams = zod.object({
-  jobId: zod.uuid(),
-});
+  "jobId": zod.uuid()
+})
 
 export const getJobResponseUrlMax = 2048;
 
-export const getJobResponseUrlRegExp = new RegExp(
-  "^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$",
-);
+
+export const getJobResponseUrlRegExp = new RegExp('^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$');
 export const getJobResponseOptionsAudioOnlyDefault = false;
 export const getJobResponseOptionsVideoQualityDefault = `best`;
 export const getJobResponseOptionsVideoContainerDefault = `mp4`;
@@ -627,9 +272,7 @@ export const getJobResponseOptionsEmbedMetadataDefault = true;
 export const getJobResponseOptionsEmbedChaptersDefault = true;
 export const getJobResponseOptionsSubtitlesDefault = false;
 export const getJobResponseOptionsSubtitleLangsDefault = `en`;
-export const getJobResponseOptionsSubtitleLangsRegExp = new RegExp(
-  "^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$",
-);
+export const getJobResponseOptionsSubtitleLangsRegExp = new RegExp('^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$');
 export const getJobResponseOptionsSponsorblockModeDefault = `off`;
 export const getJobResponseOptionsSponsorblockCategoriesMax = 9;
 
@@ -658,195 +301,171 @@ export const getJobResponseFilesItemSavedPathMin = 1;
 
 export const getJobResponseFilesMax = 1;
 
-export const GetJobResponse = zod
-  .object({
-    id: zod.uuid(),
-    url: zod.url().max(getJobResponseUrlMax).regex(getJobResponseUrlRegExp),
-    kind: zod.enum(["video", "audio"]),
-    options: zod
-      .object({
-        audioOnly: zod
-          .boolean()
-          .default(getJobResponseOptionsAudioOnlyDefault)
-          .describe("Every video field is ignored when true."),
-        videoQuality: zod
-          .enum(["best", "2160", "1440", "1080", "720", "480"])
-          .default(getJobResponseOptionsVideoQualityDefault)
-          .describe(
-            "A preference, not a cap; N prefers the largest format at or below N.",
-          ),
-        videoContainer: zod
-          .enum(["mp4", "mkv", "webm"])
-          .default(getJobResponseOptionsVideoContainerDefault),
-        audioFormat: zod
-          .enum(["mp3", "m4a", "opus", "flac", "wav", "best"])
-          .default(getJobResponseOptionsAudioFormatDefault)
-          .describe("`best` keeps the source codec."),
-        audioQuality: zod
-          .int()
-          .min(getJobResponseOptionsAudioQualityMin)
-          .max(getJobResponseOptionsAudioQualityMax)
-          .optional()
-          .describe("0 is best; only with mp3, m4a and opus."),
-        embedThumbnail: zod
-          .boolean()
-          .optional()
-          .describe("Defaults to true where supported (not wav or webm)."),
-        embedMetadata: zod
-          .boolean()
-          .default(getJobResponseOptionsEmbedMetadataDefault),
-        embedChapters: zod
-          .boolean()
-          .default(getJobResponseOptionsEmbedChaptersDefault),
-        subtitles: zod
-          .boolean()
-          .default(getJobResponseOptionsSubtitlesDefault)
-          .describe("Video only."),
-        subtitleLangs: zod
-          .string()
-          .regex(getJobResponseOptionsSubtitleLangsRegExp)
-          .default(getJobResponseOptionsSubtitleLangsDefault),
-        sponsorblockMode: zod
-          .enum(["off", "cut", "mark"])
-          .default(getJobResponseOptionsSponsorblockModeDefault),
-        sponsorblockCategories: zod
-          .array(
-            zod.enum([
-              "sponsor",
-              "intro",
-              "outro",
-              "selfpromo",
-              "preview",
-              "filler",
-              "interaction",
-              "music_offtopic",
-              "hook",
-            ]),
-          )
-          .max(getJobResponseOptionsSponsorblockCategoriesMax)
-          .default([`sponsor`, `selfpromo`])
-          .describe(
-            "Ignored when the mode is off; empty with cut or mark is a 400.",
-          ),
-        useCookies: zod
-          .boolean()
-          .default(getJobResponseOptionsUseCookiesDefault)
-          .describe("Use the request's `cookies` for this job."),
-        saveToServer: zod
-          .boolean()
-          .optional()
-          .describe(
-            "Defaults to true when the kind has a save folder; true without one is a 400.",
-          ),
-        downloadToBrowser: zod
-          .boolean()
-          .default(getJobResponseOptionsDownloadToBrowserDefault)
-          .describe(
-            "Auto-downloads in the creating tab; turning off both delivery toggles is a 400.",
-          ),
-      })
-      .describe(
-        "Mirrored field for field by the web form; a job's `options` have the defaults applied.",
-      ),
-    state: zod.enum(["queued", "running", "completed", "failed", "cancelled"]),
-    phase: zod
-      .union([
-        zod.enum(["downloading", "postprocessing", "saving"]),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    progress: zod
-      .union([
-        zod
-          .object({
-            jobId: zod.uuid(),
-            phase: zod.enum(["downloading", "postprocessing", "saving"]),
-            percent: zod
-              .number()
-              .min(getJobResponseProgressOnePercentMin)
-              .max(getJobResponseProgressOnePercentMax)
-              .nullable()
-              .describe("Rounded to one decimal."),
-            downloadedBytes: zod
-              .int()
-              .min(getJobResponseProgressOneDownloadedBytesMin)
-              .nullable(),
-            totalBytes: zod
-              .int()
-              .min(getJobResponseProgressOneTotalBytesMin)
-              .nullable(),
-            speed: zod
-              .number()
-              .min(getJobResponseProgressOneSpeedMin)
-              .nullable()
-              .describe("Bytes per second."),
-            eta: zod
-              .int()
-              .min(getJobResponseProgressOneEtaMin)
-              .nullable()
-              .describe("Seconds."),
-            pass: zod
-              .int()
-              .min(getJobResponseProgressOnePassMin)
-              .describe(
-                "Increments when the format changes (video, then audio).",
-              ),
-          })
-          .describe(
-            "The `progress` event's data, and a running job's `progress`.",
-          ),
-        zod.null(),
-      ])
-      .describe("Null unless running."),
-    error: zod
-      .string()
-      .min(getJobResponseErrorMin)
-      .nullable()
-      .describe("yt-dlp's error text verbatim, or a yt-dlparr message."),
-    errorCode: zod
-      .union([
-        zod.enum([
-          "ytdlp",
-          "timeout",
-          "storage",
-          "interrupted",
-          "cookies-lost",
-        ]),
-        zod.null(),
-      ])
-      .describe(
-        "Null unless failed; clients key hints on it, never on `error`.",
-      ),
-    createdAt: zod.iso.datetime({ offset: true }),
-    startedAt: zod.iso.datetime({ offset: true }).nullable(),
-    finishedAt: zod.iso.datetime({ offset: true }).nullable(),
-    expiresAt: zod.iso.datetime({ offset: true }).nullable(),
-    files: zod
-      .array(
-        zod.object({
-          id: zod.uuid(),
-          name: zod.string().min(getJobResponseFilesItemNameMin),
-          size: zod.int().min(getJobResponseFilesItemSizeMin),
-          savedPath: zod
-            .string()
-            .min(getJobResponseFilesItemSavedPathMin)
-            .nullable()
-            .describe(
-              "Relative to the kind's save folder, or null when not saved.",
-            ),
-        }),
-      )
-      .max(getJobResponseFilesMax)
-      .describe("Empty until the job completes."),
-  })
-  .describe("Also the `job` event's data; never includes cookies.");
+
+
+export const GetJobResponse = zod.object({
+  "id": zod.uuid(),
+  "url": zod.url().max(getJobResponseUrlMax).regex(getJobResponseUrlRegExp),
+  "kind": zod.enum(['video', 'audio']),
+  "options": zod.object({
+  "audioOnly": zod.boolean().default(getJobResponseOptionsAudioOnlyDefault).describe('Every video field is ignored when true.'),
+  "videoQuality": zod.enum(['best', '2160', '1440', '1080', '720', '480']).default(getJobResponseOptionsVideoQualityDefault).describe('A preference, not a cap; N prefers the largest format at or below N.'),
+  "videoContainer": zod.enum(['mp4', 'mkv', 'webm']).default(getJobResponseOptionsVideoContainerDefault),
+  "audioFormat": zod.enum(['mp3', 'm4a', 'opus', 'flac', 'wav', 'best']).default(getJobResponseOptionsAudioFormatDefault).describe('`best` keeps the source codec.'),
+  "audioQuality": zod.int().min(getJobResponseOptionsAudioQualityMin).max(getJobResponseOptionsAudioQualityMax).optional().describe('0 is best; only with mp3 and m4a.'),
+  "embedThumbnail": zod.boolean().optional().describe('Defaults to true where supported (not wav or webm).'),
+  "embedMetadata": zod.boolean().default(getJobResponseOptionsEmbedMetadataDefault),
+  "embedChapters": zod.boolean().default(getJobResponseOptionsEmbedChaptersDefault),
+  "subtitles": zod.boolean().default(getJobResponseOptionsSubtitlesDefault).describe('Video only.'),
+  "subtitleLangs": zod.string().regex(getJobResponseOptionsSubtitleLangsRegExp).default(getJobResponseOptionsSubtitleLangsDefault),
+  "sponsorblockMode": zod.enum(['off', 'cut', 'mark']).default(getJobResponseOptionsSponsorblockModeDefault),
+  "sponsorblockCategories": zod.array(zod.enum(['sponsor', 'intro', 'outro', 'selfpromo', 'preview', 'filler', 'interaction', 'music_offtopic', 'hook'])).max(getJobResponseOptionsSponsorblockCategoriesMax).default([`sponsor`, `selfpromo`]).describe('Ignored when the mode is off; empty with cut or mark is a 400.'),
+  "useCookies": zod.boolean().default(getJobResponseOptionsUseCookiesDefault).describe('Use the request\'s `cookies` for this job.'),
+  "saveToServer": zod.boolean().optional().describe('Defaults to true when the kind has a save folder; true without one is a 400.'),
+  "downloadToBrowser": zod.boolean().default(getJobResponseOptionsDownloadToBrowserDefault).describe('Auto-downloads in the creating tab; turning off both delivery toggles is a 400.')
+}).describe('Mirrored field for field by the web form; a job\'s `options` have the defaults applied.'),
+  "state": zod.enum(['queued', 'running', 'completed', 'failed', 'cancelled']),
+  "phase": zod.union([zod.enum(['downloading', 'postprocessing', 'saving']),zod.null()]).describe('Null unless running.'),
+  "progress": zod.union([zod.object({
+  "jobId": zod.uuid(),
+  "phase": zod.enum(['downloading', 'postprocessing', 'saving']),
+  "percent": zod.number().min(getJobResponseProgressOnePercentMin).max(getJobResponseProgressOnePercentMax).nullable().describe('Rounded to one decimal.'),
+  "downloadedBytes": zod.int().min(getJobResponseProgressOneDownloadedBytesMin).nullable(),
+  "totalBytes": zod.int().min(getJobResponseProgressOneTotalBytesMin).nullable(),
+  "speed": zod.number().min(getJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
+  "eta": zod.int().min(getJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
+  "pass": zod.int().min(getJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+}).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
+  "error": zod.string().min(getJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "startedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "expiresAt": zod.iso.datetime({"offset":true}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(getJobResponseFilesItemNameMin),
+  "size": zod.int().min(getJobResponseFilesItemSizeMin),
+  "savedPath": zod.string().min(getJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
+})).max(getJobResponseFilesMax).describe('Empty until the job completes.')
+}).describe('Also the `job` event\'s data; never includes cookies.')
+
+/**
+ * @summary Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
+ */
+export const DeleteJobParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const DeleteJobResponse = zod.void()
+
+/**
+ * @summary Cancel a queued or running job; 409 otherwise.
+ */
+export const CancelJobParams = zod.object({
+  "jobId": zod.uuid()
+})
+
+export const cancelJobResponseUrlMax = 2048;
+
+
+export const cancelJobResponseUrlRegExp = new RegExp('^https?://[^\\x00-\\x1f\\x7f-\\x9f]+$');
+export const cancelJobResponseOptionsAudioOnlyDefault = false;
+export const cancelJobResponseOptionsVideoQualityDefault = `best`;
+export const cancelJobResponseOptionsVideoContainerDefault = `mp4`;
+export const cancelJobResponseOptionsAudioFormatDefault = `mp3`;
+export const cancelJobResponseOptionsAudioQualityMin = 0;
+export const cancelJobResponseOptionsAudioQualityMax = 10;
+
+export const cancelJobResponseOptionsEmbedMetadataDefault = true;
+export const cancelJobResponseOptionsEmbedChaptersDefault = true;
+export const cancelJobResponseOptionsSubtitlesDefault = false;
+export const cancelJobResponseOptionsSubtitleLangsDefault = `en`;
+export const cancelJobResponseOptionsSubtitleLangsRegExp = new RegExp('^(all|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})*){0,9})$');
+export const cancelJobResponseOptionsSponsorblockModeDefault = `off`;
+export const cancelJobResponseOptionsSponsorblockCategoriesMax = 9;
+
+export const cancelJobResponseOptionsUseCookiesDefault = false;
+export const cancelJobResponseOptionsDownloadToBrowserDefault = true;
+export const cancelJobResponseProgressOnePercentMin = 0;
+export const cancelJobResponseProgressOnePercentMax = 100;
+
+export const cancelJobResponseProgressOneDownloadedBytesMin = 0;
+
+export const cancelJobResponseProgressOneTotalBytesMin = 0;
+
+export const cancelJobResponseProgressOneSpeedMin = 0;
+
+export const cancelJobResponseProgressOneEtaMin = 0;
+
+export const cancelJobResponseProgressOnePassMin = 1;
+
+export const cancelJobResponseErrorMin = 1;
+
+export const cancelJobResponseFilesItemNameMin = 1;
+
+export const cancelJobResponseFilesItemSizeMin = 0;
+
+export const cancelJobResponseFilesItemSavedPathMin = 1;
+
+export const cancelJobResponseFilesMax = 1;
+
+
+
+export const CancelJobResponse = zod.object({
+  "id": zod.uuid(),
+  "url": zod.url().max(cancelJobResponseUrlMax).regex(cancelJobResponseUrlRegExp),
+  "kind": zod.enum(['video', 'audio']),
+  "options": zod.object({
+  "audioOnly": zod.boolean().default(cancelJobResponseOptionsAudioOnlyDefault).describe('Every video field is ignored when true.'),
+  "videoQuality": zod.enum(['best', '2160', '1440', '1080', '720', '480']).default(cancelJobResponseOptionsVideoQualityDefault).describe('A preference, not a cap; N prefers the largest format at or below N.'),
+  "videoContainer": zod.enum(['mp4', 'mkv', 'webm']).default(cancelJobResponseOptionsVideoContainerDefault),
+  "audioFormat": zod.enum(['mp3', 'm4a', 'opus', 'flac', 'wav', 'best']).default(cancelJobResponseOptionsAudioFormatDefault).describe('`best` keeps the source codec.'),
+  "audioQuality": zod.int().min(cancelJobResponseOptionsAudioQualityMin).max(cancelJobResponseOptionsAudioQualityMax).optional().describe('0 is best; only with mp3 and m4a.'),
+  "embedThumbnail": zod.boolean().optional().describe('Defaults to true where supported (not wav or webm).'),
+  "embedMetadata": zod.boolean().default(cancelJobResponseOptionsEmbedMetadataDefault),
+  "embedChapters": zod.boolean().default(cancelJobResponseOptionsEmbedChaptersDefault),
+  "subtitles": zod.boolean().default(cancelJobResponseOptionsSubtitlesDefault).describe('Video only.'),
+  "subtitleLangs": zod.string().regex(cancelJobResponseOptionsSubtitleLangsRegExp).default(cancelJobResponseOptionsSubtitleLangsDefault),
+  "sponsorblockMode": zod.enum(['off', 'cut', 'mark']).default(cancelJobResponseOptionsSponsorblockModeDefault),
+  "sponsorblockCategories": zod.array(zod.enum(['sponsor', 'intro', 'outro', 'selfpromo', 'preview', 'filler', 'interaction', 'music_offtopic', 'hook'])).max(cancelJobResponseOptionsSponsorblockCategoriesMax).default([`sponsor`, `selfpromo`]).describe('Ignored when the mode is off; empty with cut or mark is a 400.'),
+  "useCookies": zod.boolean().default(cancelJobResponseOptionsUseCookiesDefault).describe('Use the request\'s `cookies` for this job.'),
+  "saveToServer": zod.boolean().optional().describe('Defaults to true when the kind has a save folder; true without one is a 400.'),
+  "downloadToBrowser": zod.boolean().default(cancelJobResponseOptionsDownloadToBrowserDefault).describe('Auto-downloads in the creating tab; turning off both delivery toggles is a 400.')
+}).describe('Mirrored field for field by the web form; a job\'s `options` have the defaults applied.'),
+  "state": zod.enum(['queued', 'running', 'completed', 'failed', 'cancelled']),
+  "phase": zod.union([zod.enum(['downloading', 'postprocessing', 'saving']),zod.null()]).describe('Null unless running.'),
+  "progress": zod.union([zod.object({
+  "jobId": zod.uuid(),
+  "phase": zod.enum(['downloading', 'postprocessing', 'saving']),
+  "percent": zod.number().min(cancelJobResponseProgressOnePercentMin).max(cancelJobResponseProgressOnePercentMax).nullable().describe('Rounded to one decimal.'),
+  "downloadedBytes": zod.int().min(cancelJobResponseProgressOneDownloadedBytesMin).nullable(),
+  "totalBytes": zod.int().min(cancelJobResponseProgressOneTotalBytesMin).nullable(),
+  "speed": zod.number().min(cancelJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
+  "eta": zod.int().min(cancelJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
+  "pass": zod.int().min(cancelJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+}).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
+  "error": zod.string().min(cancelJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "startedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
+  "expiresAt": zod.iso.datetime({"offset":true}).nullable(),
+  "files": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(cancelJobResponseFilesItemNameMin),
+  "size": zod.int().min(cancelJobResponseFilesItemSizeMin),
+  "savedPath": zod.string().min(cancelJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
+})).max(cancelJobResponseFilesMax).describe('Empty until the job completes.')
+}).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**
  * @summary The job's file, as an attachment. Range requests are supported.
  */
 export const GetJobFileParams = zod.object({
-  jobId: zod.uuid(),
-  fileId: zod.uuid(),
-});
+  "jobId": zod.uuid(),
+  "fileId": zod.uuid()
+})
 
-export const GetJobFileResponse = zod.unknown();
+export const GetJobFileResponse = zod.unknown()
+
