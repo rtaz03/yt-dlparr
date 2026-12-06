@@ -50,9 +50,6 @@ fi
 
 have golangci-lint || fail "golangci-lint not found" "brew install golangci-lint, or https://golangci-lint.run/welcome/install/"
 have shellcheck || fail "shellcheck not found" "brew install shellcheck, or https://github.com/koalaman/shellcheck#installing"
-if [[ "${CI:-}" != "true" ]]; then
-  have gitleaks || fail "gitleaks not found" "brew install gitleaks, or https://github.com/gitleaks/gitleaks#installing"
-fi
 
 if ((missing)); then
   exit 1

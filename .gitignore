@@ -55,6 +55,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .env.*
 !.env.example
 .npmrc
+# The repo's own .npmrc files hold only save-exact=false, no tokens.
+!/web/.npmrc
+!/tools/.npmrc
 cookies*.txt
 *.cookies.txt
 *.pem

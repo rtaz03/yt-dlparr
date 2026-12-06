@@ -1,0 +1,6 @@
+- path: fixture.go
+  comment: "// allowed by the fixture allowlist"
+  reason: the fixture's allowlisted comment
+- path: fixture.go
+  comment: "// stale entry"
+  reason: matches no comment

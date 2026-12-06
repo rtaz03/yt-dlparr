@@ -1,0 +1,31 @@
+{
+  "$schema": "./tools/node_modules/@biomejs/biome/configuration_schema.json",
+  "root": true,
+  "vcs": {
+    "enabled": false
+  },
+  "files": {
+    "includes": [
+      "**/*.json",
+      "**/*.jsonc",
+      "**/*.yaml",
+      "!**/node_modules",
+      "!**/testdata",
+      "!**/package-lock.json",
+      "!bin",
+      "!.cache",
+      "!web"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
+  "linter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  }
+}

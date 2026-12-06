@@ -27,9 +27,10 @@ Prerequisites:
 - Go 1.27
 - Node 24
 - just
-- golangci-lint
+- golangci-lint v2.15
 - shellcheck
-- gitleaks
+
+gitleaks, actionlint, govulncheck and the code generators run from the Go tools modules in `tools/`, and Biome, commitlint and markdownlint from `tools/package.json`, so nothing else needs a global install.
 
 Install dependencies and the git hooks, then lint, test and build everything:
 
@@ -37,6 +38,8 @@ Install dependencies and the git hooks, then lint, test and build everything:
 just setup
 just check
 ```
+
+Format JSON, YAML, the web app and Go in place with `just fmt`.
 
 Run the web UI's dev server (the Go server joins in Phase 1):
 

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 package-lock.json -diff linguist-generated
 go.sum -diff
+*.gen.go linguist-generated
+web/src/api/gen/** linguist-generated

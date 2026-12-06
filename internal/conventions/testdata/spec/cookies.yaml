@@ -1,0 +1,34 @@
+openapi: 3.1.1
+paths:
+  /a:
+    get:
+      operationId: getA
+      tags: [a]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cookies: {type: string}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cookies: {type: string}
+                  useCookies: {type: boolean}
+components:
+  schemas:
+    Job:
+      type: object
+      properties:
+        nested:
+          type: array
+          items:
+            type: object
+            properties:
+              sessionCookie: {type: string}

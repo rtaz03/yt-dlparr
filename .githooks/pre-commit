@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
-# Scans staged changes for secrets, then runs the linters.
+# Refuses a staged api/openapi.yaml change unless its regenerated code is
+# staged and clean, scans staged changes for secrets, then runs the linters.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-gitleaks git --pre-commit --staged --redact --no-banner
+spec=api/openapi.yaml
+generated=(internal/httpapi/api/api.gen.go internal/httpapi/api/policy.gen.go web/src/api/gen)
+
+if git diff --cached --name-only -- "$spec" | grep -qx "$spec"; then
+  paths=("$spec" "${generated[@]}")
+  if ! git diff --quiet -- "${paths[@]}" ||
+    [[ -n "$(git ls-files --others --exclude-standard -- "${paths[@]}")" ]]; then
+    echo "pre-commit: ${spec} is staged; stage it and its regenerated code with no unstaged changes ('just generate', then git add)" >&2
+    exit 1
+  fi
+  if ! scripts/generate.sh --check; then
+    echo "pre-commit: the staged generated code does not match ${spec}" >&2
+    exit 1
+  fi
+fi
+
+go -C tools tool gitleaks git "$PWD" --pre-commit --staged --redact --no-banner
 just lint

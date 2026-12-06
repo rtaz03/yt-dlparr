@@ -1,7 +1,7 @@
 {
   "name": "yt-dlparr-tools",
   "private": true,
-  "description": "Repo dev tools: commitlint and markdownlint.",
+  "description": "Repo dev tools: commitlint, markdownlint and Biome.",
   "type": "module",
   "engines": {
     "node": ">=24 <25"
@@ -10,6 +10,7 @@
     "lint:md": "cd .. && markdownlint-cli2"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "markdownlint-cli2": "^0.24.2"

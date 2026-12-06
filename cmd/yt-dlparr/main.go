@@ -1,6 +1,3 @@
-// Command yt-dlparr is the yt-dlparr server.
-//
-// This is a Phase 0 placeholder: it reports its version and nothing else.
 package main
 
 import (
@@ -13,17 +10,14 @@ import (
 	"github.com/rtaz03/yt-dlparr/web"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-// Reference the web package so the embedded UI is compiled into the binary.
 var _ = web.FS
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run parses args and returns the process exit code.
 func run(args []string, stdout, stderr io.Writer) int {
 	fset := flag.NewFlagSet("yt-dlparr", flag.ContinueOnError)
 	fset.SetOutput(stderr)

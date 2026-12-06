@@ -1,0 +1,264 @@
+version: "2"
+
+# One config for both Go modules: lint.sh runs it from the root and from
+# tools/ with --config ../.golangci.yaml. Paths are relative to this file.
+run:
+  go: "1.27"
+  relative-path-mode: cfg
+
+linters:
+  default: standard
+  enable:
+    - asasalint
+    - bidichk
+    - bodyclose
+    - canonicalheader
+    - containedctx
+    - contextcheck
+    - depguard
+    - durationcheck
+    - err113
+    - errchkjson
+    - errname
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forbidigo
+    - forcetypeassert
+    - gocheckcompilerdirectives
+    - gochecknoinits
+    - gocritic
+    - gomoddirectives
+    - gomodguard_v2
+    - gosec
+    - inamedparam
+    - makezero
+    - misspell
+    - modernize
+    - musttag
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - noctx
+    - nolintlint
+    - predeclared
+    - reassign
+    - recvcheck
+    - revive
+    - sloglint
+    - testifylint
+    - thelper
+    - tparallel
+    - unparam
+    - usetesting
+
+  settings:
+    depguard:
+      rules:
+        ytdlp-is-a-leaf:
+          list-mode: lax
+          files:
+            - "**/internal/ytdlp/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: ytdlp imports no other internal package
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/ytdlp
+        files-is-a-leaf:
+          list-mode: lax
+          files:
+            - "**/internal/files/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: files imports no other internal package
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/files
+        config-is-a-leaf:
+          list-mode: lax
+          files:
+            - "**/internal/config/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: config imports no other internal package
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/config
+        jobstore-imports-only-jobs:
+          list-mode: lax
+          files:
+            - "**/internal/jobstore/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: jobstore imports only jobs
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/jobs$
+            - github.com/rtaz03/yt-dlparr/internal/jobstore
+        jobs-is-below-the-api:
+          files:
+            - "**/internal/jobs/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/httpapi
+              desc: jobs does not import httpapi or the generated api
+            - pkg: github.com/rtaz03/yt-dlparr/internal/jobstore
+              desc: jobs declares the Store it needs; main wires jobstore
+        only-httpapi-imports-api:
+          files:
+            - $all
+            - "!**/internal/httpapi/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/httpapi/api$
+              desc: only internal/httpapi imports the generated api
+        test-helpers-are-test-only:
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest
+              desc: ytdlptest is imported only from tests
+            - pkg: github.com/rtaz03/yt-dlparr/internal/jobstore/jobstoretest
+              desc: jobstoretest is imported only from tests
+            - pkg: github.com/rtaz03/yt-dlparr/internal/ytdlp/testdata/fakeytdlp
+              desc: the fake yt-dlp is imported only from tests
+        generators-stay-in-tools:
+          files:
+            - $all
+            - "!**/tools/**"
+          deny:
+            - pkg: github.com/getkin/kin-openapi
+              desc: tools live in the tools module
+            - pkg: github.com/oapi-codegen/oapi-codegen/v2
+              desc: tools live in the tools module
+
+    exhaustive:
+      check:
+        - switch
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(fmt\.Print.*|print|println)$
+          msg: use an injected writer or logger
+        - pattern: ^testing\.(T|B|TB|common)\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)$
+          msg: use testify's require or assert
+        - pattern: ^time\.Sleep$
+          msg: tests wait with require.Eventually
+        - pattern: ^os\.(Getenv|LookupEnv)$
+          msg: only internal/config and cmd read the environment
+        - pattern: ^exec\.Command$
+          pkg: ^os/exec$
+          msg: use exec.CommandContext
+        - pattern: ^exec\.CommandContext$
+          pkg: ^os/exec$
+          msg: only internal/ytdlp and internal/config run processes
+        - pattern: ^time\.Now$
+          msg: inject the clock (Deps.Now); only cmd/yt-dlparr and adapters read it
+        - pattern: ^rand\..*$
+          pkg: ^crypto/rand$
+          msg: inject IDs (Deps.NewID); only cmd/yt-dlparr and adapters use crypto/rand
+        - pattern: ^context\.(Background|TODO)$
+          msg: pass the caller's context; only main and tests create one
+
+    gomoddirectives:
+      tool-forbidden: true
+
+    gomodguard_v2:
+      blocked:
+        - module: github.com/oapi-codegen/oapi-codegen/v2
+          reason: tools live in the tools module
+        - module: github.com/getkin/kin-openapi
+          reason: tools live in the tools module
+        - module: golang.org/x/vuln
+          reason: tools live in the tools module
+        - module: github.com/rhysd/actionlint
+          reason: tools live in the tools module
+        - module: github.com/zricethezav/gitleaks/v8
+          reason: tools live in the tools module
+        - module: github.com/pkg/errors
+          reason: use the standard errors package
+        - module: github.com/sirupsen/logrus
+          reason: use log/slog
+        - module: go.uber.org/zap
+          reason: use log/slog
+        - module: github.com/rs/zerolog
+          reason: use log/slog
+
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+
+    sloglint:
+      attr-only: true
+      no-global: all
+      context: all
+      static-msg: true
+      msg-style: lowercased
+      no-raw-keys: true
+      key-naming-case: snake
+
+    testifylint:
+      enable-all: true
+
+    usetesting:
+      os-temp-dir: true
+      context-background: true
+      context-todo: true
+
+  exclusions:
+    generated: strict
+    paths:
+      - (^|/)testdata/
+    rules:
+      - path: _test\.go$
+        linters:
+          - err113
+      - path: ^tools/
+        linters:
+          - gomoddirectives
+          - gomodguard_v2
+      - path-except: _test\.go$
+        text: time\.Sleep
+        linters:
+          - forbidigo
+      - path: ^(internal/config|cmd)/
+        text: os\.(Getenv|LookupEnv)
+        linters:
+          - forbidigo
+      - path: ^internal/(ytdlp|config)/
+        text: exec\.CommandContext
+        linters:
+          - forbidigo
+      - path: ^(cmd/yt-dlparr|internal/(config|files|jobstore|ytdlp))/
+        text: (time\.Now|crypto/rand)
+        linters:
+          - forbidigo
+      - path: (^cmd/|_test\.go$)
+        text: context\.(Background|TODO)
+        linters:
+          - forbidigo
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/rtaz03/yt-dlparr
+  exclusions:
+    generated: strict
+    paths:
+      - (^|/)testdata/

@@ -1,0 +1,36 @@
+# A comment the check must catch.
+openapi: 3.1.1
+paths:
+  /a:
+    get:
+      tags: [a]
+      responses:
+        "200":
+          description: This description is far too long because it keeps going on and on about things the names and the schema already say, well past the limit.
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema: {type: string}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        "500": {$ref: "#/components/responses/Problem"}
+  /livez:
+    get:
+      operationId: livez
+      tags: [probes]
+      responses:
+        "503":
+          description: Probes answer in plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+components:
+  responses:
+    Problem:
+      description: A problem.
+      content:
+        application/problem+json:
+          schema: {type: object}

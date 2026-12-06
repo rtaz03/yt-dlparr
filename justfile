@@ -14,7 +14,15 @@ dev:
 build:
 	scripts/build.sh
 
-# Run all linters and the private-data check.
+# Regenerate the Go server and web client from api/openapi.yaml.
+generate:
+	scripts/generate.sh
+
+# Format JSON, YAML, the web app and Go in place.
+fmt:
+	scripts/fmt.sh
+
+# Run all linters, the generated-code drift check and the private-data check.
 lint:
 	scripts/lint.sh
 
@@ -38,6 +46,6 @@ run-image:
 smoke:
 	scripts/not-yet.sh smoke 3
 
-# Record yt-dlp fixtures.
+# Record the yt-dlp fixtures with the pinned yt-dlp (needs the network, ffmpeg and deno).
 record-fixtures:
-	scripts/not-yet.sh record-fixtures 1
+	scripts/record-fixtures.sh

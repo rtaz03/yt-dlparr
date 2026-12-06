@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Tests for the repo tooling: scripts/check-private.sh and the commitlint config.
+# Tests for the repo tooling: scripts/check-private.sh, the commitlint config,
+# the pure helpers in scripts/record-fixtures.sh, the generated-code drift
+# check in scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
+# pre-commit hook's spec check.
 # Every home-directory path is built at runtime, so none appears in this file.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -9,7 +12,22 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-tooling.XXXXXX")"
 # (untracked, not ignored).
 plant="test-tooling-plant.$$.txt"
 link="test-tooling-link.$$"
-cleanup() { rm -rf "$tmp"; rm -f "$plant" "$link"; }
+# Generated files the drift check edits, restored from $tmp/gen on exit.
+drift_go=internal/httpapi/api/policy.gen.go
+drift_ts=web/src/api/gen/api.schemas.ts
+mkdir -p "$tmp/gen"
+cp "$drift_go" "$tmp/gen/policy.gen.go"
+cp "$drift_ts" "$tmp/gen/api.schemas.ts"
+cp go.mod "$tmp/go.mod"
+depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
+promise_plant=web/src/zz-floating-promise-$$.ts
+cleanup() {
+  cp "$tmp/gen/policy.gen.go" "$drift_go"
+  cp "$tmp/gen/api.schemas.ts" "$drift_ts"
+  cp "$tmp/go.mod" go.mod
+  rm -rf "$tmp"
+  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant"
+}
 trap cleanup EXIT
 
 failures=0
@@ -61,6 +79,109 @@ expect 1 "commitlint rejects an unknown scope" commitlint "$(msg badscope 'feat(
 expect 1 "commitlint rejects a body" commitlint "$(msg body 'chore(tooling): add justfile\n\nSome body text.\n')"
 expect 1 "commitlint rejects a Co-Authored-By trailer" commitlint "$(msg coauth 'chore(tooling): add justfile\n\nCo-Authored-By: A Bot <bot@example.com>\n')"
 expect 1 "commitlint rejects a lowercase co-authored-by line" commitlint "$(msg coauth2 'chore(tooling): add justfile\nco-authored-by: a bot <bot@example.com>\n')"
+
+# record-fixtures helpers (pure functions; no network, no yt-dlp)
+# shellcheck source=scripts/record-fixtures.sh
+source scripts/record-fixtures.sh
+
+# expect_eq <description> <want> <got>
+expect_eq() {
+  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (want '$2', got '$3')"; fi
+}
+
+tab=$'\t'
+now="$(rf_now_ms)"
+stamped="$(printf 'first\nsecond' | rf_stamp 2 "$now")"
+if [[ "$(printf '%s\n' "$stamped" | wc -l | tr -d ' ')" == 2 ]] &&
+  printf '%s\n' "$stamped" | grep -qE "^[0-9]+${tab}2${tab}first\$" &&
+  printf '%s\n' "$stamped" | grep -qE "^[0-9]+${tab}2${tab}second\$"; then
+  pass "rf_stamp prefixes each line, including an unterminated last one, with ms and fd"
+else
+  fail "rf_stamp prefixes each line with ms and fd (got '$stamped')"
+fi
+
+forms="$(rf_forms /var/folders/ab/T/rec.1 | sort -u | tr '\n' ' ')"
+expect_eq "rf_forms adds the /private form of /var paths" "/private/var/folders/ab/T/rec.1 /var/folders/ab/T/rec.1 " "$forms"
+forms="$(rf_forms /private/tmp/rec.2 | sort -u | tr '\n' ' ')"
+expect_eq "rf_forms adds the bare form of /private paths" "/private/tmp/rec.2 /tmp/rec.2 " "$forms"
+forms="$(rf_forms /srv/rec.3 | sort -u | tr '\n' ' ')"
+expect_eq "rf_forms leaves other paths alone" "/srv/rec.3 " "$forms"
+
+got="$(printf '1\t1\tYTDLPARR_F "/private/var/t/rec/data/staging/audio/a b.mp3"\n2\t2\tcache at /var/t/rec/cache\n' |
+  rf_rewrite /var/t/rec /private/var/t/rec /private/var/t/rec/data/staging/audio /var/t/rec/data/staging/audio)"
+want="$(printf '1\t1\tYTDLPARR_F "{{STAGING}}/a b.mp3"\n2\t2\tcache at {{STAGING}}/cache')"
+expect_eq "rf_rewrite replaces the staging folder and temp root, longest first" "$want" "$got"
+
+got="$(printf '7\t1\tsay "hi" \\ back\ttab\n9\t2\tcaf\xc3\xa9\n' | rf_encode)"
+want="$(printf '{"ms":7,"fd":1,"line":"say \\"hi\\" \\\\ back\\ttab"}\n{"ms":9,"fd":2,"line":"caf\xc3\xa9"}')"
+expect_eq "rf_encode writes one fixture object per line" "$want" "$got"
+
+printf '5\t1\tout late\n' >"$tmp/rf1"
+printf '0\t1\tout early\n' >>"$tmp/rf1"
+printf '5\t2\terr tie\n3\t2\terr mid\n' >"$tmp/rf2"
+got="$(rf_assemble "$tmp/rf1" "$tmp/rf2" 101 /var/t/rec)"
+want="$(printf '%s\n' '{"ms":0,"fd":1,"line":"out early"}' '{"ms":3,"fd":2,"line":"err mid"}' \
+  '{"ms":5,"fd":1,"line":"out late"}' '{"ms":5,"fd":2,"line":"err tie"}' '{"exit":101}')"
+expect_eq "rf_assemble merges streams by time and ends with the exit code" "$want" "$got"
+
+printf '{"ms":0,"fd":1,"line":"YTDLPARR_F \\"{{STAGING}}/Song [x].mp3\\""}\n{"exit":0}\n' >"$tmp/clean.jsonl"
+expect 0 "rf_check passes a clean fixture" rf_check "$tmp/clean.jsonl" /var/t/rec -- Somebody
+printf '{"ms":0,"fd":2,"line":"%s"}\n' "$(printf '/%s/%s/x' Users someone)" >"$tmp/home.jsonl"
+expect 1 "rf_check fails on a home-directory path" rf_check "$tmp/home.jsonl" /var/t/rec --
+printf '{"ms":0,"fd":2,"line":"left /private/var/t/rec/x"}\n' >"$tmp/root.jsonl"
+expect 1 "rf_check fails when the temp root remains" rf_check "$tmp/root.jsonl" /private/var/t/rec --
+printf '{"ms":0,"fd":2,"line":"by SOMEBODY here"}\n' >"$tmp/name.jsonl"
+expect 1 "rf_check fails when a forbidden name appears, in any case" rf_check "$tmp/name.jsonl" /var/t/rec -- Somebody
+
+# generate.sh --check (regenerates; slow, so run once per case)
+expect 0 "the drift check passes on the committed generated code" scripts/generate.sh --check
+printf '// hand edit\n' >>"$drift_go"
+cp "$drift_go" "$tmp/edited.go"
+expect 1 "the drift check fails when generated Go is edited" scripts/generate.sh --check
+if cmp -s "$drift_go" "$tmp/edited.go"; then
+  pass "the drift check leaves the edited file for the developer to see"
+else
+  fail "the drift check leaves the edited file for the developer to see"
+fi
+cp "$tmp/gen/policy.gen.go" "$drift_go"
+printf '// hand edit\n' >>"$drift_ts"
+expect 1 "the drift check fails when the generated web client is edited" scripts/generate.sh --check
+cp "$tmp/gen/api.schemas.ts" "$drift_ts"
+
+# lint boundaries (each case must fail for its own reason, named by the pattern)
+# expect_fail_with <description> <pattern> <command...>
+expect_fail_with() {
+  local desc="$1" pattern="$2" out
+  shift 2
+  if out="$("$@" 2>&1)"; then
+    fail "$desc (it passed)"
+  elif grep -qE -- "$pattern" <<<"$out"; then
+    pass "$desc"
+  else
+    fail "$desc (failed without matching '$pattern')"
+  fi
+}
+
+expect 0 "golangci-lint and the tidy check pass on the tree" scripts/lint.sh golangci tidy
+printf '\ntool github.com/rtaz03/yt-dlparr/cmd/yt-dlparr\n' >>go.mod
+expect_fail_with "a tool directive in the root go.mod fails lint" "gomoddirectives" scripts/lint.sh golangci
+cp "$tmp/go.mod" go.mod
+sed 's|^\([[:space:]]*github.com/stretchr/testify [^ ]*\)$|\1 // indirect|' "$tmp/go.mod" >go.mod
+expect_fail_with "an untidy root go.mod fails lint" "not tidy" scripts/lint.sh tidy
+cp "$tmp/go.mod" go.mod
+printf 'package ytdlp\n\nimport _ "github.com/rtaz03/yt-dlparr/internal/files"\n' >"$depguard_plant"
+expect_fail_with "ytdlp importing another internal package fails depguard" "depguard" scripts/lint.sh golangci
+rm -f "$depguard_plant"
+printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
+expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
+rm -f "$promise_plant"
+
+# pre-commit: a staged spec change without its regenerated code, in a
+# throwaway index so the developer's staging area is untouched
+git read-tree --index-output="$tmp/index" HEAD
+GIT_INDEX_FILE="$tmp/index" git update-index --add --cacheinfo "100644,$(git rev-parse HEAD:README.md),api/openapi.yaml"
+expect_fail_with "pre-commit refuses a staged spec without its regenerated code" "api/openapi.yaml is staged" \
+  env GIT_INDEX_FILE="$tmp/index" .githooks/pre-commit
 
 if ((failures > 0)); then
   echo "test-tooling: ${failures} failed" >&2
