@@ -48,7 +48,20 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /ui-check\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // The ui-check skill: screenshots at 390 and 1280 px into
+    // test-results/ui-check/ and axe on every state (`--project ui-check`).
+    {
+      name: "ui-check",
+      testMatch: /ui-check\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+  ],
   webServer: {
     command: "../scripts/e2e-server.sh",
     url: `${baseURL}/readyz`,

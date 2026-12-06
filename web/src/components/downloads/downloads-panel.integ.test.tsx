@@ -1,0 +1,350 @@
+import "fake-indexeddb/auto";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Job } from "@/api/client.ts";
+import { Toaster } from "@/components/ui/sonner";
+import { clearHistory, listHistory, recordJob } from "@/lib/history.ts";
+import { JobsProvider } from "@/lib/jobs-context.tsx";
+import { DownloadsPanel } from "./downloads-panel.tsx";
+import {
+  callsTo,
+  FakeEventSource,
+  jsonResponse,
+  makeJob,
+  routeFetch,
+} from "./test-fakes.ts";
+
+const saveFolders = { video: "/media/video", audio: "/media/music" };
+
+const running = makeJob({
+  id: "run",
+  url: "https://example.com/big-buck-bunny",
+  kind: "video",
+  options: { videoQuality: "1080" },
+  state: "running",
+  phase: "downloading",
+  createdAt: "2026-12-06T10:05:00Z",
+  progress: {
+    jobId: "run",
+    phase: "downloading",
+    percent: 62,
+    downloadedBytes: 62,
+    totalBytes: 100,
+    speed: 8_400_000,
+    eta: 30,
+    pass: 1,
+  },
+});
+const queued = makeJob({
+  id: "queue",
+  url: "https://vimeo.com/76979871",
+  createdAt: "2026-12-06T10:04:00Z",
+});
+const done = makeJob({
+  id: "done",
+  state: "completed",
+  createdAt: "2026-12-06T10:03:00Z",
+  files: [
+    {
+      id: "file-9",
+      name: "Rainy Window [x7].mp3",
+      size: 61_200_000,
+      savedPath: "Rainy Window [x7].mp3",
+    },
+  ],
+});
+const ytdlpError =
+  "ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden";
+const failed = makeJob({
+  id: "fail",
+  url: "https://example.com/watch/private-clip",
+  state: "failed",
+  error: ytdlpError,
+  errorCode: "ytdlp",
+  createdAt: "2026-12-06T10:02:00Z",
+});
+
+function setWide(wide: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: wide,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+async function mount(
+  serverJobs: Job[],
+  opts: { onOpenChange?: (open: boolean) => void } = {},
+) {
+  const fetchMock = routeFetch({
+    "GET /api/jobs": () => jsonResponse(200, serverJobs),
+    "POST /api/jobs": () => jsonResponse(201, makeJob({ id: "new" })),
+    "POST /api/jobs/run/cancel": () =>
+      jsonResponse(200, { ...running, state: "cancelled", progress: null }),
+    "DELETE /api/jobs/fail": () => jsonResponse(204),
+  });
+  render(
+    <JobsProvider loadCookies={async () => undefined} startDownload={vi.fn()}>
+      <DownloadsPanel
+        id="downloads"
+        open
+        onOpenChange={opts.onOpenChange ?? vi.fn()}
+        saveFolders={saveFolders}
+      />
+      <Toaster />
+    </JobsProvider>,
+  );
+  const es = FakeEventSource.instances.at(-1);
+  await act(async () => {
+    es?.open();
+  });
+  await waitFor(() =>
+    expect(callsTo(fetchMock, "GET", "/api/jobs")).toHaveLength(1),
+  );
+  return { fetchMock, es };
+}
+
+function card(name: string | RegExp) {
+  return screen.getByRole("article", { name });
+}
+
+beforeEach(async () => {
+  FakeEventSource.instances = [];
+  vi.stubGlobal("EventSource", FakeEventSource);
+  setWide(true);
+  await clearHistory();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("DownloadsPanel", () => {
+  it("shows the empty state", async () => {
+    await mount([]);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Downloads" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No downloads yet.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Clear history" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("counts running and queued jobs under the heading", async () => {
+    await mount([running, queued]);
+    expect(await screen.findByText("1 running · 1 queued")).toBeVisible();
+  });
+
+  it("shows a running job's progress with speed, time left and aria-valuetext", async () => {
+    await mount([running]);
+    const c = await screen.findByRole("article", { name: /big-buck-bunny/ });
+    expect(within(c).getByText("Downloading")).toBeVisible();
+    const bar = within(c).getByRole("progressbar", {
+      name: "Download progress",
+    });
+    expect(bar).toHaveAttribute("aria-valuenow", "62");
+    expect(bar).toHaveAttribute("aria-valuetext", "62%, about 30 seconds left");
+    expect(within(c).getByText("62% · 8.4 MB/s · 30 s left")).toBeVisible();
+    expect(within(c).getByText("Video · 1080p MP4")).toBeVisible();
+  });
+
+  it("follows progress events", async () => {
+    const { es } = await mount([running]);
+    await act(async () => {
+      es?.emit("progress", { ...running.progress, percent: 80, eta: 5 });
+    });
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "80%, about 5 seconds left",
+    );
+  });
+
+  it("cancels a running job", async () => {
+    const { fetchMock } = await mount([running]);
+    const c = await screen.findByRole("article", { name: /big-buck-bunny/ });
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Cancel" }));
+    });
+    expect(callsTo(fetchMock, "POST", "/api/jobs/run/cancel")).toHaveLength(1);
+    expect(within(c).getByText("Cancelled")).toBeVisible();
+  });
+
+  it("shows a queued job waiting, with Cancel", async () => {
+    await mount([queued]);
+    const c = await screen.findByRole("article", { name: /vimeo/ });
+    expect(within(c).getByText("Queued")).toBeVisible();
+    expect(within(c).getByText(/waiting for a slot/)).toBeVisible();
+    expect(within(c).getByRole("button", { name: "Cancel" })).toBeVisible();
+  });
+
+  it("shows a finished job's name, saved path and download link", async () => {
+    await mount([done]);
+    const c = await screen.findByRole("article", { name: "Rainy Window [x7]" });
+    expect(within(c).getByText("Done")).toBeVisible();
+    expect(
+      within(c).getByText("/media/music/Rainy Window [x7].mp3"),
+    ).toBeVisible();
+    expect(within(c).getByText("Audio · MP3 · 61.2 MB")).toBeVisible();
+    const link = within(c).getByRole("link", {
+      name: "Download Rainy Window [x7].mp3",
+    });
+    expect(link).toHaveAttribute("href", "/api/jobs/done/files/file-9");
+  });
+
+  it("shows yt-dlp's error verbatim with Retry and Remove", async () => {
+    const { fetchMock } = await mount([failed]);
+    const c = await screen.findByRole("article", { name: /private-clip/ });
+    expect(within(c).getByText("Failed")).toBeVisible();
+    expect(within(c).getByText(ytdlpError).tagName).toBe("PRE");
+
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Retry" }));
+    });
+    const [post] = callsTo(fetchMock, "POST", "/api/jobs");
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+      url: failed.url,
+      options: failed.options,
+    });
+
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Remove" }));
+    });
+    expect(callsTo(fetchMock, "DELETE", "/api/jobs/fail")).toHaveLength(1);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("article", { name: /private-clip/ }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("tells the user to load cookies when Retry needs them", async () => {
+    const { fetchMock } = await mount([
+      { ...failed, options: { useCookies: true } },
+    ]);
+    const c = await screen.findByRole("article", { name: /private-clip/ });
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Retry" }));
+    });
+    expect(callsTo(fetchMock, "POST", "/api/jobs")).toHaveLength(0);
+    expect(
+      await screen.findByText(
+        "Load your cookies in Advanced options, Sign-in, then retry.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("lists the server's jobs first, then local records as Expired", async () => {
+    await recordJob(
+      makeJob({
+        id: "old",
+        url: "https://example.com/sintel",
+        kind: "video",
+        options: { videoQuality: "720", videoContainer: "webm" },
+        state: "completed",
+        createdAt: "2026-12-06T12:00:00Z",
+        files: [
+          {
+            id: "f",
+            name: "Sintel trailer.webm",
+            size: 1,
+            savedPath: "S.webm",
+          },
+        ],
+      }),
+    );
+    await mount([failed]);
+    const expired = await screen.findByRole("article", {
+      name: "Sintel trailer",
+    });
+    const articles = screen.getAllByRole("article");
+    expect(articles.indexOf(expired)).toBe(1);
+    expect(within(expired).getByText("Expired")).toBeVisible();
+    expect(within(expired).getByText("/media/video/S.webm")).toBeVisible();
+    expect(
+      within(expired).getByText("Video · 720p WebM · expired"),
+    ).toBeVisible();
+  });
+
+  it("clears the history", async () => {
+    await recordJob(makeJob({ id: "old", url: "https://example.com/gone" }));
+    await mount([]);
+    await screen.findByRole("article", { name: /gone/ });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("article")).not.toBeInTheDocument(),
+    );
+    expect(await listHistory()).toEqual([]);
+  });
+
+  it("closes from its close button", async () => {
+    const onOpenChange = vi.fn();
+    await mount([], { onOpenChange });
+    fireEvent.click(screen.getByRole("button", { name: "Close downloads" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("is a sheet dialog on narrow screens", async () => {
+    setWide(false);
+    await mount([done]);
+    const dialog = screen.getByRole("dialog", { name: "Downloads" });
+    expect(
+      within(dialog).getByRole("heading", { level: 2, name: "Downloads" }),
+    ).toBeInTheDocument();
+    expect(await within(dialog).findByRole("article")).toBeInTheDocument();
+  });
+
+  it("announces state changes in a status line, not the whole list", async () => {
+    const { es } = await mount([running]);
+    const list = screen.getByRole("list", { name: "Downloads" });
+    expect(list).not.toHaveAttribute("aria-live");
+    await waitFor(() =>
+      expect(within(list).getAllByRole("listitem")).toHaveLength(1),
+    );
+    expect(card(/big-buck-bunny/)).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("");
+
+    await act(async () => {
+      es?.emit("progress", { ...running.progress, percent: 80 });
+    });
+    expect(status).toHaveTextContent("");
+
+    await act(async () => {
+      es?.emit("job", { ...running, state: "failed", error: ytdlpError });
+    });
+    expect(status).toHaveTextContent("example.com/big-buck-bunny: Failed.");
+  });
+
+  it("says the cookies may have expired when a job that used them fails", async () => {
+    await mount([
+      failed,
+      {
+        ...failed,
+        id: "c",
+        url: "https://example.com/members-only",
+        options: { useCookies: true },
+      },
+    ]);
+    const hint =
+      "Your cookies may have expired. Export them again in Advanced options, Sign-in.";
+    const withCookies = await screen.findByRole("article", {
+      name: /members-only/,
+    });
+    expect(within(withCookies).getByText(hint)).toBeVisible();
+    expect(within(card(/private-clip/)).queryByText(hint)).toBeNull();
+  });
+});

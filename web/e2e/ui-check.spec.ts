@@ -1,0 +1,313 @@
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+// The ui-check skill's states: each is screenshotted at a phone and a desktop
+// width into test-results/ui-check/<state>-<width>.png and checked with axe
+// for WCAG 2.2 AA. Serious and critical violations fail the check. Add a
+// state by calling check() with the steps that reach it.
+
+const outDir = path.join(import.meta.dirname, "..", "test-results", "ui-check");
+const viewports = [
+  { width: 390, height: 844 },
+  { width: 1280, height: 900 },
+];
+const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+type Steps = (page: Page) => Promise<void>;
+
+async function check(page: Page, state: string, steps: Steps) {
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    // The header's versions arrive from /api/info: wait so the shot is whole.
+    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    await steps(page);
+    await page.screenshot({
+      path: path.join(outDir, `${state}-${viewport.width}.png`),
+      fullPage: true,
+    });
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(wcagTags)
+      .analyze();
+    const blocking = violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map(
+        (v) =>
+          `${v.id} (${v.impact}): ${v.help} at ${v.nodes
+            .map((n) => n.target.join(" "))
+            .join(", ")}`,
+      );
+    expect(blocking, `${state} at ${viewport.width} px`).toEqual([]);
+  }
+}
+
+test("empty form", async ({ page }) => {
+  await check(page, "empty", async (p) => {
+    await expect(p.getByLabel("Video URL")).toBeVisible();
+  });
+});
+
+test("Downloads panel open and empty", async ({ page }) => {
+  await mockJobs(page, []);
+  await check(page, "panel-empty", async (p) => {
+    await openPanel(p);
+    await expect(p.getByText("No downloads yet.")).toBeVisible();
+  });
+});
+
+// Panel states run on mocked /api/jobs and /api/events, so they need no
+// real jobs: the stream opens empty (asking the browser not to reconnect for
+// a while) and the list answers with the state's job.
+const baseJob = {
+  id: "00000000-0000-4000-8000-000000000001",
+  url: "https://vimeo.com/76979871",
+  kind: "audio",
+  options: { audioOnly: true, audioFormat: "mp3" },
+  state: "queued",
+  phase: null,
+  progress: null,
+  error: null,
+  errorCode: null,
+  createdAt: "2026-12-06T10:00:00Z",
+  startedAt: null,
+  finishedAt: null,
+  expiresAt: null,
+  files: [],
+};
+
+const panelJobs: Record<string, Record<string, unknown>> = {
+  queued: {},
+  downloading: {
+    url: "https://example.com/big-buck-bunny-60fps-4k",
+    kind: "video",
+    options: { videoQuality: "1080", videoContainer: "mp4" },
+    state: "running",
+    phase: "downloading",
+    progress: {
+      jobId: baseJob.id,
+      phase: "downloading",
+      percent: 62,
+      downloadedBytes: 62_000_000,
+      totalBytes: 100_000_000,
+      speed: 8_400_000,
+      eta: 30,
+      pass: 1,
+    },
+  },
+  done: {
+    state: "completed",
+    finishedAt: "2026-12-06T10:04:00Z",
+    files: [
+      {
+        id: "00000000-0000-4000-8000-000000000002",
+        name: "Rainy Window (lo-fi mix) [x7Qp2LmA9Zc].mp3",
+        size: 61_200_000,
+        savedPath: "Rainy Window (lo-fi mix) [x7Qp2LmA9Zc].mp3",
+      },
+    ],
+  },
+  failed: {
+    url: "https://example.com/watch/private-clip",
+    kind: "video",
+    options: { useCookies: true },
+    state: "failed",
+    error:
+      "ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden",
+    errorCode: "ytdlp",
+  },
+};
+
+async function mockJobs(page: Page, jobs: unknown[]) {
+  await page.route("/api/jobs", (route) => route.fulfill({ json: jobs }));
+  await page.route("/api/events", (route) =>
+    route.fulfill({
+      contentType: "text/event-stream",
+      body: "retry: 600000\n\n",
+    }),
+  );
+}
+
+// Below 1024 px the panel is a modal Sheet, which hides the page (and the
+// header's button) from assistive tech while open. Waits for the Sheet's
+// slide-in to end, so the shot and axe see its final colours.
+async function openPanel(page: Page) {
+  const button = page.getByRole("button", {
+    name: /^Downloads/,
+    includeHidden: true,
+  });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Downloads" }),
+  ).toBeVisible();
+  await page.waitForFunction("document.getAnimations().length === 0");
+}
+
+for (const [state, patch] of Object.entries(panelJobs)) {
+  test(`Downloads panel: ${state} card`, async ({ page }) => {
+    await mockJobs(page, [{ ...baseJob, ...patch }]);
+    await check(page, `panel-${state}`, async (p) => {
+      await openPanel(p);
+      await expect(p.getByRole("article")).toHaveCount(1);
+    });
+  });
+}
+
+test("Downloads panel: expired card", async ({ page }) => {
+  await mockJobs(page, []);
+  // This browser's history holds a job the server has forgotten.
+  const record = {
+    id: baseJob.id,
+    url: "https://example.com/sintel-trailer",
+    kind: "video",
+    options: { videoQuality: "720", videoContainer: "webm" },
+    state: "completed",
+    error: null,
+    files: [
+      {
+        name: "Sintel trailer.webm",
+        savedPath: "Sintel trailer.webm",
+        size: 1,
+      },
+    ],
+    createdAt: "2026-12-05T10:00:00Z",
+    finishedAt: "2026-12-05T10:01:00Z",
+  };
+  // Runs in the page (as text: this file has no DOM types), before the app.
+  await page.addInitScript({
+    content: `{
+      const record = ${JSON.stringify(record)};
+      const open = indexedDB.open("yt-dlparr-history");
+      open.onupgradeneeded = () => open.result.createObjectStore("jobs");
+      open.onsuccess = () =>
+        open.result
+          .transaction("jobs", "readwrite")
+          .objectStore("jobs")
+          .put(record, record.id);
+    }`,
+  });
+  await check(page, "panel-expired", async (p) => {
+    await openPanel(p);
+    await expect(p.getByText("Expired", { exact: true })).toBeVisible();
+  });
+});
+
+// Form states. Advanced options open on each tab; SponsorBlock with Cut
+// out, so its chips show. Each waits for colour transitions to end, so the
+// shot and axe see the final state.
+async function settled(page: Page) {
+  await page.waitForFunction("document.getAnimations().length === 0");
+}
+
+async function openAdvancedTab(page: Page, tab: RegExp) {
+  await page.getByRole("button", { name: "Advanced options" }).click();
+  await page.getByRole("tab", { name: tab }).click();
+  await expect(page.getByRole("tab", { name: tab })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+}
+
+const advancedTabs: [string, RegExp][] = [
+  ["subtitles", /^Subtitles/],
+  ["embed", /^Embed/],
+  ["sponsorblock", /^SponsorBlock/],
+  ["signin", /^Sign-in/],
+];
+
+for (const [name, tab] of advancedTabs) {
+  test(`form: Advanced open on ${name}`, async ({ page }) => {
+    await check(page, `form-advanced-${name}`, async (p) => {
+      await openAdvancedTab(p, tab);
+      if (name === "sponsorblock") {
+        await p.getByRole("radio", { name: "Cut out" }).click();
+        await expect(p.getByRole("group", { name: "Segments" })).toBeVisible();
+      }
+      await settled(p);
+    });
+  });
+}
+
+const cookiesTxt = [
+  "# Netscape HTTP Cookie File",
+  ".youtube.com\tTRUE\t/\tTRUE\t1798761600\tSID\tvalue",
+  ".google.com\tTRUE\t/\tTRUE\t1798761600\tSSID\tvalue",
+  "",
+].join("\n");
+
+test("form: cookies dialog", async ({ page }) => {
+  await check(page, "form-cookies-dialog", async (p) => {
+    await openAdvancedTab(p, /^Sign-in/);
+    await p.getByRole("button", { name: "Load cookies.txt" }).click();
+    await expect(p.getByRole("dialog", { name: "Load cookies" })).toBeVisible();
+    await settled(p);
+  });
+});
+
+test("form: cookies loaded", async ({ page }) => {
+  await check(page, "form-cookies-loaded", async (p) => {
+    await openAdvancedTab(p, /^Sign-in/);
+    await p
+      .getByRole("button", { name: /^(Load cookies\.txt|Replace)$/ })
+      .click();
+    await p.getByLabel("Or paste it here").fill(cookiesTxt);
+    await p.getByRole("button", { name: "Save cookies" }).click();
+    await expect(
+      p.getByText(/2 cookies for google\.com, youtube\.com/),
+    ).toBeVisible();
+    await expect(p.getByRole("switch", { name: "Use cookies" })).toBeChecked();
+    await settled(p);
+  });
+});
+
+test("form: thumbnail disabled with a reason (WAV)", async ({ page }) => {
+  await check(page, "form-disabled-thumbnail", async (p) => {
+    await p.getByRole("radio", { name: "Audio only" }).click();
+    await p.getByRole("combobox", { name: "Format" }).click();
+    await p.getByRole("option", { name: "WAV" }).click();
+    await openAdvancedTab(p, /^Embed/);
+    const thumbnail = p.getByRole("switch", { name: /Thumbnail/ });
+    await expect(thumbnail).toBeDisabled();
+    await expect(
+      p.getByText("WAV files can't hold a thumbnail."),
+    ).toBeVisible();
+    await settled(p);
+  });
+});
+
+test("form: no save folders", async ({ page }) => {
+  await page.route("/api/info", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.saveFolders = { video: null, audio: null };
+    await route.fulfill({ response, json });
+  });
+  await check(page, "form-no-save-folders", async (p) => {
+    await p.getByRole("radio", { name: "Audio only" }).click();
+    await expect(p.getByRole("switch")).toHaveCount(0);
+    await settled(p);
+  });
+});
+
+test("form: validation error", async ({ page }) => {
+  await check(page, "form-validation-error", async (p) => {
+    await p.getByLabel("Video URL").fill("ftp://example.com/a.mp3");
+    await p.getByRole("button", { name: "Download", exact: true }).click();
+    await expect(p.getByLabel("Video URL")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await settled(p);
+  });
+});
+
+test("keyboard focus shows a visible ring on the Downloads button", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: /^Downloads/ });
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  await expect(button).not.toHaveCSS("box-shadow", "none");
+});

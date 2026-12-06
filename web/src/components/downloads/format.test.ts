@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { Progress } from "@/api/client.ts";
+import {
+  formatBytes,
+  formatEta,
+  jobTitle,
+  optionsSummary,
+  progressLine,
+  progressValueText,
+  savedLocation,
+} from "./format.ts";
+
+const p: Progress = {
+  jobId: "j",
+  phase: "downloading",
+  percent: 62,
+  downloadedBytes: 6_200_000,
+  totalBytes: 10_000_000,
+  speed: 8_400_000,
+  eta: 30,
+  pass: 1,
+};
+
+describe("progressValueText", () => {
+  it.each<[string, Partial<Progress>, string]>([
+    ["percent and seconds", {}, "62%, about 30 seconds left"],
+    ["one second", { eta: 1 }, "62%, about 1 second left"],
+    ["minutes", { eta: 150 }, "62%, about 3 minutes left"],
+    ["one minute", { eta: 60 }, "62%, about 1 minute left"],
+    ["hours", { eta: 7200 }, "62%, about 2 hours left"],
+    ["no eta", { eta: null }, "62%"],
+    ["no percent", { percent: null }, "Size unknown, about 30 seconds left"],
+    ["nothing known", { percent: null, eta: null }, "Size unknown"],
+  ])("reads %s", (_, patch, want) => {
+    expect(progressValueText({ ...p, ...patch })).toBe(want);
+  });
+});
+
+describe("progressLine", () => {
+  it("shows percent, speed and time left", () => {
+    expect(progressLine(p)).toBe("62% · 8.4 MB/s · 30 s left");
+  });
+
+  it("leaves out what is unknown", () => {
+    expect(progressLine({ ...p, speed: null, eta: null })).toBe("62%");
+    expect(progressLine({ ...p, percent: null, speed: null, eta: null })).toBe(
+      "",
+    );
+  });
+});
+
+describe("formatters", () => {
+  it.each([
+    [0, "0 B"],
+    [999, "999 B"],
+    [61_200_000, "61.2 MB"],
+    [1_500, "1.5 kB"],
+    [2_000_000_000, "2 GB"],
+  ])("formats %d bytes as %s", (n, want) => {
+    expect(formatBytes(n)).toBe(want);
+  });
+
+  it.each([
+    [30, "30 s"],
+    [150, "2 min 30 s"],
+    [3900, "1 h 5 min"],
+  ])("formats an eta of %d s as %s", (s, want) => {
+    expect(formatEta(s)).toBe(want);
+  });
+});
+
+describe("optionsSummary", () => {
+  it("names audio jobs by format", () => {
+    expect(optionsSummary("audio", { audioOnly: true })).toBe("Audio · MP3");
+    expect(
+      optionsSummary("audio", { audioOnly: true, audioFormat: "best" }),
+    ).toBe("Audio · Best format");
+  });
+
+  it("names video jobs by quality and container", () => {
+    expect(optionsSummary("video", {})).toBe("Video · Best MP4");
+    expect(
+      optionsSummary("video", { videoQuality: "1080", videoContainer: "mkv" }),
+    ).toBe("Video · 1080p MKV");
+  });
+});
+
+describe("jobTitle", () => {
+  it("uses the file name without its extension once there is one", () => {
+    expect(
+      jobTitle("https://example.com/a", [{ name: "Rainy Window [x].mp3" }]),
+    ).toBe("Rainy Window [x]");
+  });
+
+  it("uses the URL without its scheme before", () => {
+    expect(jobTitle("https://vimeo.com/76979871", [])).toBe(
+      "vimeo.com/76979871",
+    );
+  });
+});
+
+describe("savedLocation", () => {
+  it("joins the save folder and the relative path", () => {
+    expect(savedLocation("/media/music", "Artist/Song.mp3")).toBe(
+      "/media/music/Artist/Song.mp3",
+    );
+    expect(savedLocation("/media/music/", "Song.mp3")).toBe(
+      "/media/music/Song.mp3",
+    );
+  });
+
+  it("shows the relative path when the folder isn't known", () => {
+    expect(savedLocation(null, "Song.mp3")).toBe("Song.mp3");
+  });
+});

@@ -257,6 +257,7 @@ describe("getInfo", () => {
       goVersion: "go1.27.4",
       tools: { ytDlp: "2026.12.06", ffmpeg: "9.1", deno: "2.9.8" },
       saveFolders: { video: null, audio: "/audio" },
+      limits: { maxFilesize: null, maxQueued: 100 },
     } satisfies Info;
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, info));
     vi.stubGlobal("fetch", fetchMock);
