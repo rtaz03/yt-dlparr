@@ -18,8 +18,8 @@ var (
 )
 
 type Tools struct {
-	YtDlp, Ffmpeg, Deno string
-	YtDlpVersion        string
+	YtDlp, Ffmpeg, Deno                      string
+	YtDlpVersion, FfmpegVersion, DenoVersion string
 }
 
 var versionTimeout = 30 * time.Second
@@ -39,7 +39,7 @@ func Check(
 		if d.path == "" {
 			continue
 		}
-		if err := checkDir(d.path); err != nil {
+		if err := CheckFolder(d.path); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", d.env, err))
 		}
 	}
@@ -52,8 +52,8 @@ func Check(
 		version *string
 	}{
 		{"yt-dlp", []string{"--version"}, &t.YtDlp, &t.YtDlpVersion},
-		{"ffmpeg", []string{"-version"}, &t.Ffmpeg, nil},
-		{"deno", []string{"--version"}, &t.Deno, nil},
+		{"ffmpeg", []string{"-version"}, &t.Ffmpeg, &t.FfmpegVersion},
+		{"deno", []string{"--version"}, &t.Deno, &t.DenoVersion},
 	} {
 		path, v, err := checkTool(ctx, b.name, b.args, lookPath, version)
 		if err != nil {
@@ -61,9 +61,7 @@ func Check(
 			continue
 		}
 		*b.path = path
-		if b.version != nil {
-			*b.version = v
-		}
+		*b.version = versionToken(v)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Tools{}, err
@@ -71,7 +69,7 @@ func Check(
 	return t, nil
 }
 
-func checkDir(dir string) error {
+func CheckFolder(dir string) error {
 	info, err := os.Stat(dir)
 	if err != nil {
 		return fmt.Errorf("folder %s: %w", dir, pathErr(err))
@@ -133,4 +131,13 @@ func RunVersion(ctx context.Context, bin string, args ...string) (string, error)
 		return "", err
 	}
 	return string(out), nil
+}
+
+func versionToken(line string) string {
+	for f := range strings.FieldsSeq(line) {
+		if f[0] >= '0' && f[0] <= '9' {
+			return f
+		}
+	}
+	return line
 }

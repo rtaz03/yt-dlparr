@@ -52,7 +52,10 @@ func TestCheckOK(t *testing.T) {
 	}
 	tools, err := Check(t.Context(), c, okLookPath, version)
 	require.NoError(t, err)
-	want := Tools{YtDlp: "/opt/bin/yt-dlp", Ffmpeg: "/opt/bin/ffmpeg", Deno: "/opt/bin/deno", YtDlpVersion: "2026.12.06"}
+	want := Tools{
+		YtDlp: "/opt/bin/yt-dlp", Ffmpeg: "/opt/bin/ffmpeg", Deno: "/opt/bin/deno",
+		YtDlpVersion: "2026.12.06", FfmpegVersion: "9.1", DenoVersion: "2.9.8",
+	}
 	require.Equal(t, want, tools)
 	wantCalls := []string{"yt-dlp --version", "ffmpeg -version", "deno --version"}
 	require.Equal(t, wantCalls, calls)
@@ -61,6 +64,27 @@ func TestCheckOK(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, entries, "%s", d)
 	}
+}
+
+func TestVersionTokenIsTheFirstWordStartingWithADigit(t *testing.T) {
+	for line, want := range map[string]string{
+		"2026.12.06": "2026.12.06",
+		"ffmpeg version 7.1.1-1+b1 Copyright (c)": "7.1.1-1+b1",
+		"deno 2.9.8 (stable, release, aarch64)":   "2.9.8",
+		"ffmpeg version N-118000-g1234 Copyright": "ffmpeg version N-118000-g1234 Copyright",
+	} {
+		assert.Equal(t, want, versionToken(line), line)
+	}
+}
+
+func TestCheckFolderProbesWritability(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, CheckFolder(dir))
+
+	missing := filepath.Join(dir, "missing")
+	err := CheckFolder(missing)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestCheckSaveFoldersOptional(t *testing.T) {
