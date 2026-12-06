@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Rejects home-directory paths in the commit message, then checks it with commitlint.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+scripts/check-private.sh --message "$1"
+npx --no-install --prefix tools commitlint --config tools/commitlint.config.mjs --edit "$1"

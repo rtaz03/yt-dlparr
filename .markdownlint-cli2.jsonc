@@ -1,0 +1,12 @@
+{
+  "config": {
+    "MD013": false
+  },
+  "globs": ["**/*.md"],
+  "ignores": [
+    "**/node_modules/**",
+    "web/dist/**",
+    // Fixed content (a single import line, no heading) set by the design.
+    ".claude/CLAUDE.md"
+  ]
+}

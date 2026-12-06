@@ -1,0 +1,66 @@
+# Entries picked from github/gitignore's Go.gitignore and Node.gitignore,
+# plus this repo's own. Framework entries we don't use are left out, and so is
+# Node's bare `dist`, which would hide web/dist/.gitkeep (Go's embed needs it).
+
+# --- Re-include paths that common global excludes (core.excludesFile) hide ---
+!.claude/
+!web/dist/
+
+# --- Build output ---
+bin/
+web/dist/*
+!web/dist/.gitkeep
+
+# --- Go ---
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+go.work
+go.work.sum
+
+# --- Node, npm, Vite and TypeScript ---
+node_modules/
+.npm
+*.tgz
+*.tsbuildinfo
+.cache
+.vite/
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# --- Tests and coverage ---
+coverage/
+*.out
+*.coverprofile
+profile.cov
+coverage.html
+coverage.txt
+coverage.xml
+*.lcov
+test-results/
+playwright-report/
+
+# --- Logs and diagnostics ---
+logs/
+*.log
+npm-debug.log*
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+.node_repl_history
+
+# --- Secrets and credentials (cookies.txt exports, keys, env files) ---
+.env
+.env.*
+!.env.example
+.npmrc
+cookies*.txt
+*.cookies.txt
+*.pem
+*.key
+
+# --- Personal and local-only files ---
+CLAUDE.local.md
+.claude/settings.local.json
+.DS_Store

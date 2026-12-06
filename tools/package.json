@@ -1,0 +1,17 @@
+{
+  "name": "yt-dlparr-tools",
+  "private": true,
+  "description": "Repo dev tools: commitlint and markdownlint.",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "lint:md": "cd .. && markdownlint-cli2"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "markdownlint-cli2": "^0.24.2"
+  }
+}
