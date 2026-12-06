@@ -24,8 +24,10 @@ const (
 	timeScale = 10
 	maxGap    = 200 * time.Millisecond
 
-	hangChildArg = "--fake-hang-child"
-	hangPIDsFile = "fake-hang.pids"
+	hangChildArg    = "--fake-hang-child"
+	hangPIDsFile    = "fake-hang.pids"
+	hangSigtermFile = "fake-hang.sigterm"
+	orphanPIDsFile  = "fake-orphan.pids"
 )
 
 func main() {
@@ -59,8 +61,8 @@ func ytdlp(args []string) int {
 		fmt.Println("2026.12.06")
 		return 0
 	}
-	if len(args) == 1 && args[0] == hangChildArg {
-		hangChild()
+	if len(args) == 2 && args[0] == hangChildArg {
+		hangChild(args[1])
 		return 0
 	}
 	var o options
@@ -89,8 +91,11 @@ func ytdlp(args []string) int {
 		return 1
 	}
 	scenario := path.Base(u.Path)
-	if scenario == "hang" {
+	switch scenario {
+	case "hang":
 		return hang(o)
+	case "orphan":
+		return orphan(o)
 	}
 	file, err := fixture(scenario)
 	if err != nil {
@@ -233,7 +238,11 @@ func hang(o options) int {
 		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 		return 2
 	}
-	child := exec.CommandContext(context.Background(), self, hangChildArg)
+	record := ""
+	if o.paths != "" {
+		record = filepath.Join(o.paths, hangSigtermFile)
+	}
+	child := exec.CommandContext(context.Background(), self, hangChildArg, record)
 	child.Stderr = os.Stderr
 	ready, err := child.StdoutPipe()
 	if err != nil {
@@ -261,10 +270,36 @@ func hang(o options) int {
 	}
 }
 
-func hangChild() {
-	signal.Ignore(syscall.SIGTERM)
+func hangChild(record string) {
+	term := make(chan os.Signal, 1)
+	signal.Notify(term, syscall.SIGTERM)
 	fmt.Println("ready")
-	for {
-		time.Sleep(time.Hour)
+	for range term {
+		if record != "" {
+			_ = os.WriteFile(record, []byte("SIGTERM\n"), 0o600)
+		}
 	}
+}
+
+func orphan(o options) int {
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	child := exec.CommandContext(context.Background(), self, hangChildArg, "")
+	child.Stdout = os.Stdout
+	child.Stderr = os.Stderr
+	if err := child.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	if o.paths != "" {
+		pids := fmt.Sprintf("%d %d\n", os.Getpid(), child.Process.Pid)
+		if err := os.WriteFile(filepath.Join(o.paths, orphanPIDsFile), []byte(pids), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+			return 2
+		}
+	}
+	return 0
 }

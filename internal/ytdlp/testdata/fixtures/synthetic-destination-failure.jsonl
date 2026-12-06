@@ -1,0 +1,5 @@
+{"ms": 0, "fd": 1, "line": "[youtube] Extracting URL: https://fixtures.invalid/destination-failure"}
+{"ms": 1, "fd": 1, "line": "[info] yTdLpArR001: Downloading 1 format(s): 251"}
+{"ms": 2, "fd": 1, "line": "[download] Destination: {{STAGING}}/Title [yTdLpArR001].webm"}
+{"ms": 3, "fd": 2, "line": "fake: the connection dropped while writing {{STAGING}}/Title [yTdLpArR001].webm.part"}
+{"exit": 1}

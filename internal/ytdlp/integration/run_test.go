@@ -132,7 +132,16 @@ func TestRunHangCancel(t *testing.T) {
 	require.False(t, res.Succeeded())
 	require.GreaterOrEqual(t, elapsed, grace, "SIGTERM was not ignored")
 
-	b, err := os.ReadFile(filepath.Join(staging, "fake-hang.pids")) //nolint:gosec // test temp folder.
+	term, err := os.ReadFile(filepath.Join(staging, "fake-hang.sigterm")) //nolint:gosec // test temp folder.
+	require.NoError(t, err, "the child records SIGTERM; a SIGKILL first would leave no record")
+	assert.Equal(t, "SIGTERM\n", string(term))
+
+	requireGone(t, staging, "fake-hang.pids")
+}
+
+func requireGone(t *testing.T, staging, pidsFile string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(staging, pidsFile)) //nolint:gosec // test temp folder.
 	require.NoError(t, err)
 	var pid, child int
 	_, err = fmt.Sscan(string(b), &pid, &child)
@@ -145,6 +154,25 @@ func TestRunHangCancel(t *testing.T) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		require.Fail(t, "processes survive", msg)
 	}
+}
+
+func TestRunKillsStragglersAfterExit(t *testing.T) {
+	const grace = 2 * time.Second
+	before := runtime.NumGoroutine()
+	staging := t.TempDir()
+	start := time.Now()
+	res := ytdlp.Runner{Binary: fakeBin, KillGrace: grace}.Run(t.Context(),
+		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/orphan"}, nil)
+	elapsed := time.Since(start)
+
+	require.NoError(t, res.Err)
+	require.Equal(t, 0, res.ExitCode)
+	require.Less(t, elapsed, grace, "the group is killed on exit, so the child releases stdout at once")
+	requireGone(t, staging, "fake-orphan.pids")
+
+	const conditionGoroutine = 1
+	require.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+conditionGoroutine },
+		2*time.Second, 10*time.Millisecond, "goroutine leak")
 }
 
 func TestRunCancelledBeforeStart(t *testing.T) {
