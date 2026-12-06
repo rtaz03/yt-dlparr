@@ -258,9 +258,9 @@ The Go type is normative; the UI form mirrors it field for field. Omitted fields
 | --- | --- | --- | --- | --- |
 | `audioOnly` | bool | `false` | `-x` | Ignores every video field. |
 | `videoQuality` | `best`, `2160`, `1440`, `1080`, `720`, `480` | `best` | `best`: none. `N`: `res:N` first in `--format-sort=` | Preference: largest at or below N, else the smallest above. |
-| `videoContainer` | `mp4`, `mkv`, `webm` | `mp4` | `mp4`: `ext:mp4:m4a` in `--format-sort=`, `--merge-output-format=mp4 --remux-video=mp4`. `mkv`: `--merge-output-format=mkv --remux-video=mkv`. `webm`: `ext:webm` in `--format-sort=`, `--merge-output-format=webm` | Sort terms join into one `--format-sort=res:1080,ext:mp4:m4a`. |
+| `videoContainer` | `mp4`, `mkv`, `webm` | `mp4` | `mp4`: `vcodec:h264,ext:mp4:m4a` in `--format-sort=`, `--merge-output-format=mp4 --remux-video=mp4`. `mkv`: `--merge-output-format=mkv --remux-video=mkv`. `webm`: `ext:webm:webm` in `--format-sort=`, `--merge-output-format=webm` (no remux: a source with no webm streams keeps its own container) | Sort terms join into one `--format-sort=res:1080,vcodec:h264,ext:mp4:m4a`. |
 | `audioFormat` | `mp3`, `m4a`, `opus`, `flac`, `wav`, `best` | `mp3` | `--audio-format=<v>`; `best` passes nothing (keeps the source codec) | |
-| `audioQuality` | int 0–10 (0 best) | unset | `--audio-quality=<n>` | Only with `mp3`, `m4a`, `opus`. |
+| `audioQuality` | int 0–10 (0 best) | unset | `--audio-quality=<n>` | Only with `mp3` and `m4a` (yt-dlp ignores it for opus, flac and wav). |
 | `embedThumbnail` | bool | `true` where supported | `--embed-thumbnail` | Not with `wav` or `webm`. |
 | `embedMetadata` | bool | `true` | `--embed-metadata` | |
 | `embedChapters` | bool | `true` | `true`: `--embed-chapters`; `false`: `--no-embed-chapters` | `--embed-metadata` and `--sponsorblock-mark` turn chapters on by themselves, so off needs the explicit flag. |
@@ -272,7 +272,7 @@ The Go type is normative; the UI form mirrors it field for field. Omitted fields
 | `saveToServer` | bool | `true` if the kind has a save folder | none | 400 if true without a save folder. UI switch hidden when there is none. |
 | `downloadToBrowser` | bool | `true` | none | 400 if both toggles are false. UI switch hidden (always on) when the kind has no save folder. |
 
-H.264 ceiling: YouTube serves 1440p and 2160p only as VP9 or AV1, so `mp4` above 1080 holds VP9/AV1, which some Plex clients transcode; the UI hint says so. With `webm`, if the chosen streams can't merge into webm, yt-dlp's error is shown *(verify)*.
+H.264 ceiling: `mp4` prefers H.264 (`vcodec:h264`), because VP9 otherwise ranks first even at 1080 (verified at 2026.12.06). YouTube serves 1440p and 2160p only as VP9 or AV1, so `mp4` above 1080 holds VP9/AV1, which some Plex clients transcode, and H.264 rules out YouTube Premium's VP9 format 616; the UI hint says so and points to `mkv` for the best stream. A source whose codecs mp4 can't hold (such as Theora) fails the remux, and yt-dlp's error is shown. `webm` uses `ext:webm:webm` because `ext:webm` limits only the video and picks m4a audio, which then fails the merge (verified). `--max-filesize` skips are silent: a run that exits 0 or 101 with no file reported fails (`errorCode: ytdlp`) with "Nothing was downloaded. The file is probably larger than the server's limit (`<v>`)." when `MAX_FILESIZE` is set, else "yt-dlp finished without a file."; HLS and DASH downloads ignore the limit (documented).
 
 ### Argv
 
@@ -517,9 +517,6 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 
 ## Open questions
 
-- YouTube Premium formats via cookies: should the Sign-in tab mention them? Depends on the Argv check above (Phase 2).
-- Phase 2: `videoContainer=mp4` uses `--remux-video=mp4`, which fails on codecs mp4 can't hold. Keep it and show yt-dlp's error, use a conditional remux, or drop the remux?
-- Phase 2: allow subtitles on audio-only m4a jobs (yt-dlp embeds them there)?
 - v2: optional built-in auth (single user, password from env).
 - v2: block private IP ranges and cloud metadata addresses, opt-out by env var?
 - v2: playlists and channels: partial-failure state, item cap, "Download all".
