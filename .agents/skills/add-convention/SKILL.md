@@ -15,6 +15,6 @@ A convention is only real when it is written down and checked. Paths are relativ
    - A rule in an existing linter: `.golangci.yaml`, `biome.json`, `web/biome.json`, `.markdownlint-cli2.jsonc`, `tools/commitlint.config.mjs`.
    - Otherwise a script in `scripts/` (`#!/usr/bin/env bash`, `set -euo pipefail`, `cd` to the repo root by script location, shellcheck clean).
    - If it cannot be automated, add it to the matching reviewer's checklist in `.agents/agents/` and say so in `AGENTS.md`.
-4. **Test the check first**: plant a violation (built at test time in the scratchpad, never committed), see the check fail, remove it, see it pass.
+4. **Test the check first**: add a `testdata/` fixture with a violation the check must catch, see the check fail, then make it pass.
 5. **Wire it into `just lint`** through `scripts/lint.sh`, so the pre-commit hook and CI run it.
 6. Run `just check`, then report in the `implementer` format.

@@ -15,7 +15,11 @@ just test-integ  # Go tests in integration/ folders (-race), Vitest integ projec
 just test-e2e    # Go e2e/ (when present), Playwright journeys against the built binary
 just test        # test-unit, then test-integ
 just check       # lint, build, then all three layers; must pass before a phase ends
+just generate    # regenerate the Go server and web client from api/openapi.yaml
+just record-fixtures  # re-record the yt-dlp fixtures with the pinned yt-dlp (network, ffmpeg, deno)
 ```
+
+E2E runs take a free port and their own temporary folders, but every `build` writes the same `bin/` and `web/dist`, so don't run two `check` (or `test-e2e`) runs in one working tree at once; use a separate worktree.
 
 ## Repository layout
 

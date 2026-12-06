@@ -52,7 +52,7 @@ Recommended defaults; the plan assumes each one unless the owner overrides it.
 | D9 | Owner decided: testify in tests. | Add `github.com/stretchr/testify` v1.12.1 after wave 1, convert wave-1 Go tests in one mechanical pass (no behaviour change), and write waves 2 and 3 with it. |
 | D10 | Owner decided: dependency injection with consumer-declared interfaces. | A package that calls another declares the small interface it relies on, in its own package, with only the methods it calls; producers return concrete types and never declare interfaces for their callers. `main` wires the concrete types. Pure functions (argv building, URL and options validation) are called directly, and OS boundaries may be injected as function fields (`config.Check`, `files.Publisher.Link`). Wave 1 already complies; T6 and T7 follow it. |
 | D11 | Owner decided: spec-first API with oapi-codegen (latest, strict server) and Orval (latest), on the latest OpenAPI both handle. | OpenAPI 3.1.1, oapi-codegen v2.9.0, Orval 8.52.0, per the researcher's spike. New task T9. |
-| D12 | Owner decided: persistent JSONL job store behind a store pattern. | Phase 1 builds the `jobs.Store` interface and `jobstore.Memory` with a conformance suite (T6); the `JSONL` store, startup recovery and shutdown requeue are Phase 2. |
+| D12 | Owner decided: persistent JSONL job store behind a store pattern. | Phase 1 builds the `jobs.Store` interface and `jobstore.Memory` with a conformance suite (T6); the `JSONL` store and startup recovery are Phase 2; T6 already has the shutdown requeue. |
 | D13 | Owner decided: adopt the River review (R1–R8). | Crash-only attempts (cap 3), cancel as a request that waits out `saving`, no rerun after a crash while saving, `errorCode` in the v1 API, documented `startedAt`, UI duplicate guard, recorded non-goals. Phase 1: T6's shutdown requeue keeps `attempts` (fixed in T10); T11 adds nullable `errorCode` to the spec; T7 renames its `publish` value to `storage`, which covers staging-folder and save-folder failures. The rest is Phase 2. |
 
 ## Shared interfaces
@@ -65,8 +65,8 @@ Wave 1 packages (`ytdlp`, `files`, `config`, fixtures) are built; read their exp
 
 - `jobs` declares what it relies on (D10): `Runner { Run(ctx, argv []string, on func(ytdlp.Event)) ytdlp.Result }`, `Stager { Create(jobID string) (string, error); Remove(jobID string) error }`, `Publisher { Publish(staged, stagingDir, saveDir string) (string, error) }`, and `Store { Put(ctx, Record) error; Get(ctx, id string) (Record, error); List(ctx) ([]Record, error); Delete(ctx, id string) error }` with `ErrNotFound` (the design's [Persistence](2026-12-06-yt-dlparr-design.md#persistence) store pattern).
 - `jobs.Job` is the domain job (the design's [Job](2026-12-06-yt-dlparr-design.md#job) fields as Go types, `Phase` and `Progress` nil when not running); `jobs.Record` is its durable part plus `Attempts`.
-- `type Manager`; `func New(d Deps) *Manager` (`Deps`: the four interfaces above, config values, `Now func() time.Time`, `NewID func() string`); methods `Create(ctx, url string, o ytdlp.Options) (Job, error)` (validation errors as `ytdlp.FieldErrors`), `List(ctx) []Job` (newest first), `Get(ctx, id) (Job, error)`, `FilePath(ctx, jobID, fileID string) (string, error)` (`ErrNotFound`, `ErrMissing`), `Shutdown(ctx) error`.
-- `internal/jobstore`: `Memory` (`NewMemory() *Memory`), satisfying `jobs.Store` without importing it, and `jobstoretest.Run(t, func() Store)`, a conformance suite the Phase 2 `JSONL` store will also pass. `jobstore` declares its own copy of the four-method interface for the suite only.
+- `type Manager`; `func New(ctx, d Deps) *Manager` (`Deps`: the four interfaces above, config values, `Now func() time.Time`, `NewID func() string`); methods `Create(ctx, url string, o ytdlp.Options) (Job, error)` (validation errors as `ytdlp.FieldErrors`), `List(ctx) []Job` (newest first), `Get(ctx, id) (Job, error)`, `FilePath(ctx, jobID, fileID string) (string, error)` (`ErrNotFound`, `ErrMissing`), `Shutdown(ctx) error`.
+- `internal/jobstore`: `Memory` (`NewMemory() *Memory`), which imports `jobs` for `Record` and satisfies `jobs.Store`, and `jobstoretest.Run(t, func(*testing.T) Store)`, a conformance suite the Phase 2 `JSONL` store will also pass. `jobstore` declares its own copy of the four-method interface for the suite only.
 
 ### Spec and generated code (T9, wave 2)
 
@@ -120,7 +120,7 @@ Wave 1 (T1–T5, T8) and wave 2 (T6, T9) are done; their detail is in the code, 
 
 **Verify**: `go test -race ./internal/jobs/... ./internal/jobstore/...`.
 
-**Out of scope**: the `JSONL` store, startup recovery and the shutdown requeue (Phase 2), cancel, delete, TTL, queue cap, timeout, events.
+**Out of scope**: the `JSONL` store and startup recovery (Phase 2), cancel, delete, TTL, queue cap, timeout, events.
 
 ### T9: OpenAPI spec, code generation and web client (wave 2)
 
