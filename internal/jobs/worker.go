@@ -26,7 +26,7 @@ func (m *Manager) run(id string) {
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		m.fail(id, "Couldn't create the staging folder.")
+		m.fail(id, ErrorCodePublish, "Couldn't create the staging folder.")
 		return
 	}
 
@@ -48,48 +48,48 @@ func (m *Manager) run(id string) {
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
 		}
-		m.fail(id, failureText(res))
+		m.fail(id, ErrorCodeYtdlp, failureText(res))
 		return
 	}
 
-	f, msg := m.collect(id, rec, dir, res.Files[0])
+	f, code, msg := m.collect(id, rec, dir, res.Files[0])
 	if msg != "" {
-		m.fail(id, msg)
+		m.fail(id, code, msg)
 		return
 	}
 	m.complete(id, f)
 }
 
-func (m *Manager) collect(id string, rec Record, dir, staged string) (File, string) {
+func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, string) {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, "Couldn't read the staging folder."
+		return File{}, ErrorCodePublish, "Couldn't read the staging folder."
 	}
 	p, err := files.Contained(dir, staged)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, "yt-dlp reported a file outside its staging folder."
+		return File{}, ErrorCodeYtdlp, "yt-dlp reported a file outside its staging folder."
 	}
 	rel, err := filepath.Rel(realDir, p)
 	info, statErr := os.Lstat(p)
 	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
 		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, errors.Join(err, statErr)))
-		return File{}, "yt-dlp's file is missing."
+		return File{}, ErrorCodeYtdlp, "yt-dlp's file is missing."
 	}
 
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
-		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, ""
+		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, "", ""
 	}
 	m.setPhase(id, PhaseSaving)
 	saved, err := m.d.Publisher.Publish(staged, dir, m.saveDir(rec.Kind))
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, "Couldn't save the file: " + err.Error()
+		return File{}, ErrorCodePublish, "Couldn't save the file: " + err.Error()
 	}
 	m.removeStaging(id)
 	saved = filepath.ToSlash(saved)
-	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, ""
+	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, "", ""
 }
 
 func (m *Manager) onEvent(id string, ev ytdlp.Event) {
@@ -137,18 +137,19 @@ func (m *Manager) complete(id string, f File) {
 	e := m.jobs[id]
 	f.ID = m.d.NewID()
 	e.rec.Files = []File{f}
-	m.finishLocked(e, StateCompleted, "")
+	m.finishLocked(e, StateCompleted, "", "")
 }
 
-func (m *Manager) fail(id, msg string) {
+func (m *Manager) fail(id string, code ErrorCode, msg string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.finishLocked(m.jobs[id], StateFailed, msg)
+	m.finishLocked(m.jobs[id], StateFailed, code, msg)
 }
 
-func (m *Manager) finishLocked(e *entry, s State, msg string) {
+func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
 	now := m.d.Now()
 	e.rec.State = s
+	e.rec.ErrorCode = code
 	e.rec.Error = msg
 	e.rec.Phase = nil
 	e.rec.FinishedAt = &now

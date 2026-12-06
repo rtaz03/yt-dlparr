@@ -255,6 +255,7 @@ func TestCreateReturnsQueuedJob(t *testing.T) {
 	assert.Nil(t, j.FinishedAt)
 	assert.Nil(t, j.ExpiresAt)
 	assert.Empty(t, j.Error)
+	assert.Empty(t, j.ErrorCode)
 	assert.NotNil(t, j.Files)
 	assert.Empty(t, j.Files)
 	assert.False(t, j.CreatedAt.IsZero())
@@ -278,6 +279,7 @@ func TestCompletedAudioJob(t *testing.T) {
 	assert.Nil(t, j.Phase)
 	assert.Nil(t, j.Progress)
 	assert.Empty(t, j.Error)
+	assert.Empty(t, j.ErrorCode)
 	require.NotNil(t, j.StartedAt)
 	require.NotNil(t, j.FinishedAt)
 	assert.True(t, j.FinishedAt.After(*j.StartedAt))
@@ -407,6 +409,7 @@ func TestFailedJobs(t *testing.T) {
 
 			assert.Equal(t, jobs.StateFailed, j.State)
 			assert.Equal(t, tc.wantError, j.Error)
+			assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 			assert.Nil(t, j.Phase)
 			assert.Nil(t, j.Progress)
 			assert.NotNil(t, j.FinishedAt)
@@ -416,6 +419,18 @@ func TestFailedJobs(t *testing.T) {
 			assert.Equal(t, []string{id}, h.stager.removedIDs())
 		})
 	}
+}
+
+func TestMissingReportedFileIsAYtDlpFailure(t *testing.T) {
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
+		return ytdlp.Result{ExitCode: 0, Files: []string{filepath.Join(argValue(argv, "paths"), stagedName)}}
+	}))
+
+	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, "yt-dlp's file is missing.", j.Error)
+	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 }
 
 func TestStagingFailureFailsJob(t *testing.T) {
@@ -430,6 +445,7 @@ func TestStagingFailureFailsJob(t *testing.T) {
 
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, "Couldn't create the staging folder.", j.Error)
+	assert.Equal(t, jobs.ErrorCodePublish, j.ErrorCode)
 	assert.False(t, ran)
 }
 
@@ -442,6 +458,7 @@ func TestPublishFailureFailsJobAndKeepsStaging(t *testing.T) {
 
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, "Couldn't save the file: no free file name up to (999)", j.Error)
+	assert.Equal(t, jobs.ErrorCodePublish, j.ErrorCode)
 	assert.Empty(t, j.Files)
 	assert.Equal(t, []string{
 		"queued", "running/downloading", "running/postprocessing", "running/saving", "failed",

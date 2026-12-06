@@ -86,6 +86,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 
 		assert.Equal(t, jobs.StateFailed, j.State)
 		assert.Equal(t, "ERROR: [youtube] yTdLpArR000: This video is unavailable", j.Error)
+		assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 		assert.Empty(t, j.Files)
 		assert.NoDirExists(t, filepath.Join(dataDir, "staging", j.ID))
 	})

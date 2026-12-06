@@ -29,6 +29,16 @@ const (
 	PhaseSaving         Phase = "saving"
 )
 
+type ErrorCode string
+
+const (
+	ErrorCodeYtdlp       ErrorCode = "ytdlp"
+	ErrorCodeTimeout     ErrorCode = "timeout"
+	ErrorCodePublish     ErrorCode = "publish"
+	ErrorCodeInterrupted ErrorCode = "interrupted"
+	ErrorCodeCookiesLost ErrorCode = "cookies-lost"
+)
+
 type File struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
@@ -45,6 +55,7 @@ type Record struct {
 	State      State         `json:"state"`
 	Phase      *Phase        `json:"phase"`
 	Error      string        `json:"error"`
+	ErrorCode  ErrorCode     `json:"errorCode"`
 	CreatedAt  time.Time     `json:"createdAt"`
 	StartedAt  *time.Time    `json:"startedAt"`
 	FinishedAt *time.Time    `json:"finishedAt"`
