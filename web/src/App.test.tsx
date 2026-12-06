@@ -1,6 +1,78 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import type { Job } from "./api/client.ts";
+
+const baseJob: Job = {
+  id: "job-1",
+  url: "https://example.com/watch?v=1",
+  kind: "audio",
+  options: { audioOnly: true, audioFormat: "mp3" },
+  state: "queued",
+  phase: null,
+  progress: null,
+  error: null,
+  createdAt: "2026-12-06T10:00:00Z",
+  startedAt: null,
+  finishedAt: null,
+  expiresAt: null,
+  files: [],
+};
+
+function job(patch: Partial<Job>): Job {
+  return { ...baseJob, ...patch };
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+// Mocks fetch: the POST answers with `created`, then each GET answers with
+// the next entry of `polls` (the last one repeats).
+function mockApi(created: Response, polls: Job[] = []) {
+  let i = 0;
+  const fetchMock = vi.fn((_path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      return Promise.resolve(created);
+    }
+    const next = polls[Math.min(i, polls.length - 1)];
+    i++;
+    return Promise.resolve(jsonResponse(200, next));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function getCalls(fetchMock: ReturnType<typeof mockApi>) {
+  return fetchMock.mock.calls.filter(([, init]) => init?.method !== "POST");
+}
+
+async function submit(url: string) {
+  fireEvent.change(screen.getByLabelText("Video URL"), {
+    target: { value: url },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+  });
+}
+
+async function tick(ms = 1000) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("App", () => {
   it("renders the app name as the level-1 heading", () => {
@@ -10,8 +82,172 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders a disabled Download button", () => {
+  it("has a visible Video URL label tied to the input", () => {
     render(<App />);
-    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled();
+    const input = screen.getByLabelText("Video URL");
+    expect(input.tagName).toBe("INPUT");
+    expect(screen.getByText("Video URL")).toBeVisible();
+  });
+
+  it("posts the url with audio-only options as JSON", async () => {
+    const fetchMock = mockApi(jsonResponse(201, baseJob), [baseJob]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+
+    const post = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(post).toBeDefined();
+    const [path, init] = post as [string, RequestInit];
+    expect(path).toBe("/api/jobs");
+    expect(new Headers(init.headers).get("Content-Type")).toBe(
+      "application/json",
+    );
+    expect(JSON.parse(init.body as string)).toEqual({
+      url: "https://example.com/watch?v=1",
+      options: { audioOnly: true },
+    });
+  });
+
+  it("shows a url field error with aria-invalid and aria-describedby", async () => {
+    mockApi(
+      jsonResponse(400, {
+        type: "about:blank",
+        title: "Bad Request",
+        status: 400,
+        detail: "Some fields are invalid.",
+        fields: { url: "Enter an http or https URL." },
+      }),
+    );
+    render(<App />);
+    await submit("ftp://example.com");
+
+    const input = screen.getByLabelText("Video URL");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    const message = screen.getByText("Enter an http or https URL.");
+    expect(input.getAttribute("aria-describedby")).toContain(message.id);
+    expect(input).toHaveAccessibleDescription("Enter an http or https URL.");
+  });
+
+  it("clears the field error on a later successful submit", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_path: string, init?: RequestInit) => {
+        if (init?.method === "POST" && calls++ === 0) {
+          return Promise.resolve(
+            jsonResponse(400, {
+              type: "about:blank",
+              title: "Bad Request",
+              status: 400,
+              detail: "Some fields are invalid.",
+              fields: { url: "Enter an http or https URL." },
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse(201, baseJob));
+      }),
+    );
+    render(<App />);
+    await submit("bad");
+    await submit("https://example.com/watch?v=1");
+    const input = screen.getByLabelText("Video URL");
+    expect(input).not.toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.queryByText("Enter an http or https URL."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the error message for other failures", async () => {
+    mockApi(
+      jsonResponse(429, {
+        type: "about:blank",
+        title: "Too Many Requests",
+        status: 429,
+        detail: "The queue is full.",
+      }),
+    );
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    expect(screen.getByRole("status")).toHaveTextContent("The queue is full.");
+  });
+
+  it("polls every second, shows state and phase, and stops when terminal", async () => {
+    const fetchMock = mockApi(jsonResponse(201, baseJob), [
+      job({ state: "running", phase: "downloading" }),
+      job({ state: "running", phase: "postprocessing" }),
+      job({
+        state: "completed",
+        files: [{ id: "f1", name: "a.mp3", size: 3, savedPath: "a.mp3" }],
+      }),
+    ]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent(/queued/i);
+    expect(getCalls(fetchMock)).toHaveLength(0);
+
+    await tick();
+    expect(getCalls(fetchMock)).toHaveLength(1);
+    expect(getCalls(fetchMock)[0]?.[0]).toBe("/api/jobs/job-1");
+    expect(status).toHaveTextContent(/running/i);
+    expect(status).toHaveTextContent(/downloading/i);
+
+    await tick();
+    expect(status).toHaveTextContent(/postprocessing/i);
+
+    await tick();
+    expect(status).toHaveTextContent(/completed/i);
+    expect(getCalls(fetchMock)).toHaveLength(3);
+
+    await tick(10_000);
+    expect(getCalls(fetchMock)).toHaveLength(3);
+  });
+
+  it("shows yt-dlp's error verbatim when the job fails", async () => {
+    const ytdlpError =
+      "ERROR: [youtube] abc: Private video. Sign in if you've been granted access";
+    mockApi(jsonResponse(201, baseJob), [
+      job({ state: "failed", error: ytdlpError }),
+    ]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    await tick();
+
+    expect(screen.getByRole("status")).toHaveTextContent(/failed/i);
+    expect(screen.getByText(ytdlpError)).toBeInTheDocument();
+  });
+
+  it("links to the file endpoint when the job completes", async () => {
+    mockApi(jsonResponse(201, baseJob), [
+      job({
+        state: "completed",
+        files: [
+          { id: "file-9", name: "Song.mp3", size: 10, savedPath: "Song.mp3" },
+        ],
+      }),
+    ]);
+    render(<App />);
+    await submit("https://example.com/watch?v=1");
+    await tick();
+
+    const link = screen.getByRole("link", { name: "Download file" });
+    expect(link).toHaveAttribute("href", "/api/jobs/job-1/files/file-9");
+  });
+
+  it("stops polling on unmount", async () => {
+    const fetchMock = mockApi(jsonResponse(201, baseJob), [
+      job({ state: "running", phase: "downloading" }),
+    ]);
+    const { unmount } = render(<App />);
+    await submit("https://example.com/watch?v=1");
+    await tick();
+    expect(getCalls(fetchMock)).toHaveLength(1);
+
+    unmount();
+    await tick(5000);
+    expect(getCalls(fetchMock)).toHaveLength(1);
   });
 });

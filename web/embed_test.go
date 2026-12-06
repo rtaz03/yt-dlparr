@@ -4,14 +4,16 @@ import (
 	"errors"
 	"io/fs"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFSContainsGitkeep(t *testing.T) {
 	t.Parallel()
 
-	if _, err := fs.Stat(FS(), ".gitkeep"); err != nil {
-		t.Fatalf("stat .gitkeep: %v", err)
-	}
+	_, err := fs.Stat(FS(), ".gitkeep")
+	require.NoError(t, err)
 }
 
 func TestFSServesIndexAfterBuild(t *testing.T) {
@@ -21,16 +23,10 @@ func TestFSServesIndexAfterBuild(t *testing.T) {
 	if errors.Is(err, fs.ErrNotExist) {
 		t.Skip("web/dist/index.html not built; run the web build first")
 	}
-	if err != nil {
-		t.Fatalf("open index.html: %v", err)
-	}
+	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
-	if err != nil {
-		t.Fatalf("stat index.html: %v", err)
-	}
-	if info.Size() == 0 {
-		t.Error("index.html is empty")
-	}
+	require.NoError(t, err)
+	assert.NotZero(t, info.Size())
 }

@@ -12,7 +12,8 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "biome ci . && npm run typecheck",
     "format": "biome format --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate": "orval --config orval.config.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
+    "orval": "^8.52.0",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
