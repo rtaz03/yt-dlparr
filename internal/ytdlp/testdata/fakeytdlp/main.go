@@ -1,0 +1,270 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var fixturesDir string
+
+const (
+	timeScale = 10
+	maxGap    = 200 * time.Millisecond
+
+	hangChildArg = "--fake-hang-child"
+	hangPIDsFile = "fake-hang.pids"
+)
+
+func main() {
+	name := filepath.Base(os.Args[0])
+	args := os.Args[1:]
+	switch name {
+	case "ffmpeg":
+		os.Exit(tool(args, "ffmpeg version 9.1-fake Copyright (c) the fake authors"))
+	case "deno":
+		os.Exit(tool(args, "deno 2.9.8 (fake)"))
+	default:
+		os.Exit(ytdlp(args))
+	}
+}
+
+func tool(args []string, version string) int {
+	if len(args) == 1 && (args[0] == "-version" || args[0] == "--version") {
+		fmt.Println(version)
+		return 0
+	}
+	fmt.Fprintln(os.Stderr, "fake: only -version is supported")
+	return 1
+}
+
+type options struct {
+	paths, output, url string
+}
+
+func ytdlp(args []string) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Println("2026.12.06")
+		return 0
+	}
+	if len(args) == 1 && args[0] == hangChildArg {
+		hangChild()
+		return 0
+	}
+	var o options
+	for i, a := range args {
+		switch {
+		case a == "--":
+			if i+1 < len(args) {
+				o.url = args[i+1]
+			}
+		case strings.HasPrefix(a, "--paths="):
+			o.paths = strings.TrimPrefix(a, "--paths=")
+		case strings.HasPrefix(a, "--output="):
+			o.output = strings.TrimPrefix(a, "--output=")
+		}
+		if a == "--" {
+			break
+		}
+	}
+	if o.url == "" {
+		fmt.Fprintln(os.Stderr, "Usage: yt-dlp [OPTIONS] URL [URL...]\n\nyt-dlp: error: You must provide at least one URL.")
+		return 2
+	}
+	u, err := url.Parse(o.url)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: fake: bad URL: %v\n", err)
+		return 1
+	}
+	scenario := path.Base(u.Path)
+	if scenario == "hang" {
+		return hang(o)
+	}
+	file, err := fixture(scenario)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake yt-dlp: unknown scenario %q: %v\n", scenario, err)
+		return 2
+	}
+	return replay(file, o)
+}
+
+func fixture(scenario string) (string, error) {
+	if scenario == "" || strings.ContainsAny(scenario, `/\`) || strings.HasPrefix(scenario, ".") {
+		return "", errors.New("invalid name")
+	}
+	for _, name := range []string{scenario, "synthetic-" + scenario} {
+		p := filepath.Join(fixturesDir, name+".jsonl")
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", errors.New("no fixture")
+}
+
+type record struct {
+	MS   *int64 `json:"ms"`
+	FD   int    `json:"fd"`
+	Line string `json:"line"`
+	Exit *int   `json:"exit"`
+}
+
+func replay(file string, o options) int {
+	f, err := os.Open(file)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	defer func() { _ = f.Close() }()
+
+	staging := o.paths
+	if staging == "" {
+		staging, _ = os.Getwd()
+	}
+	escaped := jsonInner(staging)
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	var first, prev int64 = -1, 0
+	for sc.Scan() {
+		if strings.TrimSpace(sc.Text()) == "" {
+			continue
+		}
+		var r record
+		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+			fmt.Fprintln(os.Stderr, "fake yt-dlp: bad fixture line:", err)
+			return 2
+		}
+		if r.Exit != nil {
+			return *r.Exit
+		}
+		if r.MS != nil {
+			if first < 0 {
+				first, prev = *r.MS, *r.MS
+			}
+			gap := time.Duration(*r.MS-prev) * time.Millisecond / timeScale
+			time.Sleep(min(max(gap, 0), maxGap))
+			prev = *r.MS
+		}
+		line := r.Line
+		if strings.HasPrefix(line, "YTDLPARR_") {
+			line = strings.ReplaceAll(line, "{{STAGING}}", escaped)
+		} else {
+			line = strings.ReplaceAll(line, "{{STAGING}}", staging)
+		}
+		if strings.HasPrefix(line, "YTDLPARR_F ") {
+			line, err = writeFile(line, staging, o.output)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+				return 1
+			}
+		}
+		out := os.Stdout
+		if r.FD == 2 {
+			out = os.Stderr
+		}
+		_, _ = fmt.Fprintln(out, line)
+	}
+	if err := sc.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	fmt.Fprintln(os.Stderr, "fake yt-dlp: fixture has no exit record")
+	return 2
+}
+
+var recorded = regexp.MustCompile(`^(.*) \[([^\]]+)\]\.([^./]+)$`)
+
+var field = regexp.MustCompile(`%\(([a-z_]+)\)s`)
+
+func writeFile(line, staging, template string) (string, error) {
+	var p string
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "YTDLPARR_F ")), &p); err != nil {
+		return "", fmt.Errorf("bad file line: %w", err)
+	}
+	if m := recorded.FindStringSubmatch(filepath.Base(p)); m != nil && template != "" {
+		meta := map[string]string{"title": m[1], "id": m[2], "ext": m[3]}
+		rel := field.ReplaceAllStringFunc(template, func(s string) string {
+			if v, ok := meta[field.FindStringSubmatch(s)[1]]; ok {
+				return v
+			}
+			return "NA"
+		})
+		p = filepath.Join(staging, filepath.FromSlash(rel))
+	}
+	rel, err := filepath.Rel(staging, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("file %q is outside %q", p, staging)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		return "", err
+	}
+	content := "fake media for " + filepath.Base(p) + "\n"
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return "", err
+	}
+	return "YTDLPARR_F " + string(b), nil
+}
+
+func jsonInner(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
+}
+
+func hang(o options) int {
+	signal.Ignore(syscall.SIGTERM)
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	child := exec.CommandContext(context.Background(), self, hangChildArg)
+	child.Stderr = os.Stderr
+	ready, err := child.StdoutPipe()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	if err := child.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	if _, err := bufio.NewReader(ready).ReadString('\n'); err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp: child not ready:", err)
+		return 2
+	}
+	if o.paths != "" {
+		pids := fmt.Sprintf("%d %d\n", os.Getpid(), child.Process.Pid)
+		if err := os.WriteFile(filepath.Join(o.paths, hangPIDsFile), []byte(pids), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+			return 2
+		}
+	}
+	fmt.Println(`YTDLPARR_P {"status":"downloading","downloaded":1,"total":100,"estimate":null,"speed":null,"eta":null,"frag":null,"frags":null,"format":"251"}`)
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func hangChild() {
+	signal.Ignore(syscall.SIGTERM)
+	fmt.Println("ready")
+	for {
+		time.Sleep(time.Hour)
+	}
+}

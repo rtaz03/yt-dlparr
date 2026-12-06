@@ -1,0 +1,236 @@
+package ytdlp
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const (
+	DefaultKillGrace = 5 * time.Second
+
+	ringLines      = 200
+	errorTailLines = 5
+	maxLineBytes   = 64 * 1024
+)
+
+var ErrMultipleFiles = errors.New("yt-dlp reported more than one file")
+
+type Runner struct {
+	Binary    string
+	Env       []string
+	KillGrace time.Duration
+}
+
+type Result struct {
+	ExitCode  int
+	Files     []string
+	ErrorText string
+	Err       error
+}
+
+func (r Result) Succeeded() bool {
+	return r.Err == nil && (r.ExitCode == 0 || r.ExitCode == 101) && len(r.Files) == 1
+}
+
+func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
+	if err := ctx.Err(); err != nil {
+		return Result{ExitCode: -1, Err: err}
+	}
+	grace := r.KillGrace
+	if grace <= 0 {
+		grace = DefaultKillGrace
+	}
+
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return Result{ExitCode: -1, Err: err}
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		closeAll(outR, outW)
+		return Result{ExitCode: -1, Err: err}
+	}
+	defer closeAll(outR, errR)
+
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), r.Binary, argv...) //nolint:gosec // argv comes from BuildArgv's allowlist.
+	cmd.Env = r.Env
+	if cmd.Env == nil {
+		cmd.Env = []string{}
+	}
+	cmd.Stdout = outW
+	cmd.Stderr = errW
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	startErr := cmd.Start()
+	closeAll(outW, errW)
+	if startErr != nil {
+		return Result{ExitCode: -1, Err: startErr}
+	}
+	pgid := cmd.Process.Pid
+
+	lines := make(chan string, 64)
+	var readers sync.WaitGroup
+	for _, f := range []*os.File{outR, errR} {
+		readers.Go(func() { readLines(f, lines) })
+	}
+	go func() {
+		readers.Wait()
+		close(lines)
+	}()
+
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+
+	var signalled atomic.Bool
+	killerDone := make(chan struct{})
+	go func() {
+		defer close(killerDone)
+		select {
+		case <-exited:
+			return
+		case <-ctx.Done():
+		}
+		signalled.Store(true)
+		_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		t := time.NewTimer(grace)
+		defer t.Stop()
+		select {
+		case <-exited:
+		case <-t.C:
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		}
+	}()
+
+	var (
+		res   Result
+		ring  = newRing(ringLines)
+		exitC = exited
+		drain <-chan time.Time
+		timer *time.Timer
+	)
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	for lines != nil {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				lines = nil
+				continue
+			}
+			ev, tagged := ParseLine(line)
+			if !tagged {
+				ring.push(strings.TrimSuffix(line, "\r"))
+				continue
+			}
+			if f, isFile := ev.(FileEvent); isFile {
+				res.Files = append(res.Files, f.Path)
+			}
+			if on != nil {
+				on(ev)
+			}
+		case <-exitC:
+			exitC = nil
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			timer = time.NewTimer(grace)
+			drain = timer.C
+		case <-drain:
+			drain = nil
+			closeAll(outR, errR)
+		}
+	}
+	<-exited
+	if exitC != nil {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	}
+	<-killerDone
+
+	res.ExitCode = cmd.ProcessState.ExitCode()
+	res.ErrorText = ring.errorText()
+	switch {
+	case signalled.Load():
+		res.Err = ctx.Err()
+	case len(res.Files) > 1:
+		res.Err = ErrMultipleFiles
+	}
+	return res
+}
+
+func readLines(f *os.File, out chan<- string) {
+	br := bufio.NewReaderSize(f, maxLineBytes)
+	var buf []byte
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if room := maxLineBytes - len(buf); room > 0 {
+			buf = append(buf, chunk[:min(len(chunk), room)]...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if len(buf) > 0 {
+			out <- strings.TrimSuffix(string(buf), "\n")
+		}
+		buf = buf[:0]
+		if err != nil {
+			return
+		}
+	}
+}
+
+func closeAll(files ...*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
+}
+
+type ring struct {
+	lines []string
+	next  int
+	full  bool
+}
+
+func newRing(n int) *ring { return &ring{lines: make([]string, n)} }
+
+func (r *ring) push(line string) {
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	r.lines[r.next] = line
+	r.next = (r.next + 1) % len(r.lines)
+	if r.next == 0 {
+		r.full = true
+	}
+}
+
+func (r *ring) ordered() []string {
+	if !r.full {
+		return r.lines[:r.next]
+	}
+	return append(append([]string{}, r.lines[r.next:]...), r.lines[:r.next]...)
+}
+
+func (r *ring) errorText() string {
+	all := r.ordered()
+	var errs []string
+	for _, l := range all {
+		if strings.HasPrefix(l, "ERROR:") {
+			errs = append(errs, l)
+		}
+	}
+	if len(errs) > 0 {
+		return strings.Join(errs, "\n")
+	}
+	return strings.Join(all[max(0, len(all)-errorTailLines):], "\n")
+}

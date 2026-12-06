@@ -1,0 +1,126 @@
+package ytdlptest_test
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
+)
+
+var fakeDir string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "fakeytdlp-")
+	if err != nil {
+		panic(err)
+	}
+	if err := ytdlptest.Build(context.Background(), dir); err != nil {
+		_ = os.RemoveAll(dir)
+		panic(err)
+	}
+	fakeDir = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+type result struct {
+	stdout, stderr string
+	code           int
+}
+
+func run(t *testing.T, name string, args ...string) result {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), filepath.Join(fakeDir, name), args...) //nolint:gosec // the fake built for this test.
+	cmd.Env = []string{}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		var ee *exec.ExitError
+		require.ErrorAs(t, err, &ee, "run %s", name)
+		code = ee.ExitCode()
+	}
+	return result{out.String(), errb.String(), code}
+}
+
+func TestVersions(t *testing.T) {
+	tests := []struct {
+		bin, flag, want string
+	}{
+		{"yt-dlp", "--version", "2026.12.06"},
+		{"ffmpeg", "-version", "ffmpeg version"},
+		{"ffmpeg", "--version", "ffmpeg version"},
+		{"deno", "--version", "deno 2."},
+		{"deno", "-version", "deno 2."},
+	}
+	for _, tt := range tests {
+		r := run(t, tt.bin, tt.flag)
+		assert.Equal(t, 0, r.code, "%s %s", tt.bin, tt.flag)
+		assert.True(t, strings.HasPrefix(r.stdout, tt.want), "%s %s = %q, want prefix %q", tt.bin, tt.flag, r.stdout, tt.want)
+	}
+}
+
+func TestToolsOnlyAnswerVersion(t *testing.T) {
+	for _, bin := range []string{"ffmpeg", "deno"} {
+		assert.NotZero(t, run(t, bin, "-i", "x").code, "%s -i x exited 0", bin)
+	}
+}
+
+func TestBuildFakeHelper(t *testing.T) {
+	dir := ytdlptest.BuildFake(t)
+	for _, name := range []string{"yt-dlp", "ffmpeg", "deno"} {
+		_, err := os.Stat(filepath.Join(dir, name))
+		assert.NoError(t, err, "missing %s", name)
+	}
+}
+
+func TestReplayWritesFile(t *testing.T) {
+	staging := t.TempDir()
+	r := run(t, "yt-dlp", "--no-playlist", "--paths="+staging, "--output=%(title)s [%(id)s].%(ext)s",
+		"--", "https://fixtures.invalid/audio")
+	require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+	want := filepath.Join(staging, "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3")
+	require.Contains(t, r.stdout, `YTDLPARR_F "`+want+`"`)
+	require.NotContains(t, r.stdout+r.stderr, "{{STAGING}}")
+	require.Contains(t, r.stderr, `YTDLPARR_PP {"status":"started","pp":"ExtractAudio"}`)
+	b, err := os.ReadFile(want) //nolint:gosec // test temp folder.
+	require.NoError(t, err)
+	require.NotEmpty(t, b)
+}
+
+func TestReplayRendersTemplateSubfolder(t *testing.T) {
+	staging := t.TempDir()
+	r := run(t, "yt-dlp", "--paths="+staging, "--output=%(uploader)s/%(id)s - %(title)s.%(ext)s",
+		"--", "https://fixtures.invalid/audio")
+	require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+	want := filepath.Join(staging, "NA", "almHxrDJeuE - Short Test Video 7 At 15 Seconds.mp3")
+	require.Contains(t, r.stdout, `YTDLPARR_F "`+want+`"`)
+	_, err := os.Stat(want)
+	require.NoError(t, err)
+}
+
+func TestScenarioFallsBackToSynthetic(t *testing.T) {
+	r := run(t, "yt-dlp", "--paths="+t.TempDir(), "--", "https://fixtures.invalid/untagged-failure")
+	require.Equal(t, 2, r.code)
+	require.Contains(t, r.stdout, "untagged 7")
+}
+
+func TestUnknownScenario(t *testing.T) {
+	r := run(t, "yt-dlp", "--paths="+t.TempDir(), "--", "https://fixtures.invalid/no-such-scenario")
+	require.Equal(t, 2, r.code)
+	require.Contains(t, r.stderr, "no-such-scenario")
+}
+
+func TestMissingURL(t *testing.T) {
+	require.Equal(t, 2, run(t, "yt-dlp", "--paths="+t.TempDir()).code)
+}
