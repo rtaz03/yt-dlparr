@@ -96,9 +96,11 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, os.SameFile(info, got))
 
-		stored, err := store.Get(ctx, j.ID)
-		require.NoError(t, err)
-		assert.Equal(t, j.Record, stored)
+		assert.EventuallyWithT(t, func(c *assert.CollectT) {
+			stored, err := store.Get(ctx, j.ID)
+			require.NoError(c, err)
+			assert.Equal(c, j.Record, stored)
+		}, 5*time.Second, 20*time.Millisecond, "the store gets the final record")
 	})
 
 	t.Run("failure", func(t *testing.T) {
@@ -111,5 +113,20 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 		assert.Empty(t, j.Files)
 		assert.NoDirExists(t, filepath.Join(dataDir, "staging", j.ID))
+	})
+
+	t.Run("staging path hidden in error", func(t *testing.T) {
+		created, err := m.Create(ctx, "https://fixtures.invalid/destination-failure", ytdlp.Options{AudioOnly: true})
+		require.NoError(t, err)
+		j := wait(t, created.ID)
+
+		assert.Equal(t, jobs.StateFailed, j.State)
+		assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+		assert.Contains(t, j.Error, "[download] Destination: <staging>/Title [yTdLpArR001].webm")
+		assert.Contains(t, j.Error, "writing <staging>/Title [yTdLpArR001].webm.part")
+		assert.NotContains(t, j.Error, base)
+		if resolved, err := filepath.EvalSymlinks(base); assert.NoError(t, err) {
+			assert.NotContains(t, j.Error, resolved)
+		}
 	})
 }

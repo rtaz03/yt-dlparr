@@ -6,10 +6,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
+
+const stagingPlaceholder = "<staging>"
 
 const (
 	errStorage       ytdlp.UserError = "Couldn't save the file. Check the server log for details."
@@ -25,7 +29,7 @@ func (m *Manager) run(id string) {
 		m.mu.Lock()
 		m.running--
 		m.dispatch()
-		m.mu.Unlock()
+		m.unlock()
 	}()
 
 	m.mu.Lock()
@@ -49,6 +53,7 @@ func (m *Manager) run(id string) {
 	res := m.d.Runner.Run(m.ctx, argv, func(ev ytdlp.Event) { m.onEvent(id, ev) })
 
 	if !res.Succeeded() {
+		msg := hideStaging(failureText(res), dir)
 		m.removeStaging(id)
 		if m.ctx.Err() != nil {
 			m.requeue(id)
@@ -57,7 +62,7 @@ func (m *Manager) run(id string) {
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
 		}
-		m.fail(id, ErrorCodeYtdlp, failureText(res))
+		m.fail(id, ErrorCodeYtdlp, msg)
 		return
 	}
 
@@ -103,18 +108,26 @@ func (m *Manager) collect(id string, rec Record, dir, staged string) (File, Erro
 
 func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	e := m.jobs[id]
 	if e.rec.State != StateRunning {
 		return
 	}
 	switch ev := ev.(type) {
 	case ytdlp.ProgressEvent:
-		m.setPhaseLocked(e, PhaseDownloading)
+		prevPass := 1
+		if e.progress != nil {
+			prevPass = e.progress.Pass
+		}
 		p := e.tracker.Update(ev)
 		p.JobID = id
-		p.Phase = string(PhaseDownloading)
+		phase := PhaseDownloading
+		if e.rec.Phase != nil && *e.rec.Phase == PhasePostprocessing && p.Pass == prevPass {
+			phase = PhasePostprocessing
+		}
+		p.Phase = string(phase)
 		e.progress = &p
+		m.setPhaseLocked(e, phase)
 	case ytdlp.PostprocessEvent:
 		m.setPhaseLocked(e, PhasePostprocessing)
 		if e.progress != nil {
@@ -125,7 +138,7 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 
 func (m *Manager) setPhase(id string, p Phase) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	m.setPhaseLocked(m.jobs[id], p)
 }
 
@@ -142,7 +155,7 @@ func (m *Manager) setPhaseLocked(e *entry, p Phase) {
 
 func (m *Manager) complete(id string, f File) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	e := m.jobs[id]
 	f.ID = m.d.NewID()
 	e.rec.Files = []File{f}
@@ -151,7 +164,7 @@ func (m *Manager) complete(id string, f File) {
 
 func (m *Manager) fail(id string, code ErrorCode, msg string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	m.finishLocked(m.jobs[id], StateFailed, code, msg)
 }
 
@@ -168,7 +181,7 @@ func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
 
 func (m *Manager) requeue(id string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	e := m.jobs[id]
 	e.rec.State = StateQueued
 	e.rec.Phase = nil
@@ -181,6 +194,18 @@ func (m *Manager) removeStaging(id string) {
 	if err := m.d.Stager.Remove(id); err != nil {
 		m.log.ErrorContext(m.ctx, "remove staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 	}
+}
+
+func hideStaging(text, dir string) string {
+	dirs := []string{dir}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != dir {
+		dirs = append(dirs, resolved)
+	}
+	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
+	for _, d := range dirs {
+		text = strings.ReplaceAll(text, d, stagingPlaceholder)
+	}
+	return text
 }
 
 func failureText(res ytdlp.Result) string {

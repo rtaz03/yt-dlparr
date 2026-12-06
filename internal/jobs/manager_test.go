@@ -40,17 +40,17 @@ func (f runnerFunc) Run(ctx context.Context, argv []string, on func(ytdlp.Event)
 	return f(ctx, argv, on)
 }
 
-func argValue(argv []string, name string) string {
+func stagingDir(argv []string) string {
 	for _, a := range argv {
-		if v, ok := strings.CutPrefix(a, "--"+name+"="); ok {
+		if v, ok := strings.CutPrefix(a, "--paths="); ok {
 			return v
 		}
 	}
 	return ""
 }
 
-func stage(argv []string, name string) (string, error) {
-	p := filepath.Join(argValue(argv, "paths"), name)
+func stage(argv []string) (string, error) {
+	p := filepath.Join(stagingDir(argv), stagedName)
 	return p, os.WriteFile(p, []byte("fake mp3"), 0o600)
 }
 
@@ -69,7 +69,7 @@ func succeed() runnerFunc {
 		}
 		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
 		on(ytdlp.PostprocessEvent{Status: "finished", Postprocessor: "ExtractAudio"})
-		p, err := stage(argv, stagedName)
+		p, err := stage(argv)
 		if err != nil {
 			return ytdlp.Result{ExitCode: -1, Err: err}
 		}
@@ -230,6 +230,12 @@ func (h *harness) wait(t *testing.T, id string, ok func(jobs.Job) bool) jobs.Job
 	return j
 }
 
+func (h *harness) flushedPuts(t *testing.T, id string) []string {
+	t.Helper()
+	require.NoError(t, h.m.Shutdown(t.Context()))
+	return h.store.of(id)
+}
+
 func (h *harness) waitTerminal(t *testing.T, id string) jobs.Job {
 	t.Helper()
 	return h.wait(t, id, func(j jobs.Job) bool { return j.State.Terminal() })
@@ -335,7 +341,7 @@ func TestCompletedAudioJob(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"queued", "running/downloading", "running/postprocessing", "running/saving", "completed",
-	}, h.store.of(id), "one Put per state or phase change, none for progress")
+	}, h.flushedPuts(t, id), "one Put per state or phase change, none for progress")
 	stored, err := h.store.Get(t.Context(), id)
 	require.NoError(t, err)
 	assert.Equal(t, j.Record, stored)
@@ -369,7 +375,7 @@ func TestProgressIsLiveButNotStored(t *testing.T) {
 		<-step
 		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
 		<-step
-		p, err := stage(argv, stagedName)
+		p, err := stage(argv)
 		if err != nil {
 			return ytdlp.Result{ExitCode: -1, Err: err}
 		}
@@ -448,7 +454,7 @@ func TestFailedJobs(t *testing.T) {
 			assert.NotNil(t, j.FinishedAt)
 			assert.Empty(t, j.Files)
 			assert.Zero(t, h.pub.calls.Load())
-			assert.Equal(t, []string{"queued", "running/downloading", "failed"}, h.store.of(id))
+			assert.Equal(t, []string{"queued", "running/downloading", "failed"}, h.flushedPuts(t, id))
 			assert.Equal(t, []string{id}, h.stager.removedIDs())
 		})
 	}
@@ -456,7 +462,7 @@ func TestFailedJobs(t *testing.T) {
 
 func TestMissingReportedFileIsAYtDlpFailure(t *testing.T) {
 	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
-		return ytdlp.Result{ExitCode: 0, Files: []string{filepath.Join(argValue(argv, "paths"), stagedName)}}
+		return ytdlp.Result{ExitCode: 0, Files: []string{filepath.Join(stagingDir(argv), stagedName)}}
 	}))
 
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
@@ -496,7 +502,7 @@ func TestPublishFailureFailsJobAndKeepsStaging(t *testing.T) {
 	assert.Empty(t, j.Files)
 	assert.Equal(t, []string{
 		"queued", "running/downloading", "running/postprocessing", "running/saving", "failed",
-	}, h.store.of(id))
+	}, h.flushedPuts(t, id))
 	assert.Empty(t, h.stager.removedIDs(), "the staged file stays until the job is removed")
 	assert.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName))
 }
@@ -515,7 +521,7 @@ func TestNotSavedToServerStaysInStaging(t *testing.T) {
 	assert.Equal(t, stagedName, j.Files[0].Name)
 	assert.Zero(t, h.pub.calls.Load())
 	assert.Empty(t, h.stager.removedIDs())
-	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "completed"}, h.store.of(id))
+	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "completed"}, h.flushedPuts(t, id))
 
 	path, err := h.m.FilePath(t.Context(), id, j.Files[0].ID)
 	require.NoError(t, err)
@@ -625,11 +631,12 @@ func TestCreateTrimsURL(t *testing.T) {
 func TestMaxConcurrentAndFIFO(t *testing.T) {
 	var running, peak atomic.Int32
 	release := make(chan struct{})
+	entered := make(chan struct{}, 4)
 	var mu sync.Mutex
 	var order []string
 	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
 		mu.Lock()
-		order = append(order, filepath.Base(argValue(argv, "paths")))
+		order = append(order, filepath.Base(stagingDir(argv)))
 		mu.Unlock()
 		n := running.Add(1)
 		for {
@@ -638,6 +645,7 @@ func TestMaxConcurrentAndFIFO(t *testing.T) {
 				break
 			}
 		}
+		entered <- struct{}{}
 		<-release
 		running.Add(-1)
 		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
@@ -647,15 +655,13 @@ func TestMaxConcurrentAndFIFO(t *testing.T) {
 	for range 4 {
 		ids = append(ids, h.create(t, audioOptions()).ID)
 	}
-	h.wait(t, ids[1], inState(jobs.StateRunning))
-	h.wait(t, ids[0], inState(jobs.StateRunning))
-	assert.Never(t, func() bool {
-		j, err := h.m.Get(t.Context(), ids[2])
-		return err == nil && j.State != jobs.StateQueued
-	}, 50*time.Millisecond, tick, "a wrongly dispatched third job would start")
-	j2, err := h.m.Get(t.Context(), ids[2])
-	require.NoError(t, err)
-	assert.Equal(t, jobs.StateQueued, j2.State)
+	<-entered
+	<-entered
+	for i, want := range []jobs.State{jobs.StateRunning, jobs.StateRunning, jobs.StateQueued, jobs.StateQueued} {
+		j, err := h.m.Get(t.Context(), ids[i])
+		require.NoError(t, err)
+		assert.Equal(t, want, j.State, "job %d", i)
+	}
 	assert.Equal(t, int32(2), running.Load())
 
 	close(release)
@@ -672,6 +678,38 @@ func TestMaxConcurrentAndFIFO(t *testing.T) {
 	require.NotNil(t, done[2].StartedAt)
 	require.NotNil(t, done[3].StartedAt)
 	assert.True(t, done[2].StartedAt.Before(*done[3].StartedAt), "queued jobs start in creation order")
+}
+
+func TestListBreaksCreatedAtTiesByIDDescending(t *testing.T) {
+	block := make(chan struct{})
+	ids := []string{"job-b", "job-a", "job-c"}
+	var n atomic.Int32
+	h := newHarness(t, runnerFunc(func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {
+		<-block
+		return ytdlp.Result{ExitCode: 1}
+	}), func(d *jobs.Deps) {
+		at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+		d.Now = func() time.Time { return at }
+		d.NewID = func() string { return ids[n.Add(1)-1] }
+		d.MaxConcurrent = 1
+	})
+	defer close(block)
+	for range ids {
+		h.create(t, audioOptions())
+	}
+
+	var got []string
+	for _, j := range h.m.List(t.Context()) {
+		got = append(got, j.ID)
+	}
+	assert.Equal(t, []string{"job-c", "job-b", "job-a"}, got)
+	stored, err := h.store.List(t.Context())
+	require.NoError(t, err)
+	var storedIDs []string
+	for _, r := range stored {
+		storedIDs = append(storedIDs, r.ID)
+	}
+	assert.Equal(t, got, storedIDs, "the manager and the store agree")
 }
 
 func TestListNewestFirstAndGet(t *testing.T) {
@@ -806,4 +844,132 @@ type failingStore struct{ jobs.Store }
 
 func (failingStore) Put(context.Context, jobs.Record) error {
 	return fmt.Errorf("disk full")
+}
+
+func TestLateProgressNeverMovesPostprocessingBack(t *testing.T) {
+	paused := make(chan struct{})
+	resume := make(chan struct{})
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		on(downloadEvents[0])
+		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
+		on(downloadEvents[2])
+		paused <- struct{}{}
+		<-resume
+		on(ytdlp.ProgressEvent{Status: "downloading", Downloaded: floatPtr(5), Total: floatPtr(100), Format: "140"})
+		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "Merger"})
+		on(ytdlp.ProgressEvent{Status: "finished", Downloaded: floatPtr(100), Total: floatPtr(100), Format: "140"})
+		p, err := stage(argv)
+		if err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		return ytdlp.Result{ExitCode: 0, Files: []string{p}}
+	}))
+
+	id := h.create(t, audioOptions()).ID
+	<-paused
+	j, err := h.m.Get(t.Context(), id)
+	require.NoError(t, err)
+	require.NotNil(t, j.Phase)
+	assert.Equal(t, jobs.PhasePostprocessing, *j.Phase, "a late progress line of the same pass")
+	require.NotNil(t, j.Progress)
+	assert.Equal(t, "postprocessing", j.Progress.Phase)
+	assert.Equal(t, 1, j.Progress.Pass)
+	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing"}, h.store.of(id))
+
+	close(resume)
+	j = h.waitTerminal(t, id)
+	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+	assert.Equal(t, []string{
+		"queued", "running/downloading", "running/postprocessing",
+		"running/downloading", "running/postprocessing", "running/saving", "completed",
+	}, h.flushedPuts(t, id), "a new pass returns to downloading once")
+}
+
+type blockingStore struct {
+	*jobstore.Memory
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingStore) Put(ctx context.Context, r jobs.Record) error {
+	if s.armed.Load() {
+		s.entered <- struct{}{}
+		<-s.release
+	}
+	return s.Memory.Put(ctx, r)
+}
+
+func TestStoreWritesDoNotHoldTheJobLock(t *testing.T) {
+	store := &blockingStore{Memory: jobstore.NewMemory(), entered: make(chan struct{}, 8), release: make(chan struct{})}
+	start := make(chan struct{})
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		<-start
+		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
+		p, err := stage(argv)
+		if err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		return ytdlp.Result{ExitCode: 0, Files: []string{p}}
+	}), func(d *jobs.Deps) { d.Store = store; d.AudioDir = "" })
+
+	id := h.create(t, audioOptions()).ID
+	store.armed.Store(true)
+	close(start)
+	<-store.entered
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = h.m.List(t.Context())
+		j, err := h.m.Get(t.Context(), id)
+		assert.NoError(t, err)
+		if assert.NotNil(t, j.Phase) {
+			assert.Equal(t, jobs.PhasePostprocessing, *j.Phase)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(waitFor):
+		close(store.release)
+		require.Fail(t, "List or Get blocked behind a store write")
+	}
+
+	shutdown := make(chan error, 1)
+	go func() { shutdown <- h.m.Shutdown(context.WithoutCancel(t.Context())) }()
+	select {
+	case err := <-shutdown:
+		require.Failf(t, "Shutdown returned before the pending write", "err: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	store.armed.Store(false)
+	close(store.release)
+	require.NoError(t, <-shutdown)
+
+	stored, err := store.Get(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateCompleted, stored.State, "Shutdown flushes the final write")
+}
+
+func TestStagingPathIsHiddenInYtDlpError(t *testing.T) {
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
+		dir := stagingDir(argv)
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		return ytdlp.Result{ExitCode: 1, ErrorText: strings.Join([]string{
+			"[download] Destination: " + dir + "/Title [x].webm",
+			"ERROR: Postprocessing: could not write " + resolved + "/Title [x].mp3",
+		}, "\n")}
+	}))
+
+	id := h.create(t, audioOptions()).ID
+	j := h.waitTerminal(t, id)
+
+	dir := filepath.Join(h.dataDir, "staging", id)
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, "[download] Destination: <staging>/Title [x].webm\nERROR: Postprocessing: could not write <staging>/Title [x].mp3", j.Error)
+	assert.NotContains(t, j.Error, h.dataDir)
+	assert.NotContains(t, j.Error, dir)
 }

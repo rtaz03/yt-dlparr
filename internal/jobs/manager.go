@@ -52,9 +52,18 @@ type Deps struct {
 
 type entry struct {
 	rec      Record
-	seq      uint64
 	progress *ytdlp.Progress
 	tracker  ytdlp.ProgressTracker
+	staged   uint64
+
+	writeMu sync.Mutex
+	written uint64
+}
+
+type write struct {
+	e   *entry
+	seq uint64
+	rec Record
 }
 
 type Manager struct {
@@ -68,7 +77,7 @@ type Manager struct {
 	jobs    map[string]*entry
 	queue   []string
 	running int
-	seq     uint64
+	pending []write
 	closed  bool
 }
 
@@ -100,12 +109,13 @@ func (m *Manager) Create(_ context.Context, rawURL string, o ytdlp.Options) (Job
 	o.ApplyDefaults(env)
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
+		m.mu.Unlock()
 		return Job{}, ErrShuttingDown
 	}
-	m.seq++
-	e := &entry{seq: m.seq, rec: Record{
+	m.wg.Add(1)
+	defer m.wg.Done()
+	e := &entry{rec: Record{
 		ID:        m.d.NewID(),
 		URL:       url,
 		Kind:      o.Kind(),
@@ -115,10 +125,11 @@ func (m *Manager) Create(_ context.Context, rawURL string, o ytdlp.Options) (Job
 		Files:     []File{},
 	}}
 	m.jobs[e.rec.ID] = e
-	m.put(e) //nolint:contextcheck // store writes use the manager's lifetime context, not the request's
+	m.put(e)
 	job := e.job()
 	m.queue = append(m.queue, e.rec.ID)
 	m.dispatch() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
+	m.unlock()   //nolint:contextcheck // store writes use the manager's lifetime context, not the request's
 	return job, nil
 }
 
@@ -126,7 +137,7 @@ func (m *Manager) List(_ context.Context) []Job {
 	m.mu.Lock()
 	es := slices.Collect(maps.Values(m.jobs))
 	slices.SortFunc(es, func(a, b *entry) int {
-		return cmp.Or(b.rec.CreatedAt.Compare(a.rec.CreatedAt), cmp.Compare(b.seq, a.seq))
+		return cmp.Or(b.rec.CreatedAt.Compare(a.rec.CreatedAt), cmp.Compare(b.rec.ID, a.rec.ID))
 	})
 	out := make([]Job, len(es))
 	for i, e := range es {
@@ -231,8 +242,28 @@ func (m *Manager) dispatch() {
 }
 
 func (m *Manager) put(e *entry) {
-	if err := m.d.Store.Put(context.WithoutCancel(m.ctx), e.rec.Clone()); err != nil {
-		m.log.ErrorContext(m.ctx, "job store put failed", slog.String(logKeyJob, e.rec.ID), slog.Any(logKeyErr, err))
+	e.staged++
+	m.pending = append(m.pending, write{e: e, seq: e.staged, rec: e.rec.Clone()})
+}
+
+func (m *Manager) unlock() {
+	ws := m.pending
+	m.pending = nil
+	m.mu.Unlock()
+	for _, w := range ws {
+		m.write(w)
+	}
+}
+
+func (m *Manager) write(w write) {
+	w.e.writeMu.Lock()
+	defer w.e.writeMu.Unlock()
+	if w.seq <= w.e.written {
+		return
+	}
+	w.e.written = w.seq
+	if err := m.d.Store.Put(context.WithoutCancel(m.ctx), w.rec); err != nil {
+		m.log.ErrorContext(m.ctx, "job store put failed", slog.String(logKeyJob, w.rec.ID), slog.Any(logKeyErr, err))
 	}
 }
 
