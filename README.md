@@ -2,7 +2,7 @@
 
 A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a URL, pick options, get the file, and optionally publish it into save folders for Plex, Jellyfin or Navidrome.
 
-Status: Phase 1 (thin slice); runs locally with `just dev`, no image yet. The image will be published as `ghcr.io/rtaz03/yt-dlparr`.
+Status: Phase 2 (every v1 option, live updates, persistent jobs); runs locally with `just dev`, no image yet. The image will be published as `ghcr.io/rtaz03/yt-dlparr`.
 
 > [!WARNING]
 > **Security: read before you run it.**
