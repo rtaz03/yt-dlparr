@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -27,15 +27,16 @@ func runWith(t *testing.T, args []string, envs map[string]string, lookPath func(
 	if lookPath == nil {
 		lookPath = func(name string) (string, error) { return "", errors.New(name + " not here") }
 	}
-	code := run(t.Context(), runEnv{
-		args:     args,
-		getenv:   func(k string) string { return envs[k] },
-		stdout:   &stdout,
-		log:      slog.New(slog.NewTextHandler(&logs, nil)),
-		lookPath: lookPath,
-		version: func(context.Context, string, ...string) (string, error) {
+	code := Run(t.Context(), Env{
+		Args:     args,
+		Getenv:   func(k string) string { return envs[k] },
+		Stdout:   &stdout,
+		Log:      slog.New(slog.NewTextHandler(&logs, nil)),
+		LookPath: lookPath,
+		ToolVersion: func(context.Context, string, ...string) (string, error) {
 			return "1.0", nil
 		},
+		Version: "dev",
 	})
 	return runResult{code: code, stdout: stdout.String(), logs: logs.String()}
 }

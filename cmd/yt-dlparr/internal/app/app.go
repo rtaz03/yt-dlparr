@@ -1,0 +1,293 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/rtaz03/yt-dlparr/internal/config"
+	"github.com/rtaz03/yt-dlparr/internal/cookies"
+	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/httpapi"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
+	"github.com/rtaz03/yt-dlparr/web"
+)
+
+const (
+	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 30 * time.Second
+	writeTimeout      = 60 * time.Second
+	idleTimeout       = 120 * time.Second
+	shutdownTimeout   = 9 * time.Second
+	folderCheckEvery  = 30 * time.Second
+
+	logKeyErr     = "err"
+	logKeySetting = "setting"
+	logKeyAddr    = "addr"
+	logKeyVersion = "version"
+	logKeyLines   = "lines"
+	logKeyCopy    = "copy"
+)
+
+var errSweep = errors.New("startup sweep failed")
+
+var childEnvKeys = []string{"PATH", "HOME", "XDG_CACHE_HOME", "DENO_DIR", "LANG", "TMPDIR"}
+
+type Env struct {
+	Args        []string
+	Getenv      func(string) string
+	Stdout      io.Writer
+	Log         *slog.Logger
+	LookPath    func(string) (string, error)
+	ToolVersion func(ctx context.Context, bin string, args ...string) (string, error)
+	Listen      func(ctx context.Context, address string) (net.Listener, error)
+	Version     string
+}
+
+type multiError interface {
+	error
+	Unwrap() []error
+}
+
+func Run(ctx context.Context, e Env) int {
+	if e.Listen == nil {
+		e.Listen = listenTCP
+	}
+	if len(e.Args) == 1 && (e.Args[0] == "--version" || e.Args[0] == "-version") {
+		_, _ = fmt.Fprintf(e.Stdout, "yt-dlparr %s\n", e.Version)
+		return 0
+	}
+	cfg, err := config.Load(e.Args, e.Getenv)
+	if errors.Is(err, flag.ErrHelp) {
+		_, _ = fmt.Fprintln(e.Stdout, "Usage: yt-dlparr [flags]")
+		config.Usage(e.Stdout)
+		return 0
+	}
+	if err != nil {
+		for _, err := range each(err) {
+			e.Log.ErrorContext(ctx, "invalid setting", slog.Any(logKeyErr, err))
+		}
+		return 2
+	}
+	tools, err := config.Check(ctx, cfg, e.LookPath, e.ToolVersion)
+	if err != nil {
+		for _, err := range each(err) {
+			e.Log.ErrorContext(ctx, "startup check failed", slog.Any(logKeyErr, err))
+		}
+		return 1
+	}
+	store, err := openStore(ctx, e.Log, cfg)
+	if err != nil {
+		e.Log.ErrorContext(ctx, "job store failed", slog.Any(logKeyErr, err))
+		return 1
+	}
+	code := serve(ctx, e, cfg, tools, store)
+	if err := store.Close(); err != nil {
+		e.Log.ErrorContext(ctx, "job store did not close cleanly", slog.Any(logKeyErr, err))
+		code = 1
+	}
+	return code
+}
+
+func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobstore.JSONL, error) {
+	store, err := jobstore.Open(filepath.Join(cfg.DataDir, "jobs.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	if report := store.LoadReport(); len(report.SkippedLines) > 0 {
+		log.WarnContext(ctx, "job store lines skipped", slog.Any(logKeyLines, report.SkippedLines), slog.String(logKeyCopy, report.CorruptCopy))
+	}
+	recs, err := store.List(ctx)
+	if err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	owned := make(map[string]bool, len(recs))
+	for _, r := range recs {
+		owned[r.ID] = true
+	}
+	var errs []error
+	if err := jarFor(cfg).Sweep(); err != nil {
+		errs = append(errs, err)
+	}
+	if err := files.Sweep(cfg.DataDir, owned, cfg.VideoDir, cfg.AudioDir); err != nil {
+		errs = append(errs, each(err)...)
+	}
+	if len(errs) > 0 {
+		for _, err := range errs {
+			log.ErrorContext(ctx, "startup sweep failed", slog.Any(logKeyErr, err))
+		}
+		return nil, errors.Join(errSweep, store.Close())
+	}
+	return store, nil
+}
+
+func jarFor(cfg config.Config) cookies.Jar {
+	return cookies.Jar{Dir: filepath.Join(cfg.DataDir, "cookies")}
+}
+
+func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, store *jobstore.JSONL) int {
+	var started, stopping atomic.Bool
+	staging := filepath.Join(cfg.DataDir, "staging")
+	tracked := &trackedStore{store: store}
+	manager, err := jobs.New(ctx, jobs.Deps{
+		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv)},
+		Stager:            files.Staging{Root: staging},
+		Publisher:         files.Publisher{DataDir: cfg.DataDir},
+		Store:             tracked,
+		Cookies:           jarFor(cfg),
+		FreeSpace:         files.FreeSpace,
+		DataDir:           cfg.DataDir,
+		VideoDir:          cfg.VideoDir,
+		AudioDir:          cfg.AudioDir,
+		VideoTemplate:     cfg.VideoTemplate,
+		AudioTemplate:     cfg.AudioTemplate,
+		RestrictFilenames: cfg.RestrictFilenames,
+		DenoPath:          tools.Deno,
+		MaxConcurrent:     cfg.MaxConcurrent,
+		MaxQueued:         cfg.MaxQueued,
+		JobTimeout:        cfg.JobTimeout,
+		StagingTTL:        cfg.StagingTTL,
+		MinFreeSpace:      cfg.MinFreeSpace,
+		MaxFilesize:       cfg.MaxFilesize,
+		Now:               time.Now,
+		NewID:             newUUID,
+		Logger:            e.Log,
+	})
+	if err != nil {
+		e.Log.ErrorContext(ctx, "job recovery failed", slog.Any(logKeyErr, err))
+		return 1
+	}
+	folders := &folderCheck{
+		folders: []folder{
+			{"YTDLPARR_DATA_DIR", cfg.DataDir},
+			{"YTDLPARR_VIDEO_DIR", cfg.VideoDir},
+			{"YTDLPARR_AUDIO_DIR", cfg.AudioDir},
+		},
+		probe: config.CheckFolder,
+		now:   time.Now,
+		every: folderCheckEvery,
+		log:   e.Log,
+	}
+	handler := httpapi.New(httpapi.Deps{
+		Jobs: manager,
+		Info: httpapi.Info{
+			Version: e.Version, Commit: vcsRevision(), GoVersion: runtime.Version(),
+			YtDlp: tools.YtDlpVersion, Ffmpeg: tools.FfmpegVersion, Deno: tools.DenoVersion,
+			VideoDir: cfg.VideoDir, AudioDir: cfg.AudioDir,
+			MaxQueued: cfg.MaxQueued, MaxFilesize: cfg.MaxFilesize,
+		},
+		UI:           web.FS(),
+		AllowedHosts: cfg.AllowedHosts,
+		FileRoots:    []string{staging, cfg.VideoDir, cfg.AudioDir},
+		DataDir:      cfg.DataDir,
+		Ready: httpapi.ReadyChecks{
+			{Name: "startup", Check: func(context.Context) error { return unless(started.Load(), errStarting) }},
+			{Name: "shutdown", Check: func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }},
+			{Name: "folders", Check: folders.check},
+			{Name: "job-store", Check: tracked.check},
+		},
+		Logger: e.Log,
+		Now:    time.Now,
+	})
+
+	srv := newHTTPServer(ctx, handler, e.Log)
+	ln, err := e.Listen(ctx, ":"+strconv.Itoa(cfg.Port))
+	if err != nil {
+		e.Log.ErrorContext(ctx, "listen failed", slog.Any(logKeyErr, err))
+		_ = manager.Shutdown(context.WithoutCancel(ctx))
+		return 1
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	started.Store(true)
+	e.Log.InfoContext(ctx, "listening", slog.String(logKeyAddr, ln.Addr().String()), slog.String(logKeyVersion, e.Version))
+
+	code := 0
+	select {
+	case <-ctx.Done():
+		e.Log.InfoContext(ctx, "shutting down")
+	case err := <-served:
+		e.Log.ErrorContext(ctx, "server stopped", slog.Any(logKeyErr, err))
+		code = 1
+	}
+	stopping.Store(true)
+
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := manager.Shutdown(shutdownCtx); err != nil {
+		e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
+		code = 1
+	}
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		e.Log.ErrorContext(shutdownCtx, "http server did not stop in time", slog.Any(logKeyErr, err))
+		code = 1
+	}
+	e.Log.InfoContext(shutdownCtx, "stopped")
+	return code
+}
+
+func listenTCP(ctx context.Context, address string) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+}
+
+func newHTTPServer(ctx context.Context, handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
+	}
+}
+
+func unless(ok bool, err error) error {
+	if ok {
+		return nil
+	}
+	return err
+}
+
+func each(err error) []error {
+	if m, ok := errors.AsType[multiError](err); ok {
+		return m.Unwrap()
+	}
+	return []error{err}
+}
+
+func childEnv(getenv func(string) string) []string {
+	var env []string
+	for _, k := range childEnvKeys {
+		if v := getenv(k); v != "" {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
+}
+
+func vcsRevision() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			return s.Value
+		}
+	}
+	return ""
+}
