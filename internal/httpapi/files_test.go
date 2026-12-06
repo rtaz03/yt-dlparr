@@ -113,6 +113,20 @@ func TestGetJobFileProblems(t *testing.T) {
 		requireProblem(t, w, http.StatusGone)
 		assert.NotContains(t, w.Body.String(), "secret")
 	})
+	t.Run("inside the cookies folder", func(t *testing.T) {
+		data := t.TempDir()
+		cookie := filepath.Join(data, "cookies", "job.txt")
+		require.NoError(t, os.MkdirAll(filepath.Dir(cookie), 0o700))
+		require.NoError(t, os.WriteFile(cookie, []byte("secret-cookie"), 0o600))
+		h := newHarness(t, func(d *Deps) {
+			d.DataDir = data
+			d.FileRoots = []string{data}
+		})
+		h.jobs.paths[jobID+"/"+fileID] = cookie
+		w := h.get(fileURL)
+		requireProblem(t, w, http.StatusGone)
+		assert.NotContains(t, w.Body.String(), "secret-cookie")
+	})
 	t.Run("a folder is not a file", func(t *testing.T) {
 		h, root := fileHarness(t, "a.mp3", []byte("x"))
 		h.jobs.paths[jobID+"/"+fileID] = filepath.Join(root, "Music")

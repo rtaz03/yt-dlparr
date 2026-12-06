@@ -25,13 +25,17 @@ const tempSuffix = ".yt-dlparr-tmp"
 const maxTempPrefix = 200
 
 type Publisher struct {
-	Link func(oldname, newname string) error
+	DataDir string
+	Link    func(oldname, newname string) error
+	SyncDir func(dir string) error
 }
 
 func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
-	link := p.Link
-	if link == nil {
-		link = os.Link
+	if p.Link == nil {
+		p.Link = os.Link
+	}
+	if p.SyncDir == nil {
+		p.SyncDir = syncDir
 	}
 
 	info, err := os.Lstat(stagingDir)
@@ -60,7 +64,7 @@ func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
 	}
 
 	subdir, name := filepath.Dir(rel), filepath.Base(rel)
-	destDir, err := makeDestDir(saveDir, subdir)
+	destDir, err := p.makeDestDir(saveDir, subdir)
 	if err != nil {
 		return "", fmt.Errorf("publish: %w", err)
 	}
@@ -70,15 +74,15 @@ func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
 
 	for n := 1; n <= maxSuffix; n++ {
 		final := suffixed(name, n)
-		err := link(src, filepath.Join(destDir, final))
+		err := p.Link(src, filepath.Join(destDir, final))
 		switch {
 		case err == nil:
-			finish(src, destDir)
+			p.finish(src, destDir)
 			return filepath.Join(subdir, final), nil
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := viaTemp(link, src, destDir, name)
+			final, err := p.viaTemp(src, destDir, name)
 			if err != nil {
 				return "", fmt.Errorf("publish: %w", err)
 			}
@@ -90,7 +94,7 @@ func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
 	return "", fmt.Errorf("publish: %s: %w", rel, ErrNoFreeName)
 }
 
-func viaTemp(link func(string, string) error, src, destDir, name string) (string, error) {
+func (p Publisher) viaTemp(src, destDir, name string) (string, error) {
 	tmp, err := copyToTemp(src, destDir, name)
 	if err != nil {
 		return "", err
@@ -102,10 +106,11 @@ func viaTemp(link func(string, string) error, src, destDir, name string) (string
 		final := suffixed(name, n)
 		dest := filepath.Join(destDir, final)
 		if !refused {
-			err := link(tmp, dest)
+			err := p.Link(tmp, dest)
 			switch {
 			case err == nil:
-				finish(src, destDir)
+				_ = os.Remove(tmp)
+				p.finish(src, destDir)
 				return final, nil
 			case errors.Is(err, syscall.EEXIST):
 				continue
@@ -130,7 +135,7 @@ func viaTemp(link func(string, string) error, src, destDir, name string) (string
 			_ = os.Remove(dest)
 			return "", err
 		}
-		finish(src, destDir)
+		p.finish(src, destDir)
 		return final, nil
 	}
 	return "", ErrNoFreeName
@@ -169,15 +174,24 @@ func copyToTemp(src, destDir, name string) (path string, err error) {
 	return out.Name(), nil
 }
 
-func finish(src, destDir string) {
-	if d, err := os.Open(destDir); err == nil { //nolint:gosec // destDir is contained in the save folder
-		_ = d.Sync()
-		_ = d.Close()
-	}
+func (p Publisher) finish(src, destDir string) {
+	_ = p.SyncDir(destDir)
 	_ = os.Remove(src)
 }
 
-func makeDestDir(saveDir, subdir string) (string, error) {
+func syncDir(dir string) error {
+	d, err := os.Open(dir) //nolint:gosec // dir is contained in the save folder
+	if err != nil {
+		return err
+	}
+	serr := d.Sync()
+	return errors.Join(serr, d.Close())
+}
+
+func (p Publisher) makeDestDir(saveDir, subdir string) (string, error) {
+	if InCookies(p.DataDir, saveDir) {
+		return "", fmt.Errorf("%w: %s", ErrCookiesFolder, saveDir)
+	}
 	cur := saveDir
 	if subdir != "." {
 		for part := range strings.SplitSeq(subdir, string(filepath.Separator)) {
@@ -185,6 +199,9 @@ func makeDestDir(saveDir, subdir string) (string, error) {
 			resolved, err := Contained(saveDir, cur)
 			if err != nil {
 				return "", err
+			}
+			if InCookies(p.DataDir, resolved) {
+				return "", fmt.Errorf("%w: %s", ErrCookiesFolder, cur)
 			}
 			err = os.Mkdir(resolved, 0o755) //nolint:gosec // save folders are shared with media servers, 0755 by design
 			switch {

@@ -37,15 +37,17 @@ type Deps struct {
 	UI           fs.FS
 	AllowedHosts []string
 	FileRoots    []string
+	DataDir      string
 	Ready        ReadyChecks
 	Logger       *slog.Logger
 }
 
 type server struct {
 	api.ServerInterface
-	jobs  JobService
-	roots []string
-	hooks errorHooks
+	jobs    JobService
+	roots   []string
+	dataDir string
+	hooks   errorHooks
 }
 
 func New(d Deps) http.Handler {
@@ -62,7 +64,7 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 		RequestErrorHandlerFunc:  hooks.requestError,
 		ResponseErrorHandlerFunc: hooks.responseError,
 	})
-	s := &server{ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, hooks: hooks}
+	s := &server{ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks}
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: hooks.paramError})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

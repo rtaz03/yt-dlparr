@@ -62,3 +62,30 @@ func resolve(path string) (string, error) {
 	}
 	return filepath.Join(realParent, filepath.Base(path)), nil
 }
+
+var ErrCookiesFolder = errors.New("path is in the cookies folder")
+
+const cookiesFolder = "cookies"
+
+func InCookies(dataDir, path string) bool {
+	if dataDir == "" {
+		return false
+	}
+	cookies, err := realPath(filepath.Join(dataDir, cookiesFolder))
+	if err != nil {
+		return true
+	}
+	p, err := realPath(path)
+	if err != nil {
+		return true
+	}
+	return within(cookies, p)
+}
+
+func realPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return resolve(abs)
+}

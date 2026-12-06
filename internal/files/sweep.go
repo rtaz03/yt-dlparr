@@ -11,7 +11,7 @@ const tempPattern = ".*" + tempSuffix
 
 func Sweep(dataDir string, saveDirs ...string) error {
 	var errs []error
-	for _, name := range []string{"staging", "cookies"} {
+	for _, name := range []string{"staging", cookiesFolder} {
 		if err := os.RemoveAll(filepath.Join(dataDir, name)); err != nil {
 			errs = append(errs, err)
 		}

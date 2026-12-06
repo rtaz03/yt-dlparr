@@ -277,3 +277,83 @@ func TestPublishEscapesAreNotContained(t *testing.T) {
 	_, err := files.Publisher{}.Publish(filepath.Join(f.staging, "..", "..", "secret"), f.staging, f.save)
 	require.ErrorIs(t, err, files.ErrNotContained)
 }
+
+func TestPublishRemovesTheTempCopyBeforeSyncingTheFolder(t *testing.T) {
+	for name, fromTemp := range map[string]error{"link": nil, "rename": syscall.EPERM} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, "Title.mp3")
+			l := &linkFunc{staged: f.staged, fromStaged: syscall.EXDEV, fromTemp: fromTemp}
+			var synced []string
+			sync := func(dir string) error {
+				assertNoTemp(t, dir)
+				assert.True(t, exists(t, f.staged), "staged file removed before the folder sync")
+				synced = append(synced, dir)
+				return nil
+			}
+			_, err := files.Publisher{Link: l.link, SyncDir: sync}.Publish(f.staged, f.staging, f.save)
+			require.NoError(t, err)
+			assert.Equal(t, []string{f.save}, synced)
+			assert.False(t, exists(t, f.staged), "staged file not removed")
+		})
+	}
+}
+
+func TestPublishRefusesTheCookiesFolder(t *testing.T) {
+	tests := []struct {
+		name string
+		save func(t *testing.T, f fixture) string
+		rel  string
+	}{
+		{"save folder is the cookies folder", func(_ *testing.T, f fixture) string {
+			return filepath.Join(f.base, "data", "cookies")
+		}, "Title.mp3"},
+		{"save folder is inside the cookies folder", func(_ *testing.T, f fixture) string {
+			return filepath.Join(f.base, "data", "cookies", "inner")
+		}, "Title.mp3"},
+		{"save subfolder inside the cookies folder", func(_ *testing.T, f fixture) string {
+			return filepath.Join(f.base, "data")
+		}, filepath.Join("cookies", "Title.mp3")},
+		{"save folder symlinks to the cookies folder", func(t *testing.T, f fixture) string {
+			t.Helper()
+			link := filepath.Join(f.base, "link")
+			symlink(t, filepath.Join(f.base, "data", "cookies"), link)
+			return link
+		}, "Title.mp3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, tt.rel)
+			cookies := filepath.Join(f.base, "data", "cookies")
+			require.NoError(t, os.MkdirAll(filepath.Join(cookies, "inner"), 0o700))
+			_, err := files.Publisher{DataDir: filepath.Join(f.base, "data")}.Publish(f.staged, f.staging, tt.save(t, f))
+			require.ErrorIs(t, err, files.ErrCookiesFolder)
+			assert.True(t, exists(t, f.staged), "staged file removed after a refusal")
+			entries, err := os.ReadDir(filepath.Join(cookies, "inner"))
+			require.NoError(t, err)
+			assert.Empty(t, entries)
+			entries, err = os.ReadDir(cookies)
+			require.NoError(t, err)
+			assert.Len(t, entries, 1)
+		})
+	}
+}
+
+func TestInCookies(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	data := filepath.Join(base, "data")
+	require.NoError(t, os.MkdirAll(filepath.Join(data, "cookies"), 0o700))
+	symlink(t, filepath.Join(data, "cookies"), filepath.Join(base, "link"))
+	for p, want := range map[string]bool{
+		filepath.Join(data, "cookies"):                   true,
+		filepath.Join(data, "cookies", "job.txt"):        true,
+		filepath.Join(data, "staging", "..", "cookies"):  true,
+		filepath.Join(base, "link", "job.txt"):           true,
+		filepath.Join(data, "staging", "job", "a.mp3"):   false,
+		filepath.Join(data, "cookies-not", "a.mp3"):      false,
+		filepath.Join(base, "elsewhere", "cookies", "x"): false,
+	} {
+		assert.Equal(t, want, files.InCookies(data, p), p)
+	}
+	assert.False(t, files.InCookies("", filepath.Join(data, "cookies", "x")))
+}

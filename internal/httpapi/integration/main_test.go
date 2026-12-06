@@ -80,7 +80,7 @@ func startServer(t *testing.T) env {
 	m := jobs.New(t.Context(), jobs.Deps{
 		Runner:        ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
 		Stager:        files.Staging{Root: staging},
-		Publisher:     files.Publisher{},
+		Publisher:     files.Publisher{DataDir: e.dataDir},
 		Store:         jobstore.NewMemory(),
 		DataDir:       e.dataDir,
 		VideoDir:      e.videoDir,
@@ -98,6 +98,7 @@ func startServer(t *testing.T) env {
 		Jobs:      m,
 		Info:      httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
 		FileRoots: []string{staging, e.videoDir, e.audioDir},
+		DataDir:   e.dataDir,
 		Ready:     httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
 	}))
 	t.Cleanup(srv.Close)

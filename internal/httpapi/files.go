@@ -30,7 +30,7 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 		return
 	}
 
-	f, err := openContained(s.roots, p)
+	f, err := openContained(s.roots, s.dataDir, p)
 	if err != nil {
 		s.hooks.log.WarnContext(r.Context(), "file not served", slog.String(logKeyPath, r.URL.Path), slog.Any(logKeyErr, err))
 		writeMissing(w)
@@ -54,13 +54,16 @@ func writeMissing(w http.ResponseWriter) {
 	})
 }
 
-func openContained(roots []string, p string) (*os.File, error) {
+func openContained(roots []string, dataDir, p string) (*os.File, error) {
+	if files.InCookies(dataDir, p) {
+		return nil, files.ErrCookiesFolder
+	}
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
 		resolved, err := files.Contained(root, p)
-		if err != nil {
+		if err != nil || files.InCookies(dataDir, resolved) {
 			continue
 		}
 		realRoot, err := files.Contained(root, root)
