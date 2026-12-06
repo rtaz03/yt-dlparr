@@ -17,14 +17,15 @@ You implement one task from an approved phase plan in `.agents/plans/`. Paths be
 - Follow the contracts exactly: [HTTP API](../plans/2026-12-06-yt-dlparr-design.md#http-api), [Job](../plans/2026-12-06-yt-dlparr-design.md#job), [Options](../plans/2026-12-06-yt-dlparr-design.md#options), [Argv](../plans/2026-12-06-yt-dlparr-design.md#argv), [Files and storage](../plans/2026-12-06-yt-dlparr-design.md#files-and-storage), [Cookies](../plans/2026-12-06-yt-dlparr-design.md#cookies), [Security](../plans/2026-12-06-yt-dlparr-design.md#security).
 - Keep the Go options type and the web form in sync, field for field.
 - Never let cookie text reach a job, the job map, a response, an event, a log line, an error, a served or published file, or a browser job record (records keep `useCookies` only).
-- If a decision or contract changes, update the design in place and say so in the report. Do not edit a phase plan.
+- If a decision or contract changes, update the design in place and say so in the report, unless your brief says other implementers are running in parallel: then report the exact design text instead, and the coordinator applies it. Do not edit a phase plan.
+- Never widen or silence a boundary linter (`depguard`, `forbidigo`, `gomoddirectives`, `gomodguard_v2`, `nolintlint`) to make your code pass; stop and report it as an owner decision.
 - Follow the privacy rule in `AGENTS.md`: no names other than `rtaz03`, no home-directory paths.
 - Do not commit, push or change global git config. Put temporary files in the session scratchpad, not the repo.
 
 ## Done means
 
 - Every test the task lists exists and passes.
-- The task's Verify steps pass, and `just check` is green once the other tasks it depends on have landed.
+- The task's Verify steps pass, and `just check` is green once the other tasks it depends on have landed. Run it twice in a row: the second run catches tools that read their own output folders and caches that hide a clean-clone failure.
 - The design matches what was built.
 
 ## Report

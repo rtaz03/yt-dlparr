@@ -60,6 +60,7 @@ See the design's [Repository layout](.agents/plans/2026-12-06-yt-dlparr-design.m
 
 1. Each phase starts with a plan from the `write-phase-plan` skill, which the owner approves.
 2. Implementers (`implementer` agent) take one task each, test first, and report in its fixed format.
-3. The phase ends with the `end-of-phase` skill: reviewers, one fix pass, `just check`, privacy checks, a commit with the owner's go-ahead, and a retrospective.
+3. The phase ends with the `end-of-phase` skill: reviewers, one fix pass, `just check` (twice, and on a clean clone), privacy checks, a commit with the owner's go-ahead, and a retrospective.
+4. When implementers run in parallel, only the coordinator edits the design; implementers report the design text they need.
 
 Agents: `implementer`, `code-reviewer`, `security-reviewer`, `docs-reviewer`, `ui-reviewer`, `researcher`. Skills: `write-phase-plan`, `end-of-phase`, `add-option`, `add-convention`, `ui-check`.
