@@ -1,0 +1,5 @@
+{"ms": 0, "fd": 2, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":null,\"total\":null,\"estimate\":null,\"speed\":null,\"eta\":null,\"frag\":1,\"frags\":4,\"format\":\"140\"}"}
+{"ms": 30, "fd": 2, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":4096,\"total\":null,\"estimate\":8192,\"speed\":null,\"eta\":null,\"frag\":2,\"frags\":4,\"format\":\"140\"}"}
+{"ms": 60, "fd": 2, "line": "YTDLPARR_P {\"status\":\"finished\",\"downloaded\":8192,\"total\":8192,\"estimate\":null,\"speed\":null,\"eta\":null,\"frag\":4,\"frags\":4,\"format\":\"140\"}"}
+{"ms": 70, "fd": 1, "line": "YTDLPARR_F \"{{STAGING}}/Stderr Progress [ccccccccccc].m4a\""}
+{"exit": 0}

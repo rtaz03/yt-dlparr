@@ -1,0 +1,4 @@
+{"ms": 0, "fd": 1, "line": "YTDLPARR_P {\"status\":\"finished\",\"downloaded\":2048,\"total\":2048,\"estimate\":null,\"speed\":null,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
+{"ms": 10, "fd": 1, "line": "YTDLPARR_F \"{{STAGING}}/First Video [aaaaaaaaaaa].mp3\""}
+{"ms": 20, "fd": 1, "line": "YTDLPARR_F \"{{STAGING}}/Second Video [bbbbbbbbbbb].mp3\""}
+{"exit": 101}
