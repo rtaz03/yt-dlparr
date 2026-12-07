@@ -306,3 +306,66 @@ func TestDeleteWhileSavingIsAConflict(t *testing.T) {
 	require.NoError(t, h.m.Delete(ctx, id))
 	assert.FileExists(t, filepath.Join(h.audioDir, stagedName), "delete never touches a saved file")
 }
+
+var errProbe = errors.New("probe refused")
+
+type writeGatedJar struct {
+	jobs.CookieJar
+	entered  chan struct{}
+	proceed  chan struct{}
+	writing  atomic.Int32
+	overlaps atomic.Int32
+}
+
+func (g *writeGatedJar) Write(id, text string) error {
+	g.writing.Add(1)
+	defer g.writing.Add(-1)
+	g.entered <- struct{}{}
+	<-g.proceed
+	return g.CookieJar.Write(id, text)
+}
+
+func (g *writeGatedJar) Sweep() error {
+	if g.writing.Load() > 0 {
+		g.overlaps.Add(1)
+	}
+	return g.CookieJar.Sweep()
+}
+
+func TestShutdownWaitsForACreateSavingCookies(t *testing.T) {
+	g := &writeGatedJar{entered: make(chan struct{}, 1), proceed: make(chan struct{})}
+	h := newHarness(t, succeed(), func(d *jobs.Deps) {
+		g.CookieJar = d.Cookies
+		d.Cookies = g
+		d.FreeSpace = func(string) (uint64, error) {
+			if g.writing.Load() > 0 {
+				return 0, errProbe
+			}
+			return 1, nil
+		}
+	})
+	ctx := t.Context()
+
+	created := make(chan error, 1)
+	go func() {
+		_, err := h.m.Create(ctx, testURL, cookiesOptions(), validCookies)
+		created <- err
+	}()
+	<-g.entered
+
+	shut := make(chan error, 1)
+	go func() { shut <- h.m.Shutdown(ctx) }()
+	for {
+		_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+		if errors.Is(err, jobs.ErrShuttingDown) {
+			break
+		}
+		require.ErrorIs(t, err, errProbe)
+	}
+	close(g.proceed)
+
+	require.ErrorIs(t, <-created, jobs.ErrShuttingDown)
+	require.NoError(t, <-shut)
+	assert.Zero(t, g.overlaps.Load(), "shutdown swept the cookies folder while a create was writing to it")
+	assertNoCookies(t, h)
+}

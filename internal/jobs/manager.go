@@ -190,10 +190,14 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 
 	m.mu.Lock()
 	err = m.admitLocked()
+	if err == nil {
+		m.wg.Add(1)
+	}
 	m.release()
 	if err != nil {
 		return Job{}, err
 	}
+	defer m.wg.Done()
 	if err := m.checkFreeSpace(ctx, o); err != nil {
 		return Job{}, err
 	}
@@ -214,8 +218,6 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 		return Job{}, err
 	}
 	evicted, didEvict := m.evictLocked()
-	m.wg.Add(1)
-	defer m.wg.Done()
 	e := &entry{rec: Record{
 		ID:        id,
 		URL:       url,
