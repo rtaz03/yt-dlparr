@@ -34,6 +34,5 @@ export YTDLPARR_ALLOWED_HOSTS=127.0.0.1
 export YTDLPARR_DATA_DIR="$dir/data"
 export YTDLPARR_VIDEO_DIR="$dir/video"
 export YTDLPARR_AUDIO_DIR="$dir/audio"
-export YTDLPARR_VIDEO_TEMPLATE="%(title)s [%(id)s].%(ext)s"
 export YTDLPARR_AUDIO_TEMPLATE="Music/%(title)s [%(id)s].%(ext)s"
 exec "$root/bin/yt-dlparr"
