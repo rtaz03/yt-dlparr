@@ -450,8 +450,15 @@ func (m *Manager) logFinished(e *entry, attrs ...any) {
 
 func (m *Manager) requeue(id string) {
 	m.mu.Lock()
-	defer m.unlock(m.ctx)
 	e := m.jobs[id]
+	if e.cancelAsked {
+		useCookies := e.rec.Options.UseCookies
+		m.release()
+		m.removeCookies(id, useCookies)
+		m.finish(id, StateCancelled, failure{})
+		return
+	}
+	defer m.unlock(m.ctx)
 	e.rec.State = StateQueued
 	e.rec.Phase = nil
 	e.rec.StartedAt = nil

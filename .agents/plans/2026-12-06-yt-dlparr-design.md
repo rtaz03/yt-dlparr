@@ -255,7 +255,7 @@ States and transitions; anything else is a 409:
 | From | To | Trigger |
 | --- | --- | --- |
 | `queued` | `running` | A worker is free. |
-| `queued` | `cancelled` | Cancel. |
+| `queued` | `cancelled` | Cancel. The cookies file is removed first; a second cancel arriving meanwhile returns the job unchanged, as `queued`, with 200, and the cancelled state follows. |
 | `running` | `cancelled` | Cancel is a request: the process group is signalled and the job stays `running` until it exits, then becomes `cancelled` unless it already reached `completed` or `failed`, which stand; a cancel wins until `saving` starts, even when yt-dlp has already exited successfully. During `saving` the cancel waits for the publish to finish (a local move), so a published file is never half-cancelled. The staging folder is deleted. One `job` event at the final state. |
 | `running` | `completed` | Exit 0 or 101 (see Argv), exactly one file reported, publish succeeded. |
 | `running` | `failed` | Non-zero exit, timeout, stall, publish error or a second file reported. |

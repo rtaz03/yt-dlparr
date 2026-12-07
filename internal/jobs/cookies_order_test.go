@@ -143,7 +143,10 @@ func TestCookiesAreGoneBeforeTheJobEnds(t *testing.T) {
 			h.create(t, audioOptions())
 			b.wait(t)
 			id := createWithCookies(t, h)
-			go func() { _, _ = h.m.Cancel(context.WithoutCancel(t.Context()), id) }()
+			go func() {
+				_, err := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+				assert.NoError(t, err)
+			}()
 			return h, g, id
 		}},
 		{"cancelled while running", jobs.StateCancelled, func(t *testing.T) (*harness, *gatedJar, string) {
@@ -274,7 +277,8 @@ func TestCancelWhileAQueuedCancelRemovesCookies(t *testing.T) {
 	id := createWithCookies(t, h)
 	first := make(chan jobs.Job, 1)
 	go func() {
-		j, _ := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+		j, err := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+		assert.NoError(t, err)
 		first <- j
 	}()
 	g.await(t)
@@ -291,10 +295,51 @@ func TestCancelWhileAQueuedCancelRemovesCookies(t *testing.T) {
 	case again := <-second:
 		assert.Equal(t, jobs.StateQueued, again.State)
 	case <-time.After(waitFor):
-		require.FailNow(t, "a second cancel waits for the first one's cookies removal")
+		require.FailNow(t, "a second cancel returns without waiting for the first one's cookies removal")
 	}
 	release()
 
 	assert.Equal(t, jobs.StateCancelled, (<-first).State)
 	assert.Equal(t, []string{"queued", "cancelled"}, h.flushedPuts(t, id))
+}
+
+type gatedStager struct {
+	jobs.Stager
+	entered chan string
+	proceed chan struct{}
+}
+
+func (g *gatedStager) Remove(id string) error {
+	g.entered <- id
+	<-g.proceed
+	return g.Stager.Remove(id)
+}
+
+func TestRequeueWithAPendingCancelEndsCancelled(t *testing.T) {
+	var g *gatedStager
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) {
+		g = &gatedStager{Stager: d.Stager, entered: make(chan string, 16), proceed: make(chan struct{})}
+		d.Stager = g
+	})
+	id := createWithCookies(t, h)
+	b.wait(t)
+	done := make(chan error, 1)
+	go func() { done <- h.m.Shutdown(context.WithoutCancel(t.Context())) }()
+	select {
+	case got := <-g.entered:
+		assert.Equal(t, id, got)
+	case <-time.After(waitFor):
+		require.FailNow(t, "the worker never reached requeue")
+	}
+
+	_, err := h.m.Cancel(t.Context(), id)
+	require.NoError(t, err)
+	close(g.proceed)
+	require.NoError(t, <-done)
+
+	j, err := h.m.Get(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateCancelled, j.State, "a cancel that lands before the requeue is honoured")
+	assert.NoFileExists(t, cookiePath(h, id))
 }
