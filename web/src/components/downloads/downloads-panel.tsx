@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { useJobsState } from "@/lib/jobs-context.tsx";
 import { useCardActions } from "./card-actions.ts";
-import { jobTitle } from "./format.ts";
+import { jobTitle, stepLabel } from "./format.ts";
 import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
 import { ResizeHandle, usePanelWidth } from "./resize-handle.tsx";
 
@@ -56,21 +56,31 @@ const stateLabel: Record<JobState, string> = {
   cancelled: "Cancelled",
 };
 
-/** The jobs whose state changed since the last render, as one sentence each. */
+type Seen = { state: JobState; step: string | undefined };
+
+/**
+ * The jobs whose state or step changed since the last render, as one
+ * sentence each. Percentages are never announced.
+ */
 function useStateChanges(jobs: Job[]): string {
-  const last = useRef(new Map<string, JobState>());
+  const last = useRef(new Map<string, Seen>());
   const [line, setLine] = useState("");
   useEffect(() => {
     const changed: string[] = [];
     for (const j of jobs) {
       const prev = last.current.get(j.id);
-      if (prev !== undefined && prev !== j.state) {
-        changed.push(
-          `${jobTitle(j.url, j.files, j.meta)}: ${stateLabel[j.state]}.`,
-        );
+      const step = j.progress?.step;
+      const title = jobTitle(j.url, j.files, j.meta);
+      if (prev === undefined) continue;
+      if (prev.state !== j.state) {
+        changed.push(`${title}: ${stateLabel[j.state]}.`);
+      } else if (step !== undefined && prev.step !== step) {
+        changed.push(`${title}: ${stepLabel(step)}.`);
       }
     }
-    last.current = new Map(jobs.map((j) => [j.id, j.state]));
+    last.current = new Map(
+      jobs.map((j) => [j.id, { state: j.state, step: j.progress?.step }]),
+    );
     if (changed.length > 0) setLine(changed.join(" "));
   }, [jobs]);
   return line;

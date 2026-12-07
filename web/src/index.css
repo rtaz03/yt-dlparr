@@ -16,6 +16,7 @@
  */
 
 @theme inline {
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
   --color-glow: var(--glow);
@@ -148,6 +149,15 @@
         transparent 72%
       ),
       var(--background);
+  }
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
   }
 }
 

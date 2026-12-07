@@ -153,3 +153,69 @@ export function savedLocation(folder: string | null, savedPath: string) {
   if (!folder) return savedPath;
   return `${folder.replace(/\/+$/, "")}/${savedPath}`;
 }
+
+type Step = Progress["step"];
+
+const stepLabels: Record<Step, string> = {
+  "download-video": "Downloading video",
+  "download-audio": "Downloading audio",
+  download: "Downloading",
+  merge: "Merging video and audio",
+  "extract-audio": "Extracting audio",
+  "embed-thumbnail": "Embedding thumbnail",
+  "embed-metadata": "Embedding metadata",
+  sponsorblock: "Applying SponsorBlock",
+  "embed-subtitles": "Embedding subtitles",
+  convert: "Converting",
+  save: "Saving to server",
+  other: "Processing",
+};
+
+const doneLabels: Partial<Record<Step, string>> = {
+  merge: "merged",
+  "extract-audio": "audio extracted",
+  "embed-thumbnail": "thumbnail embedded",
+  "embed-metadata": "metadata embedded",
+  sponsorblock: "SponsorBlock applied",
+  "embed-subtitles": "subtitles embedded",
+  convert: "converted",
+};
+
+export function isDownloadStep(step: Step): boolean {
+  return step === "download" || step.startsWith("download-");
+}
+
+/** What the job is doing now, in words: "Merging video and audio". */
+export function stepLabel(step: Step): string {
+  return stepLabels[step];
+}
+
+/** The step, plus yt-dlp's retry: "Downloading video · Retrying (2/3)". */
+export function stepHeadline(p: Progress): string {
+  const label = stepLabel(p.step);
+  return p.retry
+    ? `${label} · Retrying (${p.retry.attempt}/${p.retry.max})`
+    : label;
+}
+
+/** The line under the bar: speed and time left while downloading, else the step's percent. */
+export function stepDetail(p: Progress): string {
+  if (isDownloadStep(p.step)) return progressLine(p);
+  return p.stepPercent === null ? "" : percentText(p.stepPercent);
+}
+
+/** Finished steps, collapsed: "Downloaded 7 GB · merged". */
+export function doneSummary(p: Progress): string | null {
+  const parts: string[] = [];
+  if (p.doneSteps.some(isDownloadStep)) {
+    parts.push(
+      p.doneBytes > 0 ? `Downloaded ${formatBytes(p.doneBytes)}` : "Downloaded",
+    );
+  }
+  for (const step of p.doneSteps) {
+    const label = doneLabels[step];
+    if (label) parts.push(label);
+  }
+  const line = parts.join(" · ");
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : null;
+}

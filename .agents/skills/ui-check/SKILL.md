@@ -27,7 +27,7 @@ Every state in the [Design brief](../../plans/2026-12-06-yt-dlparr-design.md#des
 - Empty form, and the phone layout with no save folders (switches hidden).
 - Advanced options open on each tab; cookies loaded; the cookies dialog; a control disabled with a reason (thumbnail with WAV).
 - A URL validation error.
-- Downloads panel: empty, queued, downloading with progress, done, failed with yt-dlp's error, expired.
+- Downloads panel: empty, queued, downloading with progress, merging with an estimate, extracting audio (indeterminate), retrying, done, failed with yt-dlp's error, expired.
 
 ## Then
 

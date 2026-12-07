@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Progress } from "@/api/client.ts";
 import {
+  doneSummary,
   formatBytes,
   formatDuration,
   formatEta,
@@ -11,6 +12,9 @@ import {
   progressValueText,
   savedLocation,
   sourceLine,
+  stepDetail,
+  stepHeadline,
+  stepLabel,
 } from "./format.ts";
 
 const p: Progress = {
@@ -239,5 +243,102 @@ describe("savedLocation", () => {
 
   it("shows the relative path when the folder isn't known", () => {
     expect(savedLocation(null, "Song.mp3")).toBe("Song.mp3");
+  });
+});
+
+describe("stepLabel", () => {
+  it.each<[Progress["step"], string]>([
+    ["download-video", "Downloading video"],
+    ["download-audio", "Downloading audio"],
+    ["download", "Downloading"],
+    ["merge", "Merging video and audio"],
+    ["extract-audio", "Extracting audio"],
+    ["embed-thumbnail", "Embedding thumbnail"],
+    ["embed-metadata", "Embedding metadata"],
+    ["sponsorblock", "Applying SponsorBlock"],
+    ["embed-subtitles", "Embedding subtitles"],
+    ["convert", "Converting"],
+    ["save", "Saving to server"],
+    ["other", "Processing"],
+  ])("%s reads %s", (step, want) => {
+    expect(stepLabel(step)).toBe(want);
+  });
+});
+
+describe("stepHeadline", () => {
+  it("names the step", () => {
+    expect(stepHeadline({ ...p, step: "merge" })).toBe(
+      "Merging video and audio",
+    );
+  });
+
+  it("adds yt-dlp's retry", () => {
+    expect(
+      stepHeadline({
+        ...p,
+        step: "download-video",
+        retry: { attempt: 2, max: 3 },
+      }),
+    ).toBe("Downloading video · Retrying (2/3)");
+  });
+});
+
+describe("stepDetail", () => {
+  it("shows speed and time left while downloading", () => {
+    expect(stepDetail(p)).toBe("62% · 8.4 MB/s · 30 s left");
+  });
+
+  it("shows only the step's percent for a measured step", () => {
+    expect(stepDetail({ ...p, step: "merge", stepPercent: 41.6 })).toBe("42%");
+  });
+
+  it("is empty for a step that can't be measured", () => {
+    expect(stepDetail({ ...p, step: "extract-audio", stepPercent: null })).toBe(
+      "",
+    );
+  });
+});
+
+describe("doneSummary", () => {
+  it("is null before any step finished", () => {
+    expect(doneSummary(p)).toBeNull();
+  });
+
+  it("collapses the downloads into their bytes, then lists the other steps", () => {
+    expect(
+      doneSummary({
+        ...p,
+        doneSteps: [
+          "download-video",
+          "download-audio",
+          "merge",
+          "embed-metadata",
+          "embed-thumbnail",
+        ],
+        doneBytes: 7_000_000_000,
+      }),
+    ).toBe("Downloaded 7 GB · merged · metadata embedded · thumbnail embedded");
+  });
+
+  it("names each kind of finished step", () => {
+    expect(
+      doneSummary({
+        ...p,
+        doneSteps: [
+          "extract-audio",
+          "sponsorblock",
+          "embed-subtitles",
+          "convert",
+        ],
+      }),
+    ).toBe(
+      "Audio extracted · SponsorBlock applied · subtitles embedded · converted",
+    );
+  });
+
+  it("says Downloaded without a size when none is known", () => {
+    expect(doneSummary({ ...p, doneSteps: ["download"], doneBytes: 0 })).toBe(
+      "Downloaded",
+    );
   });
 });

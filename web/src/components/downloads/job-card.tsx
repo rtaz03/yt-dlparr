@@ -5,14 +5,18 @@ import { fileUrl, type Job, type Progress } from "@/api/client.ts";
 import type { JobMeta } from "@/api/gen/api.schemas.ts";
 import type { HistoryRecord } from "@/lib/history.ts";
 import {
+  doneSummary,
   formatBytes,
+  isDownloadStep,
   jobTitle,
   optionsSummary,
   originalPage,
-  progressLine,
   progressValueText,
   savedLocation,
   sourceLine,
+  stepDetail,
+  stepHeadline,
+  stepLabel,
 } from "./format.ts";
 
 export type SaveFolders = { video: string | null; audio: string | null };
@@ -148,26 +152,55 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
 }
 
 function ProgressBar({ progress }: { progress: Progress }) {
-  const value = progress.percent;
+  const download = isDownloadStep(progress.step);
+  const value = download ? progress.percent : progress.stepPercent;
+  const label = download ? "Download progress" : stepLabel(progress.step);
+  const valueText =
+    value === null
+      ? undefined
+      : download
+        ? progressValueText(progress)
+        : `${Math.round(value)}%`;
   return (
     <ProgressPrimitive.Root
       value={value}
       max={100}
-      aria-label="Download progress"
-      aria-valuetext={progressValueText(progress)}
+      aria-label={label}
+      aria-valuetext={valueText}
       className="relative h-1.5 w-full overflow-hidden rounded-full bg-muted"
     >
-      <ProgressPrimitive.Indicator
-        className="h-full bg-primary transition-[width] motion-reduce:transition-none"
-        style={{ width: `${value ?? 0}%` }}
-      />
+      {value === null ? (
+        <ProgressPrimitive.Indicator className="h-full w-2/5 animate-indeterminate rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-50" />
+      ) : (
+        <ProgressPrimitive.Indicator
+          className="h-full bg-primary transition-[width] motion-reduce:transition-none"
+          style={{ width: `${value}%` }}
+        />
+      )}
     </ProgressPrimitive.Root>
+  );
+}
+
+function StepLines({ progress }: { progress: Progress }) {
+  const done = doneSummary(progress);
+  const detail = stepDetail(progress);
+  return (
+    <div className="flex min-w-0 flex-col text-xs">
+      {detail && (
+        <span className="text-muted-foreground tabular-nums">{detail}</span>
+      )}
+      {done && (
+        <span className="text-muted-foreground [overflow-wrap:anywhere]">
+          {done}
+        </span>
+      )}
+    </div>
   );
 }
 
 const phaseLabel = {
   downloading: "Downloading",
-  postprocessing: "Converting",
+  postprocessing: "Processing",
   saving: "Saving",
 } as const;
 
@@ -209,8 +242,6 @@ export const JobCard = memo(function JobCard({
   if (job.state === "running") {
     const phase = job.phase ?? "downloading";
     const p = job.progress;
-    const showBar = phase === "downloading" && p !== null;
-    const line = showBar ? progressLine(p) : `${phaseLabel[phase]}…`;
     return (
       <CardShell
         title={title}
@@ -219,11 +250,20 @@ export const JobCard = memo(function JobCard({
         meta={summary}
         badge={<StateBadge tone="neutral">{phaseLabel[phase]}</StateBadge>}
       >
-        {showBar && <ProgressBar progress={p} />}
+        {p && (
+          <>
+            <div className="text-xs font-medium">{stepHeadline(p)}</div>
+            <ProgressBar progress={p} />
+          </>
+        )}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {line}
-          </span>
+          {p ? (
+            <StepLines progress={p} />
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {phaseLabel[phase]}…
+            </span>
+          )}
           <Action onClick={() => onCancel(job.id)}>Cancel</Action>
         </div>
       </CardShell>

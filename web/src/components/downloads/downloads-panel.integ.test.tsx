@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Job } from "@/api/client.ts";
+import type { Job, Progress } from "@/api/client.ts";
 import {
   getCancelJobMockHandler,
   getCreateJobMockHandler,
@@ -204,7 +204,7 @@ describe("DownloadsPanel", () => {
   it("shows a running job's progress with speed, time left and aria-valuetext", async () => {
     await mount([running]);
     const c = await screen.findByRole("article", { name: /big-buck-bunny/ });
-    expect(within(c).getByText("Downloading")).toBeVisible();
+    expect(within(c).getAllByText("Downloading")).toHaveLength(2);
     const bar = within(c).getByRole("progressbar", {
       name: "Download progress",
     });
@@ -658,5 +658,155 @@ describe("DownloadsPanel width", () => {
     const dialog = screen.getByRole("dialog", { name: "Downloads" });
     expect(dialog.style.width).toBe("");
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+});
+
+describe("download steps", () => {
+  const at = (patch: Partial<Progress>): Job => ({
+    ...running,
+    phase: patch.phase ?? "postprocessing",
+    progress: {
+      ...(running.progress as Progress),
+      phase: "postprocessing",
+      ...patch,
+    },
+  });
+
+  it("shows a measured step with a determinate bar and the finished steps", async () => {
+    await mount([
+      at({
+        step: "merge",
+        stepPercent: 37.4,
+        doneSteps: ["download-video", "download-audio"],
+        doneBytes: 7_000_000_000,
+      }),
+    ]);
+    const c = card(/big-buck-bunny/);
+    expect(within(c).getByText("Processing")).toBeVisible();
+    expect(within(c).getByText("Merging video and audio")).toBeVisible();
+    const bar = within(c).getByRole("progressbar", {
+      name: "Merging video and audio",
+    });
+    expect(bar).toHaveAttribute("aria-valuenow", "37.4");
+    expect(bar).toHaveAttribute("aria-valuetext", "37%");
+    expect(within(c).getByText("37%")).toBeVisible();
+    expect(within(c).getByText("Downloaded 7 GB")).toBeVisible();
+  });
+
+  it("shows a step it can't measure with an indeterminate bar that stops for reduced motion", async () => {
+    await mount([
+      at({
+        step: "extract-audio",
+        stepPercent: null,
+        doneSteps: ["download-audio"],
+        doneBytes: 3_100_000,
+      }),
+    ]);
+    const c = card(/big-buck-bunny/);
+    expect(within(c).getByText("Extracting audio")).toBeVisible();
+    const bar = within(c).getByRole("progressbar", {
+      name: "Extracting audio",
+    });
+    expect(bar).toHaveAttribute("data-state", "indeterminate");
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(bar).not.toHaveAttribute("aria-valuetext");
+    const indicator = bar.firstElementChild;
+    expect(indicator).toHaveClass("animate-indeterminate");
+    expect(indicator).toHaveClass("motion-reduce:animate-none");
+    expect(within(c).getByText("Downloaded 3.1 MB")).toBeVisible();
+  });
+
+  it("collapses every finished step into one muted line", async () => {
+    await mount([
+      at({
+        phase: "saving",
+        step: "save",
+        stepPercent: null,
+        doneSteps: [
+          "download-video",
+          "download-audio",
+          "merge",
+          "embed-metadata",
+          "embed-thumbnail",
+        ],
+        doneBytes: 7_000_000_000,
+      }),
+    ]);
+    const c = card(/big-buck-bunny/);
+    expect(within(c).getByText("Saving")).toBeVisible();
+    expect(within(c).getByText("Saving to server")).toBeVisible();
+    expect(
+      within(c).getByText(
+        "Downloaded 7 GB · merged · metadata embedded · thumbnail embedded",
+      ),
+    ).toHaveClass("text-muted-foreground");
+  });
+
+  it("shows yt-dlp's retry in the step line until the next progress line", async () => {
+    const { es } = await mount([
+      at({
+        phase: "downloading",
+        step: "download-video",
+        stepPercent: 62,
+        retry: { attempt: 2, max: 3 },
+      }),
+    ]);
+    const c = card(/big-buck-bunny/);
+    expect(
+      within(c).getByText("Downloading video · Retrying (2/3)"),
+    ).toBeVisible();
+    expect(
+      within(c).getByRole("progressbar", { name: "Download progress" }),
+    ).toBeVisible();
+
+    await act(async () => {
+      es?.emit("progress", {
+        ...running.progress,
+        step: "download-video",
+        retry: null,
+      });
+    });
+    expect(within(c).getByText("Downloading video")).toBeVisible();
+    expect(within(c).queryByText(/Retrying/)).not.toBeInTheDocument();
+  });
+
+  it("announces step changes politely, never percentages", async () => {
+    const { es } = await mount([running]);
+    const status = await screen.findByRole("status");
+    await waitFor(() => expect(card(/big-buck-bunny/)).toBeInTheDocument());
+
+    await act(async () => {
+      es?.emit("progress", {
+        ...running.progress,
+        step: "download",
+        percent: 90,
+      });
+    });
+    expect(status).toHaveTextContent("");
+
+    await act(async () => {
+      es?.emit("progress", {
+        ...running.progress,
+        phase: "postprocessing",
+        step: "merge",
+        stepPercent: 10,
+      });
+    });
+    expect(status).toHaveTextContent(
+      "example.com/big-buck-bunny: Merging video and audio.",
+    );
+
+    await act(async () => {
+      es?.emit("progress", {
+        ...running.progress,
+        phase: "postprocessing",
+        step: "merge",
+        stepPercent: 60,
+      });
+    });
+    expect(status).toHaveTextContent(
+      "example.com/big-buck-bunny: Merging video and audio.",
+    );
+    expect(status.textContent).not.toMatch(/\d+%/);
   });
 });
