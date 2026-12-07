@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -99,4 +100,23 @@ func TestReadmeSettingsCheckCatchesFixture(t *testing.T) {
 		settingsTableViolations(string(md), []string{"YTDLPARR_PORT", "YTDLPARR_AUDIO_DIR"}))
 	assert.Equal(t, []string{"want exactly one settings table (first column of YTDLPARR_ env vars)"},
 		settingsTableViolations("# Empty\n", want))
+}
+
+func agentsMentions(md string) []string {
+	var bad []string
+	for i, line := range strings.Split(md, "\n") {
+		if strings.Contains(strings.ToLower(line), "agents.md") {
+			bad = append(bad, "line "+strconv.Itoa(i+1)+": mentions AGENTS.md; link CONTRIBUTING.md instead")
+		}
+	}
+	return bad
+}
+
+func TestReadmeNeverMentionsAgentsMD(t *testing.T) {
+	assert.Empty(t, agentsMentions(string(readFile(t, repoRoot(t), "README.md"))))
+}
+
+func TestReadmeAgentsCheckCatchesFixture(t *testing.T) {
+	md := readFile(t, filepath.Join("testdata", "readme", "agents"), "README.md")
+	assert.Equal(t, []string{"line 5: mentions AGENTS.md; link CONTRIBUTING.md instead"}, agentsMentions(string(md)))
 }

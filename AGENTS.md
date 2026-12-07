@@ -2,25 +2,11 @@
 
 yt-dlparr is a self-hosted web UI and Docker image around yt-dlp: paste a URL, pick a few options, get the file in the browser, in a save folder, or both. A Go server runs yt-dlp as a subprocess and embeds a Vite + React UI. The living design is [.agents/plans/2026-12-06-yt-dlparr-design.md](.agents/plans/2026-12-06-yt-dlparr-design.md); read it before changing anything, and treat its contracts as normative.
 
+[CONTRIBUTING.md](CONTRIBUTING.md) is the human guide: prerequisites, setup, the dev loop, test layers, commit format, adding an option and fixtures. [docs/how-to/release.md](docs/how-to/release.md) covers releases and the yt-dlp, Deno and FFmpeg bumps. This file adds what agents need on top.
+
 ## Commands
 
-```sh
-just setup       # check tools, install npm deps and Playwright's Chromium, set the repo's hooks path
-just dev         # Go server on the fake yt-dlp plus Vite; paste https://fixtures.invalid/audio
-just build       # build the UI, then the Go binary into bin/
-just fmt         # Biome (JSON, YAML, web) and gofumpt/goimports, in place
-just lint        # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh
-just test-unit   # tooling tests, Go unit tests (-race), Vitest unit project
-just test-integ  # Go tests in integration/ folders (-race), Vitest integ project
-just test-e2e    # Go e2e/ (startup, SIGTERM, restart) and Playwright journeys against the built binary
-just test        # test-unit, then test-integ
-just check       # lint, build, then all three layers; must pass before a phase ends
-just generate    # regenerate the Go server and web client from api/openapi.yaml
-just image       # build linux/amd64 and linux/arm64 as yt-dlparr:local (--platform to narrow)
-just run-image   # run the local image read-only on 127.0.0.1:8080, folders in .cache/run-image/
-just smoke       # smoke-test an image: health and probes; --full also downloads (network)
-just record-fixtures  # re-record the yt-dlp fixtures with the pinned yt-dlp (network, ffmpeg, deno)
-```
+CONTRIBUTING lists every `just` recipe. The ones agents run most: `just check` (lint, build and all three test layers; must pass before a phase ends), `just lint`, `just test-unit`, `just test-integ`, `just test-e2e`, `just generate` (after any `api/openapi.yaml` change), and `just image --platform linux/arm64` with `just smoke` for image changes.
 
 E2E runs take a free port and their own temporary folders, but every `build` writes the same `bin/` and `web/dist`, so don't run two `check` (or `test-e2e`) runs in one working tree at once; use a separate worktree. `just setup` sets the repo-relative `core.hooksPath=.githooks`, so each worktree runs its own hooks; the tooling skips nested checkouts such as `.claude/worktrees/`.
 
@@ -33,7 +19,7 @@ See the design's [Repository layout](.agents/plans/2026-12-06-yt-dlparr-design.m
 - Test first: write the test, watch it fail, then write the code.
 - Dependency injection with consumer-declared interfaces: a package that calls another declares, in its own package, the small interface it relies on (only the methods it calls). Producers return concrete types and never declare interfaces for their callers. `internal/app`, which only `cmd/` may import, wires the concrete types; `cmd/yt-dlparr/main.go` stays a thin main. Pure functions are called directly; OS boundaries may be injected as function fields.
 - Go production code uses the standard library plus the generated API's runtime modules, unless a phase plan justifies another module. The HTTP contract lives in `api/openapi.yaml`; never hand-edit generated code, run `just generate`. Go code generation runs only through `//go:generate` directives beside the generated files (`go generate ./...`; generated files carry the `// Code generated ... DO NOT EDIT.` header). Go tools live in the separate `tools/go.mod` module (run with `go -C tools tool <tool>`); the root `go.mod` lists only what the code imports. Tests use testify: `require` for preconditions and anything after which the test can't continue, `assert` otherwise. Pass a message only when the assertion would be unclear without one. Helpers several packages' tests share live in `internal/testutil`, which production code never imports.
-- Tests live in the repo; never leave a test only in a scratch folder. Layers follow the testing trophy (design's Testing section): unit beside the code, integration in `integration/` folders (web `*.integ.test.tsx`), e2e in `e2e/` and `web/e2e/` against the built binary.
+- Tests live in the repo; never leave a test only in a scratch folder. Layers follow the testing trophy (design's Testing section; summarised in CONTRIBUTING).
 - Conventions are enforced by tests in `internal/conventions` and by linters, never by prose alone. Each check we write or configure (convention tests, depguard and forbidigo rules, custom scripts) also runs against a `testdata/` fixture it must catch. A linter rule we only switch on as shipped (a Biome or golangci-lint rule with its default behaviour) needs no fixture; the tool's own tests cover it.
 - No comments in Go code except compiler directives and `//nolint:<linter> // <reason>`. Names, tests and the design carry the explanation; a rare exception goes in the conventions allowlist with a reason. Boundary linters (`depguard`, `gomoddirectives`, `gomodguard_v2`, `nolintlint`, `forbidigo`) are never silenced.
 - Time, randomness and IDs are injected (`Deps.Now`, `Deps.NewID`); only `cmd/yt-dlparr`, `internal/app` and adapters call `time.Now` or `crypto/rand`. `context.Background()` appears only in `main` and tests.
@@ -42,14 +28,14 @@ See the design's [Repository layout](.agents/plans/2026-12-06-yt-dlparr-design.m
 - Tests never run real yt-dlp; they use the fake yt-dlp and recorded fixtures.
 - The yt-dlp argv comes only from the typed allowlist in the design's [Argv](.agents/plans/2026-12-06-yt-dlparr-design.md#argv) section.
 - The Go options type and the web form stay in sync, field for field.
+- `README.md` is for people running the image and never mentions `AGENTS.md`; it links CONTRIBUTING and the docs (convention test). This file may link the README, CONTRIBUTING or docs.
 - Cookies never appear in jobs, the job map, responses, events, logs, errors, served or published files, or browser job records (see the design's Cookies section).
 - Builds and checks must not depend on per-user git or npm config (global gitignore, `save-exact` and the like). Where a global setting would change the result, override it in the repo and say why in a comment.
 - The design is updated in place when a decision changes; git is the history. Phase plans are disposable.
 
 ## Commits
 
-- One-line conventional commits: `type(scope): description`. The scope is required and comes from the design's list in [Tooling](.agents/plans/2026-12-06-yt-dlparr-design.md#tooling): `api`, `jobs`, `ytdlp`, `files`, `config`, `web`, `docker`, `ci`, `docs`, `plans`, `agents`, `tooling`, `deps`.
-- No body and no `Co-Authored-By` trailer. commitlint enforces both.
+- Format and scopes are in CONTRIBUTING: one line, `type(scope): description`, no body and no `Co-Authored-By` trailer (commitlint enforces it).
 - Never commit, push, create the GitHub repository or publish images without the owner's explicit go-ahead.
 
 ## Personal information

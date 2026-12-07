@@ -99,15 +99,13 @@ yt-dlparr's own licence covers only its own code. The Docker image also contains
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the commands, conventions and process, and the [design](.agents/plans/2026-12-06-yt-dlparr-design.md) for the contracts. You need Go 1.27, Node 24, just, golangci-lint v2.15 and shellcheck; every other tool runs from `tools/`. In short:
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up, run the tests and send a change, and the [design](.agents/plans/2026-12-06-yt-dlparr-design.md) for the contracts. Releases follow [How to release yt-dlparr](docs/how-to/release.md); security reports follow [SECURITY.md](SECURITY.md). In short:
 
 ```sh
 just setup   # tools, dependencies and git hooks
 just dev     # the server on a fake yt-dlp, with the Vite dev server
 just check   # lint, build and every test layer
 ```
-
-Tests never run the real yt-dlp. `just image` builds the Docker image locally as `yt-dlparr:local`.
 
 ## Licence
 
