@@ -212,3 +212,27 @@ func TestStartupRecoveryFailsJobsWhoseStoredRequestIsInvalid(t *testing.T) {
 	defer mu.Unlock()
 	assert.Equal(t, []string{"good"}, ran)
 }
+
+func TestNewAcceptsASingleCrashAttempt(t *testing.T) {
+	m, err := jobs.New(t.Context(), jobs.Deps{Store: jobstore.NewMemory(), Now: newClock().Now, StagingDir: t.TempDir(), ExpiryInterval: time.Minute, CrashAttempts: 1})
+	require.NoError(t, err)
+	require.NoError(t, m.Shutdown(t.Context()))
+}
+
+func TestStartupRecoveryRunsAStoredVideoJobWhenTheVideoFolderIsConfigured(t *testing.T) {
+	r := seed("video", time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC), jobs.StateQueued)
+	r.Kind = ytdlp.KindVideo
+	r.Options = ytdlp.Options{}
+	r.Options.ApplyDefaults(ytdlp.Env{VideoDir: true})
+	mem := jobstore.NewMemory()
+	require.NoError(t, mem.Put(t.Context(), r))
+
+	h := newHarness(t, runnerFunc(func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}), func(d *jobs.Deps) { d.Store = mem; d.VideoDir = t.TempDir() })
+
+	h.waitTerminal(t, "video")
+	j, err := h.m.Get(t.Context(), "video")
+	require.NoError(t, err)
+	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode, "the stored request was valid, so yt-dlp ran")
+}
