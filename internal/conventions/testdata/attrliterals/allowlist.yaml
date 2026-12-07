@@ -1,0 +1,6 @@
+- path: web/src/fine.tsx
+  text: https://example.com/watch?v=…
+  reason: an example URL, the same in every language
+- path: web/src/gone.tsx
+  text: Gone
+  reason: the file no longer exists
