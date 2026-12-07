@@ -5,6 +5,7 @@ import { fileUrl, type Job, type Progress } from "@/api/client.ts";
 import type { JobMeta } from "@/api/gen/api.schemas.ts";
 import { Badge } from "@/components/ui/badge.tsx";
 import type { HistoryRecord } from "@/lib/history.ts";
+import { mainFile, mainFirst } from "@/lib/job-files.ts";
 import {
   doneSummary,
   formatBytes,
@@ -40,13 +41,20 @@ const actionClass =
 
 function Action({
   onClick,
+  label,
   children,
 }: {
   onClick: () => void;
+  label?: string;
   children: ReactNode;
 }) {
   return (
-    <button type="button" className={actionClass} onClick={onClick}>
+    <button
+      type="button"
+      aria-label={label}
+      className={actionClass}
+      onClick={onClick}
+    >
       {children}
     </button>
   );
@@ -147,14 +155,7 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
   );
 }
 
-type JobFile = Job["files"][number];
-
-const mainFirst = (files: JobFile[]) => [
-  ...files.filter((f) => f.role === "main"),
-  ...files.filter((f) => f.role !== "main"),
-];
-
-function roleLabel(file: JobFile, kind: Job["kind"]): string {
+function roleLabel(file: Job["files"][number], kind: Job["kind"]): string {
   if (file.role === "nfo") return "Metadata for Jellyfin";
   return kind === "audio" ? "Audio" : "Video";
 }
@@ -179,19 +180,21 @@ function FileList({ job }: { job: Job }) {
         />
         Files ({files.length})
       </summary>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {files.map((f) => (
-          <li
-            key={f.id}
-            className="flex flex-wrap items-center justify-between gap-x-3"
-          >
+          <li key={f.id} className="flex flex-col">
             <span className="text-muted-foreground">
               {roleLabel(f, job.kind)} · {formatBytes(f.size)}
             </span>
             <a
               href={fileUrl(job.id, f.id)}
               download={f.name}
-              className="inline-flex min-h-11 min-w-0 items-center rounded-sm font-mono text-soft-foreground underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-8"
+              aria-label={
+                f.role === "nfo"
+                  ? `${f.name}, metadata for Jellyfin`
+                  : undefined
+              }
+              className="inline-flex min-h-11 min-w-0 items-center rounded-sm text-soft-foreground underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-8"
             >
               {f.name}
             </a>
@@ -200,6 +203,7 @@ function FileList({ job }: { job: Job }) {
       </ul>
       <p className="text-muted-foreground">
         Keep the files together with the same names so Jellyfin can pair them.
+        Your browser may ask to allow several downloads.
       </p>
     </details>
   );
@@ -273,7 +277,7 @@ export const JobCard = memo(function JobCard({
   onRetry,
   onRemove,
 }: JobCardProps) {
-  const title = jobTitle(job.url, job.files, job.meta);
+  const title = jobTitle(job.url, mainFirst(job.files), job.meta);
   const summary = optionsSummary(job.kind, job.options);
   const folder = saveFolders?.[job.kind] ?? null;
 
@@ -325,7 +329,7 @@ export const JobCard = memo(function JobCard({
   }
 
   if (job.state === "completed") {
-    const file = job.files.find((f) => f.role === "main") ?? job.files[0];
+    const file = mainFile(job.files);
     return (
       <CardShell
         title={title}
@@ -340,7 +344,7 @@ export const JobCard = memo(function JobCard({
             <a
               href={fileUrl(job.id, file.id)}
               download={file.name}
-              aria-label={`Download ${file.name}`}
+              aria-label={`Download ${file.name} from ${title}`}
               className={actionClass}
             >
               <DownloadIcon className="size-3.5" aria-hidden="true" />
@@ -349,6 +353,7 @@ export const JobCard = memo(function JobCard({
           )}
           {job.files.length > 1 && (
             <Action
+              label={`Download all ${job.files.length} files of ${title}`}
               onClick={() => {
                 for (const f of mainFirst(job.files)) {
                   startFile(fileUrl(job.id, f.id), f.name);

@@ -39,6 +39,8 @@ To run as another user, Compose's `user:` key replaces linuxserver.io's `PUID` a
 
 For a NAS, a reverse proxy, and folder permissions, see [Deploy yt-dlparr on a NAS or home server](docs/how-to/deploy.md). For what happens to a job from the moment you press Download, see [How a download moves through yt-dlparr](docs/explanation/job-flow.md).
 
+With Embed metadata on, an `.nfo` file is written beside each video. To show your videos in Jellyfin, see [Show yt-dlparr videos in Jellyfin](docs/how-to/jellyfin.md).
+
 ## Settings
 
 Set these as environment variables in `compose.yaml`. Each one is also a flag: drop `YTDLPARR_`, lowercase it and use `-` for `_` (`--video-dir`). `yt-dlparr --help` prints the same list.

@@ -96,7 +96,7 @@ Pin a version instead of `latest` if you want to choose when to update: `ghcr.io
 
 ### Folders and file names
 
-By default each video is saved in a folder named after its channel, and each audio file in a folder named after its uploader, such as `/media/video/Some Channel/Title [id].mp4`. The folder is `Unknown` when the site gives neither. Jellyfin reads that layout as one folder per channel, with each video beside its `.nfo` file.
+By default each video is saved in a folder named after its channel, and each audio file in a folder named after its uploader, such as `/media/video/Some Channel/Title [id].mp4`. The folder is `Unknown` when the site gives neither. Each video has an `.nfo` file beside it; [Show yt-dlparr videos in Jellyfin](jellyfin.md) sets up a library for that layout.
 
 Files saved by an earlier version stay where they are. To keep the flat layout, set both templates in `compose.yaml`:
 

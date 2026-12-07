@@ -38,6 +38,7 @@ import {
   restoreRecords,
   toRecord,
 } from "@/lib/history.ts";
+import { mainFile, mainFirst } from "@/lib/job-files.ts";
 
 export type RetrySource = { url: string; options: Options };
 
@@ -82,11 +83,11 @@ function clickDownload(url: string) {
 }
 
 function announce(job: Job) {
-  const title = jobTitle(job.url, job.files, job.meta);
+  const title = jobTitle(job.url, mainFirst(job.files), job.meta);
   if (job.state === "completed") {
     const verb =
       job.options.downloadToBrowser === false ? "Saved" : "Downloaded";
-    toast.success(`${verb} ${job.files[0]?.name ?? title}.`);
+    toast.success(`${verb} ${mainFile(job.files)?.name ?? title}.`);
   } else if (job.state === "failed") {
     toast.error(`Couldn't download ${title}.`);
   } else if (job.state === "cancelled") {
@@ -157,7 +158,7 @@ export function JobsProvider({
       return;
     }
     createdHere.current.delete(job.id);
-    const file = job.files.find((f) => f.role === "main");
+    const file = mainFile(job.files);
     if (
       job.state === "completed" &&
       file &&
@@ -249,7 +250,7 @@ export function JobsProvider({
 
   const submit = useEventCallback(async (request: CreateJobRequest) => {
     const job = await createJob(request);
-    toast(`Queued ${jobTitle(job.url, job.files, job.meta)}.`);
+    toast(`Queued ${jobTitle(job.url, mainFirst(job.files), job.meta)}.`);
     createdHere.current.add(job.id);
     seen.current.add(job.id);
     inFlight.current?.touched.add(job.id);

@@ -8,6 +8,7 @@ test.describe.configure({ mode: "default" });
 const fixtureTitle = "Short Test Video 7 At 15 Seconds";
 const stem = `${fixtureTitle} [almHxrDJeuE]`;
 const videoName = `${stem}.mp4`;
+const savedFolder = "Unknown";
 const audioName = `${stem}.mp3`;
 const media = (name: string) => `fake media for ${name}\n`;
 
@@ -159,7 +160,7 @@ test("a download with the default options reaches the browser and the save folde
   const file = await download;
   expect(file.suggestedFilename()).toBe(videoName);
   expect(await readFile(await file.path(), "utf8")).toBe(media(videoName));
-  expect(await readFile(e2eDir("video", videoName), "utf8")).toBe(
+  expect(await readFile(e2eDir("video", savedFolder, videoName), "utf8")).toBe(
     media(videoName),
   );
 
@@ -169,7 +170,9 @@ test("a download with the default options reaches the browser and the save folde
   await expect(done).toContainText("Done");
   await expect(done).toContainText("YouTube · Test Uploader · 0:15");
   await expect(done).toContainText("Video · Best quality MP4");
-  await expect(done).toContainText(`Saved to ${e2eDir("video", videoName)}`);
+  await expect(done).toContainText(
+    `Saved to ${e2eDir("video", savedFolder, videoName)}`,
+  );
   await expect(
     done.getByRole("link", { name: `Download ${videoName}` }),
   ).toHaveAttribute("download", videoName);
