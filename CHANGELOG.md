@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to yt-dlparr are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-06
+
+The first release: a self-hosted web UI and Docker image around yt-dlp that downloads one video or audio file per job.
+
+### Added
+
+- A web form: paste a URL, choose video or audio, and download. Advanced options cover video quality (best, or 2160p down to 480p), container (MP4, MKV, WebM), audio format (MP3, M4A, Opus, FLAC, WAV or the source's own) and quality, embedded thumbnails, metadata, chapters and subtitles, and SponsorBlock (cut or mark segments, by category).
+- Save folders: mount one folder for video and one for audio, and finished files are published there under an operator-set filename template, so Plex, Jellyfin or Navidrome picks them up. Files are never overwritten; a name already taken gets a numbered suffix. Each job can also send the file to the browser, or both.
+- Live progress over server-sent events, with a queue, a concurrency limit, cancel and delete.
+- Cookies for sites that need a sign-in: load a `cookies.txt` export in the browser; the server keeps a job's copy only while its download runs.
+- Download history kept in the browser, with retry, remove and Clear history.
+- Jobs survive restarts: queued jobs resume, except jobs that used cookies, which ask for a retry; interrupted ones restart or fail clearly; and finished files stay available until they expire.
+- Guards for a shared server: a job timeout, a queue cap, a free-space floor, an optional maximum file size, an allowed-hosts list, and expiry of finished jobs.
+- A Docker image for `linux/amd64` and `linux/arm64` with yt-dlp 2026.12.06, Debian's FFmpeg and Deno, running as uid 1000 with a healthcheck, plus a `compose.yaml` example with a read-only root, no capabilities and no-new-privileges.
+- Licence notices for every bundled component in `/usr/share/licenses/yt-dlparr/` in the image, and the corresponding source of the image's GPL-licensed Debian packages attached to each release.
+
+[Unreleased]: https://github.com/rtaz03/yt-dlparr/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rtaz03/yt-dlparr/releases/tag/v0.1.0

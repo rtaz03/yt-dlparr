@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Tests for the repo tooling: scripts/check-private.sh, the commitlint config,
 # the pure helpers in scripts/record-fixtures.sh, the argument handling in
-# scripts/smoke.sh, the generated-code drift
-# check in scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
-# pre-commit hook's spec check.
+# scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the
+# package selection and snapshot fallback in scripts/debian-sources.sh, the
+# generated-code drift check in scripts/generate.sh, the lint boundaries in
+# scripts/lint.sh and the pre-commit hook's spec check.
 # Every home-directory path is built at runtime, so none appears in this file.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -128,6 +129,13 @@ expect 1 "commitlint rejects a lowercase co-authored-by line" commitlint "$(msg 
 # record-fixtures helpers (pure functions; no network, no yt-dlp)
 # shellcheck source=scripts/record-fixtures.sh
 source scripts/record-fixtures.sh
+
+# exit_status <command...>: prints the command's exit status.
+exit_status() {
+  local status=0
+  "$@" >/dev/null 2>&1 || status=$?
+  echo "$status"
+}
 
 # expect_eq <description> <want> <got>
 expect_eq() {
@@ -269,13 +277,166 @@ expect_eq "smoke_curl bounds every request" "--max-time 10 --connect-timeout 5 -
 expect 1 "smoke.sh calls curl only through smoke_curl" grep -nE '(^|[^_[:alnum:]])curl[[:space:]]+-' scripts/smoke.sh
 expect_eq "every docker run in smoke.sh has --pull never" "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run --pull never' scripts/smoke.sh)"
 
-# image.sh argument handling (fails before it reaches Docker)
-# exit_status <command...>: prints the command's exit status.
-exit_status() {
+# debian-sources.sh package selection (sourced; no Docker, fixture doc folders)
+# shellcheck source=scripts/debian-sources.sh
+source scripts/debian-sources.sh
+
+docs="$tmp/doc"
+mkdir -p "$docs"/{ffmpeg,libavcodec61,libc6,tini,libgomp1,nodoc,libfull,libother}
+printf 'Files: *\nLicense: GPL-2+\n' >"$docs/ffmpeg/copyright"
+printf 'Files: *\nLicense: GPL-2+\n' >"$docs/libavcodec61/copyright"
+printf 'Files: *\nLicense: LGPL-2.1+\n' >"$docs/libc6/copyright"
+printf 'Files: *\nLicense: Expat\n' >"$docs/tini/copyright"
+printf 'Files: *\nLicense: GPL-3+ with GCC-Runtime-3.1 exception\n' >"$docs/libgomp1/copyright"
+printf 'This package is under the GNU General Public License, version 2.\n' >"$docs/libfull/copyright"
+printf 'Files: *\nLicense: BSD-3-clause\n' >"$docs/libother/copyright"
+ln -s libavcodec61 "$docs/libavlink"
+
+expect 0 "ds_names_gpl finds a GPL licence field" ds_names_gpl "$docs/ffmpeg/copyright"
+expect 0 "ds_names_gpl finds an LGPL licence field" ds_names_gpl "$docs/libc6/copyright"
+expect 0 "ds_names_gpl finds the spelled-out GNU General Public License" ds_names_gpl "$docs/libfull/copyright"
+expect 1 "ds_names_gpl passes over an Expat licence" ds_names_gpl "$docs/tini/copyright"
+expect 1 "ds_names_gpl passes over a BSD licence" ds_names_gpl "$docs/libother/copyright"
+
+listing="$(printf '%s\t%s\t%s\n' \
+  ffmpeg ffmpeg 7:7.1.6-0+deb13u1 \
+  libavcodec61 ffmpeg 7:7.1.6-0+deb13u1 \
+  libc6 glibc 2.41-12 \
+  tini tini 0.19.0-3 \
+  libgomp1 gcc-14 14.2.0-19 \
+  nodoc nodoc 1.0-1 \
+  libfull libfull 2.0-1 \
+  libother libother 3.0-1 \
+  libavlink ffmpeg 7:7.1.6-0+deb13u1)"
+got="$(ds_select "$docs" <<<"$listing" 2>/dev/null | tr '\n' ' ')"
+expect_eq "ds_select keeps GPL-family sources once each, at their exact versions, sorted" \
+  "ffmpeg=7:7.1.6-0+deb13u1 gcc-14=14.2.0-19 glibc=2.41-12 libfull=2.0-1 nodoc=1.0-1 " "$got"
+warned="$(ds_select "$docs" <<<"$listing" 2>&1 >/dev/null)"
+if grep -q 'nodoc has no copyright file' <<<"$warned"; then
+  pass "ds_select warns about a package without a copyright file"
+else
+  fail "ds_select warns about a package without a copyright file (got '$warned')"
+fi
+mkdir -p "$docs/libllvm19"
+printf 'software that is licensed under the GPLv2 ("Combined Software")\n' >"$docs/libllvm19/copyright"
+expect_eq "ds_select leaves out the reviewed exclusions, whatever their copyright says" "" \
+  "$(printf 'libllvm19\tllvm-toolchain-19\t1:19.1.7-3\n' | ds_select "$docs")"
+expect_eq "ds_select prints nothing for an empty listing" "" "$(ds_select "$docs" </dev/null)"
+
+# ds_args <args...>: prints "<output> <images...> | <platforms...>" from
+# ds_parse_args, or "error <status>".
+ds_args() {
   local status=0
-  "$@" >/dev/null 2>&1 || status=$?
-  echo "$status"
+  ds_parse_args "$@" 2>/dev/null || status=$?
+  if ((status == 0)); then
+    echo "${DS_OUTPUT} ${DS_IMAGES[*]} | ${DS_PLATFORMS[*]}"
+  else
+    echo "error ${status}"
+  fi
 }
+expect_eq "debian-sources takes an output and one image with its platform" \
+  "out.tar.gz yt-dlparr:local | linux/arm64" "$(ds_args out.tar.gz yt-dlparr:local@linux/arm64)"
+expect_eq "debian-sources takes several images, each with its platform" \
+  "o.tar.gz a:amd64 a:arm64 | linux/amd64 linux/arm64" "$(ds_args o.tar.gz a:amd64@linux/amd64 a:arm64@linux/arm64)"
+expect_eq "debian-sources splits the platform off an image pinned by digest" \
+  "o.tar.gz ghcr.io/x/y@sha256:abc | linux/arm64/v8" "$(ds_args o.tar.gz ghcr.io/x/y@sha256:abc@linux/arm64/v8)"
+expect_eq "debian-sources needs each image's platform" "error 2" "$(ds_args out.tar.gz yt-dlparr:local)"
+expect_eq "debian-sources does not take a digest for a platform" "error 2" "$(ds_args out.tar.gz x@sha256:abc)"
+expect_eq "debian-sources needs an image" "error 2" "$(ds_args out.tar.gz)"
+expect_eq "debian-sources needs an output ending .tar.gz" "error 2" "$(ds_args out.tar yt-dlparr:local@linux/amd64)"
+expect_eq "debian-sources rejects an unknown flag" "error 2" "$(ds_args --nope out.tar.gz x@linux/amd64)"
+expect 0 "debian-sources --help succeeds" scripts/debian-sources.sh --help
+expect_eq "every docker run in debian-sources.sh names the platform" \
+  "$(grep -c 'docker run ' scripts/debian-sources.sh)" "$(grep -c 'docker run .*--platform "' scripts/debian-sources.sh)"
+
+expect_eq "ds_snapshot_version escapes the epoch colon, plus and tilde" "7%3A7.1.6-0%2Bdeb13u1%7E1" \
+  "$(ds_snapshot_version '7:7.1.6-0+deb13u1~1')"
+
+# ds_snapshot_fetch against a fake curl serving snapshot.debian.org's API
+mkdir -p "$tmp/snap/files" "$tmp/snap/ok" "$tmp/snap/bad"
+printf 'dsc body\n' >"$tmp/snap/files/tini_0.19.0-3.dsc"
+printf 'orig body\n' >"$tmp/snap/files/tini_0.19.0.orig.tar.gz"
+snap_dsc_sha1="$(sha1sum "$tmp/snap/files/tini_0.19.0-3.dsc" | cut -d' ' -f1)"
+snap_orig_sha1="$(sha1sum "$tmp/snap/files/tini_0.19.0.orig.tar.gz" | cut -d' ' -f1)"
+printf '{"fileinfo":{"%s":[{"name":"tini_0.19.0-3.dsc"}],"%s":[{"name":"tini_0.19.0.orig.tar.gz"},{"name":"tini_0.19.0.orig.tar.gz"}]}}\n' \
+  "$snap_dsc_sha1" "$snap_orig_sha1" >"$tmp/snap/srcfiles.json"
+# snap_fetch <folder> <tamper 0|1>: runs ds_snapshot_fetch tini=0.19.0-3 in <folder>.
+snap_fetch() {
+  (
+    cd "$1"
+    SNAP="$tmp/snap" TAMPER="$2"
+    curl() {
+      local url="${*: -1}" out
+      while (($#)); do
+        if [[ "$1" == -o ]]; then out="$2"; fi
+        shift
+      done
+      case "$url" in
+        */mr/package/tini/0.19.0-3/srcfiles\?fileinfo=1) cat "$SNAP/srcfiles.json" ;;
+        */file/"$snap_dsc_sha1") cp "$SNAP/files/tini_0.19.0-3.dsc" "$out" ;;
+        */file/"$snap_orig_sha1")
+          cp "$SNAP/files/tini_0.19.0.orig.tar.gz" "$out"
+          if ((TAMPER)); then echo x >>"$out"; fi
+          ;;
+        *) return 22 ;;
+      esac
+    }
+    ds_snapshot_fetch tini=0.19.0-3
+  )
+}
+if snap_fetch "$tmp/snap/ok" 0 >/dev/null 2>&1 &&
+  cmp -s "$tmp/snap/ok/tini_0.19.0-3.dsc" "$tmp/snap/files/tini_0.19.0-3.dsc" &&
+  cmp -s "$tmp/snap/ok/tini_0.19.0.orig.tar.gz" "$tmp/snap/files/tini_0.19.0.orig.tar.gz"; then
+  pass "ds_snapshot_fetch downloads each source file by its SHA-1"
+else
+  fail "ds_snapshot_fetch downloads each source file by its SHA-1"
+fi
+expect 1 "ds_snapshot_fetch fails on a file that does not match its SHA-1" snap_fetch "$tmp/snap/bad" 1
+
+# notices.sh argument handling (fails before it builds anything)
+expect_eq "notices without an output exits 2" 2 "$(exit_status scripts/notices.sh)"
+expect_eq "notices with an empty output exits 2" 2 "$(exit_status scripts/notices.sh '')"
+expect_eq "notices with two outputs exits 2" 2 "$(exit_status scripts/notices.sh a b)"
+expect_fail_with "notices prints its usage on bad arguments" "usage: scripts/notices.sh" scripts/notices.sh
+
+# release-draft.sh against a fake gh on PATH
+mkdir -p "$tmp/fakegh"
+cat >"$tmp/fakegh/gh" <<'FAKEGH'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_GH_LOG"
+if [[ "$1 $2" == "release view" ]]; then
+  case "$FAKE_GH_STATE" in
+    draft) echo true ;;
+    published) echo false ;;
+    none) echo "release not found" >&2; exit 1 ;;
+    *) echo "HTTP 401: Bad credentials" >&2; exit 1 ;;
+  esac
+fi
+FAKEGH
+chmod +x "$tmp/fakegh/gh"
+# release_draft <state>: runs release-draft.sh for v1.2.3 with a fake release
+# in <state> and prints "<exit status>|<gh calls after the view, joined by ;>".
+release_draft() {
+  local log="$tmp/fakegh/log.$1" status=0
+  : >"$log"
+  PATH="$tmp/fakegh:$PATH" FAKE_GH_LOG="$log" FAKE_GH_STATE="$1" \
+    scripts/release-draft.sh v1.2.3 notes.md a.tar.gz b.tar.gz >/dev/null 2>&1 || status=$?
+  echo "${status}|$(grep -v '^release view ' "$log" | paste -sd ';' -)"
+}
+expect_eq "release-draft creates a draft when the tag has no release" \
+  "0|release create v1.2.3 --draft --verify-tag --title v1.2.3 --notes-file notes.md a.tar.gz b.tar.gz" \
+  "$(release_draft none)"
+expect_eq "release-draft refreshes an existing draft's notes and assets" \
+  "0|release edit v1.2.3 --draft --verify-tag --title v1.2.3 --notes-file notes.md;release upload v1.2.3 --clobber a.tar.gz b.tar.gz" \
+  "$(release_draft draft)"
+expect_eq "release-draft refuses to touch a published release" "1|" "$(release_draft published)"
+expect_eq "release-draft stops when gh cannot read the release" "1|" "$(release_draft broken)"
+expect_fail_with "release-draft says why it refuses a published release" "already published" \
+  env PATH="$tmp/fakegh:$PATH" FAKE_GH_LOG=/dev/null FAKE_GH_STATE=published scripts/release-draft.sh v1.2.3 notes.md a.tar.gz
+expect_eq "release-draft needs a tag, notes and an asset" 2 "$(exit_status scripts/release-draft.sh v1.2.3 notes.md)"
+expect 0 "release-draft --help succeeds" scripts/release-draft.sh --help
+
+# image.sh argument handling (fails before it reaches Docker)
 expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
 expect_eq "image --tag without a value exits 2" 2 "$(exit_status scripts/image.sh --tag)"
 expect_eq "image exits 2 on an unknown argument" 2 "$(exit_status scripts/image.sh --nope)"
