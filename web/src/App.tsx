@@ -19,7 +19,7 @@ import { YtDlpAge } from "@/components/ytdlp-age.tsx";
 import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 
-// The page shell: header, the health banner floating under it, the form
+// The page shell: header, the health banner under it, the form
 // centred in the glow, the yt-dlp age hint below it, the Downloads panel and
 // the toasts. The hint's "today" is the page's load time. JobsProvider holds the jobs the form submits and the panel
 // shows. Shell reads no job state, so a progress event never re-renders it

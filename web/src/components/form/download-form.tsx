@@ -68,6 +68,7 @@ import {
   type SaveFolders,
   visibleTabs,
 } from "@/lib/options.ts";
+import { roomyScreen } from "@/lib/screen.ts";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 import { AdvancedOptions } from "./advanced-options.tsx";
 import {
@@ -124,10 +125,6 @@ function defaultValues(): FormValues {
   return { url: "", ...defaultFormState() };
 }
 
-// The Sheet also serves short screens (landscape phones), where a popover
-// below its button would have almost no room.
-const popoverQuery = "(min-width: 640px) and (min-height: 600px)";
-
 /**
  * The elements inside root that Tab stops at, in order, leaving out the
  * invisible guards Radix puts at the page's edges to catch focus.
@@ -157,7 +154,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const inputId = useId();
   const urlErrorId = useId();
   const rowHintId = useId();
-  const wide = useMediaQuery(popoverQuery);
+  const wide = useMediaQuery(roomyScreen);
   const urlRef = useRef<HTMLInputElement>(null);
   const advancedRef = useRef<HTMLDivElement>(null);
   const advancedButton = useRef<HTMLButtonElement>(null);
