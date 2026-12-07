@@ -17,6 +17,10 @@ const (
 	StateCancelled State = "cancelled"
 )
 
+func (s State) Valid() bool {
+	return s == StateQueued || s == StateRunning || s.Terminal()
+}
+
 func (s State) Terminal() bool {
 	return s == StateCompleted || s == StateFailed || s == StateCancelled
 }

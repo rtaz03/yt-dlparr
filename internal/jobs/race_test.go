@@ -249,3 +249,60 @@ func TestSubscriberChurnWhileEventsClose(t *testing.T) {
 		stop()
 	}
 }
+
+func TestDoubleCancelEndsTheJobOnce(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		for range raceRounds {
+			b := newBlocker()
+			h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
+			ctx := t.Context()
+			first := h.create(t, audioOptions()).ID
+			b.wait(t)
+			id := first
+			if !running {
+				id = h.create(t, audioOptions()).ID
+			}
+			events := h.subscribe(t)
+
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for range 2 {
+				wg.Go(func() {
+					<-start
+					if _, err := h.m.Cancel(ctx, id); err != nil && !errors.Is(err, jobs.ErrConflict) {
+						assert.Failf(t, "cancel failed", "%v", err)
+					}
+				})
+			}
+			close(start)
+			wg.Wait()
+
+			assert.Equal(t, jobs.StateCancelled, h.waitTerminal(t, id).State)
+			require.NoError(t, h.m.Shutdown(ctx))
+			cancelled := 0
+			for ev := range events {
+				if ev.Kind == jobs.EventJob && ev.Job.ID == id && ev.Job.State == jobs.StateCancelled {
+					cancelled++
+				}
+			}
+			assert.Equal(t, 1, cancelled, "one job event at the final state")
+			assertStoreMatches(t, h, nil)
+		}
+	}
+}
+
+func TestDeleteWhileSavingIsAConflict(t *testing.T) {
+	pub := &gatedPublisher{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Publisher = pub })
+	ctx := t.Context()
+	id := h.create(t, audioOptions()).ID
+	<-pub.entered
+
+	require.ErrorIs(t, h.m.Delete(ctx, id), jobs.ErrConflict)
+	close(pub.release)
+
+	assert.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
+	assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
+	require.NoError(t, h.m.Delete(ctx, id))
+	assert.FileExists(t, filepath.Join(h.audioDir, stagedName), "delete never touches a saved file")
+}

@@ -17,6 +17,7 @@ const (
 	errInterruptedTooMany ytdlp.UserError = "Interrupted too many times."
 	errCookiesLost        ytdlp.UserError = "Cookies aren't kept across restarts. Retry from the browser."
 	errCookiesInvalid     ytdlp.UserError = "These cookies aren't a valid cookies.txt file."
+	errStoredInvalid      ytdlp.UserError = "The saved job was invalid, so it didn't run. Retry from the browser."
 )
 
 func (m *Manager) recover(ctx context.Context) error {
@@ -57,6 +58,10 @@ func (m *Manager) recover(ctx context.Context) error {
 }
 
 func (m *Manager) recoverLocked(e *entry) bool {
+	if !e.rec.State.Terminal() && !m.validStored(e.rec) {
+		m.finishLocked(e, StateFailed, ErrorCodeInterrupted, string(errStoredInvalid))
+		return true
+	}
 	crashed := e.rec.State == StateRunning
 	if crashed {
 		if e.rec.Phase != nil && *e.rec.Phase == PhaseSaving {
@@ -82,6 +87,12 @@ func (m *Manager) recoverLocked(e *entry) bool {
 	}
 	m.queue = append(m.queue, e.rec.ID)
 	return crashed
+}
+
+func (m *Manager) validStored(r Record) bool {
+	env := ytdlp.Env{VideoDir: m.d.VideoDir != "", AudioDir: m.d.AudioDir != "", CookiesAvailable: r.Options.UseCookies}
+	url, err := ytdlp.ValidateURL(r.URL)
+	return err == nil && url == r.URL && r.Options.Validate(env) == nil && r.Kind == r.Options.Kind()
 }
 
 func (m *Manager) expireLoop(ctx context.Context, ticks <-chan time.Time) {

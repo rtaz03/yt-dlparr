@@ -204,6 +204,12 @@ func TestCreateJobProblems(t *testing.T) {
 			status:    http.StatusTooManyRequests,
 		},
 		{
+			name:      "every held job active",
+			createErr: jobs.ErrTooManyJobs,
+			body:      audioJob,
+			status:    http.StatusTooManyRequests,
+		},
+		{
 			name:      "low disk",
 			createErr: jobs.ErrLowDisk,
 			body:      audioJob,

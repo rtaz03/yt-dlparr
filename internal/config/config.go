@@ -34,6 +34,7 @@ var (
 	errNotMaxFilesize   = errors.New("is not a whole number with an optional K, M or G suffix")
 	errStarNotAlone     = errors.New("* accepts any host, so it must be the only entry")
 	errNotLogLevel      = errors.New("is not debug, info, warn or error")
+	errBelowActive      = errors.New("is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT")
 )
 
 type UserError string
@@ -65,6 +66,7 @@ type Config struct {
 	MaxConcurrent     int
 	AllowedHosts      []string
 	MaxQueued         int
+	MaxJobs           int
 	Timings           Timings
 	MinFreeSpace      uint64
 	MaxFilesize       string
@@ -156,6 +158,16 @@ var settings = []setting{
 		env: "YTDLPARR_MAX_QUEUED", def: "50", usage: "queued jobs before new ones are refused with 429",
 		apply: func(c *Config, v string) (err error) {
 			c.MaxQueued, err = parsePositive(v, 100000)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_MAX_JOBS", usage: "jobs held, finished ones included, before the oldest finished job is dropped early; empty means 10 times the max queued",
+		apply: func(c *Config, v string) (err error) {
+			if v == "" {
+				return nil
+			}
+			c.MaxJobs, err = parsePositive(v, maxJobs)
 			return err
 		},
 	},
@@ -355,6 +367,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
 	}
+	if err := c.applyMaxJobs(); err != nil {
+		return Config{}, err
+	}
 	if !stallSet && c.Timings.JobTimeout <= c.Timings.StallTimeout {
 		c.Timings.StallTimeout = 0
 		return c, nil
@@ -363,6 +378,23 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+const (
+	maxJobs           = 10_000_000
+	jobsPerQueuedSlot = 10
+)
+
+func (c *Config) applyMaxJobs() error {
+	floor := c.MaxQueued + c.MaxConcurrent
+	if c.MaxJobs == 0 {
+		c.MaxJobs = max(jobsPerQueuedSlot*c.MaxQueued, floor)
+		return nil
+	}
+	if c.MaxJobs < floor {
+		return fmt.Errorf("YTDLPARR_MAX_JOBS: %d %w (%d)", c.MaxJobs, errBelowActive, floor)
+	}
+	return nil
 }
 
 func parsePositive(v string, hi int) (int, error) {

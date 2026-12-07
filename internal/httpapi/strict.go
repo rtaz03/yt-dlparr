@@ -23,6 +23,7 @@ const (
 	errMustBeList     ytdlp.UserError = "Must be a list."
 	errMustBeObject   ytdlp.UserError = "Must be an object."
 	errQueueFull      ytdlp.UserError = "The queue is full. Try again when some downloads have finished."
+	errTooManyJobs    ytdlp.UserError = "The server is holding too many active jobs. Try again when some have finished."
 	errLowDisk        ytdlp.UserError = "The server is low on disk space. Free some space, then try again."
 	errNotCancellable ytdlp.UserError = "Only a queued or running job can be cancelled."
 	errNotDeletable   ytdlp.UserError = "Only a finished job can be deleted. Cancel it first."
@@ -77,6 +78,8 @@ func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestOb
 		}, nil
 	case errors.Is(err, jobs.ErrQueueFull):
 		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errQueueFull)), nil
+	case errors.Is(err, jobs.ErrTooManyJobs):
+		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errTooManyJobs)), nil
 	case errors.Is(err, jobs.ErrLowDisk):
 		return api.CreateJob507ApplicationProblemPlusJSONResponse(problem(http.StatusInsufficientStorage, errLowDisk)), nil
 	default:

@@ -36,6 +36,7 @@ func TestLoadDefaults(t *testing.T) {
 		RestrictFilenames: false,
 		MaxConcurrent:     2,
 		MaxQueued:         50,
+		MaxJobs:           500,
 		Timings:           DefaultTimings(),
 		MinFreeSpace:      1 << 30,
 	}
@@ -78,6 +79,7 @@ func TestLoadEnv(t *testing.T) {
 		MaxConcurrent:     4,
 		AllowedHosts:      []string{"nas.local:8080", "media.example"},
 		MaxQueued:         10,
+		MaxJobs:           100,
 		Timings:           timings,
 		MinFreeSpace:      500_000_000,
 		MaxFilesize:       "2G",
@@ -121,7 +123,7 @@ func TestLoadFlagNames(t *testing.T) {
 		"port", "data-dir", "video-dir", "audio-dir", "video-template",
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
 		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
-		"log-level", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate",
+		"log-level", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate", "max-jobs",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {
@@ -247,6 +249,8 @@ func TestLoadErrorsNameSetting(t *testing.T) {
 		{"max filesize decimal", nil, []string{"--max-filesize=1.5G"}, "YTDLPARR_MAX_FILESIZE"},
 		{"max filesize option", nil, []string{"--max-filesize=1G --exec"}, "YTDLPARR_MAX_FILESIZE"},
 		{"allowed hosts star with others", map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*,nas.local"}, nil, "YTDLPARR_ALLOWED_HOSTS"},
+		{"max jobs text", map[string]string{"YTDLPARR_MAX_JOBS": "lots"}, nil, "YTDLPARR_MAX_JOBS"},
+		{"max jobs zero", map[string]string{"YTDLPARR_MAX_JOBS": "0"}, nil, "YTDLPARR_MAX_JOBS"},
 		{"log level unknown", map[string]string{"YTDLPARR_LOG_LEVEL": "verbose"}, nil, "YTDLPARR_LOG_LEVEL"},
 		{"log level number", nil, []string{"--log-level=-4"}, "YTDLPARR_LOG_LEVEL"},
 		{"log level empty flag", nil, []string{"--log-level="}, "YTDLPARR_LOG_LEVEL"},
@@ -336,4 +340,17 @@ func TestLoadLogLevels(t *testing.T) {
 	c, err := Load([]string{"--log-level=error"}, anyHost(nil))
 	require.NoError(t, err)
 	assert.Equal(t, slog.LevelError, c.LogLevel)
+}
+
+func TestLoadMaxJobs(t *testing.T) {
+	c, err := Load([]string{"--max-queued=5", "--max-concurrent=3"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 50, c.MaxJobs, "ten times MAX_QUEUED when unset")
+
+	c, err = Load([]string{"--max-jobs=52"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 52, c.MaxJobs, "MAX_QUEUED plus MAX_CONCURRENT is the floor")
+
+	_, err = Load([]string{"--max-jobs=51"}, anyHost(nil))
+	require.ErrorContains(t, err, "YTDLPARR_MAX_JOBS: 51 is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT (52)")
 }

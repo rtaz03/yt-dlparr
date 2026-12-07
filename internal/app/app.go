@@ -162,6 +162,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		DenoPath:          tools.Deno,
 		MaxConcurrent:     cfg.MaxConcurrent,
 		MaxQueued:         cfg.MaxQueued,
+		MaxJobs:           cfg.MaxJobs,
 		JobTimeout:        t.JobTimeout,
 		StallTimeout:      t.StallTimeout,
 		StagingTTL:        t.StagingTTL,
@@ -201,7 +202,8 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		},
 		UI:           web.FS(),
 		AllowedHosts: cfg.AllowedHosts,
-		FileRoots:    []string{staging, cfg.VideoDir, cfg.AudioDir},
+		StagingDir:   staging,
+		FileRoots:    []string{cfg.VideoDir, cfg.AudioDir},
 		DataDir:      cfg.DataDir,
 		Ready: httpapi.ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return unless(started.Load(), errStarting) }},

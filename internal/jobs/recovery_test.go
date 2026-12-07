@@ -175,3 +175,39 @@ func TestNewNeedsTheExpiryIntervalAndCrashAttempts(t *testing.T) {
 		assert.Error(t, err, name)
 	}
 }
+
+func TestStartupRecoveryFailsJobsWhoseStoredRequestIsInvalid(t *testing.T) {
+	base := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	badURL := seed("bad-url", base, jobs.StateQueued)
+	badURL.URL = "--exec=touch /tmp/pwned"
+	badOptions := seed("bad-options", base.Add(time.Minute), jobs.StateRunning)
+	badOptions.Options.AudioFormat = "--exec"
+	credentials := seed("credentials", base.Add(2*time.Minute), jobs.StateQueued)
+	credentials.URL = "https://user:pw@example.com/v"
+	good := seed("good", base.Add(3*time.Minute), jobs.StateQueued)
+	mem := jobstore.NewMemory()
+	for _, r := range []jobs.Record{badURL, badOptions, credentials, good} {
+		require.NoError(t, mem.Put(t.Context(), r))
+	}
+
+	var mu sync.Mutex
+	var ran []string
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, _ func(ytdlp.Event)) ytdlp.Result {
+		mu.Lock()
+		ran = append(ran, filepath.Base(stagingDir(argv)))
+		mu.Unlock()
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}), func(d *jobs.Deps) { d.Store = &putLog{Memory: mem, puts: map[string][]string{}} })
+
+	h.waitTerminal(t, "good")
+	for _, id := range []string{"bad-url", "bad-options", "credentials"} {
+		j, err := h.m.Get(t.Context(), id)
+		require.NoError(t, err, id)
+		assert.Equal(t, jobs.StateFailed, j.State, id)
+		assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode, id)
+		assert.Equal(t, "The saved job was invalid, so it didn't run. Retry from the browser.", j.Error, id)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"good"}, ran)
+}

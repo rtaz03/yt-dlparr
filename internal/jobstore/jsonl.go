@@ -95,7 +95,7 @@ func (s *JSONL) load(data []byte) []int {
 	}
 	for i, line := range lines {
 		var r jobs.Record
-		if err := json.Unmarshal(line, &r); err != nil || !canonicalUUID(r.ID) {
+		if err := json.Unmarshal(line, &r); err != nil || !canonicalUUID(r.ID) || !r.State.Valid() {
 			skipped = append(skipped, i+1)
 			continue
 		}

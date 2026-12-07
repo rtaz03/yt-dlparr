@@ -25,6 +25,7 @@ var (
 	ErrMissing      = errors.New("file is missing")
 	ErrShuttingDown = errors.New("shutting down")
 	ErrQueueFull    = errors.New("queue is full")
+	ErrTooManyJobs  = errors.New("every held job is active")
 	ErrLowDisk      = errors.New("not enough free space")
 	ErrConflict     = errors.New("not allowed in the job's state")
 	errNoCookieJar  = errors.New("no cookie jar configured")
@@ -57,6 +58,7 @@ type Deps struct {
 	DenoPath                     string
 	MaxConcurrent                int
 	MaxQueued                    int
+	MaxJobs                      int
 	JobTimeout                   time.Duration
 	StallTimeout                 time.Duration
 	StagingTTL                   time.Duration
@@ -194,6 +196,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 		m.removeCookies(id, o.UseCookies)
 		return Job{}, err
 	}
+	evicted, didEvict := m.evictLocked()
 	m.wg.Add(1)
 	defer m.wg.Done()
 	e := &entry{rec: Record{
@@ -211,6 +214,10 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 	m.queue = append(m.queue, e.rec.ID)
 	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
 	m.unlock(ctx)
+	if didEvict {
+		m.removeStaging(evicted.ID)
+		m.removeCookies(evicted.ID, evicted.Options.UseCookies)
+	}
 	return job, nil
 }
 
@@ -236,7 +243,51 @@ func (m *Manager) admitLocked() error {
 	if m.d.MaxQueued > 0 && len(m.queue) >= m.d.MaxQueued {
 		return ErrQueueFull
 	}
+	if m.full() && m.oldestFinishedLocked() == nil {
+		return ErrTooManyJobs
+	}
 	return nil
+}
+
+func (m *Manager) full() bool {
+	return m.d.MaxJobs > 0 && len(m.jobs) >= m.d.MaxJobs
+}
+
+func (m *Manager) evictLocked() (Record, bool) {
+	if !m.full() {
+		return Record{}, false
+	}
+	oldest := m.oldestFinishedLocked()
+	if oldest == nil {
+		return Record{}, false
+	}
+	rec := oldest.rec.Clone()
+	m.removeLocked(oldest)
+	return rec, true
+}
+
+func (m *Manager) oldestFinishedLocked() *entry {
+	var oldest *entry
+	for _, e := range m.jobs {
+		if !e.rec.State.Terminal() {
+			continue
+		}
+		if oldest == nil || finishedBefore(e.rec, oldest.rec) {
+			oldest = e
+		}
+	}
+	return oldest
+}
+
+func finishedBefore(a, b Record) bool {
+	return cmp.Or(finishedAt(a).Compare(finishedAt(b)), cmp.Compare(a.ID, b.ID)) < 0
+}
+
+func finishedAt(r Record) time.Time {
+	if r.FinishedAt != nil {
+		return *r.FinishedAt
+	}
+	return r.CreatedAt
 }
 
 func (m *Manager) checkFreeSpace(o ytdlp.Options) error {

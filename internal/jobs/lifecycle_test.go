@@ -757,3 +757,51 @@ func TestCookiePathErrorFailsTheJobWithoutRunning(t *testing.T) {
 	assert.NoFileExists(t, cookiePath(h, j.ID))
 	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", j.ID))
 }
+
+func TestMaxJobsEvictsTheOldestFinishedJob(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 1; d.MaxJobs = 3 })
+	ctx := t.Context()
+	var ids []string
+	for range 3 {
+		id := h.create(t, audioOptions()).ID
+		h.waitTerminal(t, id)
+		h.clock.Advance(time.Minute)
+		ids = append(ids, id)
+	}
+	events := h.subscribe(t)
+
+	newest := h.create(t, audioOptions()).ID
+
+	assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: ids[0]}, nextEvent(t, events))
+	_, err := h.m.Get(ctx, ids[0])
+	require.ErrorIs(t, err, jobs.ErrNotFound)
+	for _, id := range append(ids[1:], newest) {
+		_, err := h.m.Get(ctx, id)
+		require.NoError(t, err, id)
+	}
+	assert.Contains(t, h.stager.removedIDs(), ids[0], "the evicted job's staging folder goes with it")
+	h.flushedPuts(t, ids[0])
+	_, err = h.store.Get(ctx, ids[0])
+	assert.ErrorIs(t, err, jobs.ErrNotFound)
+}
+
+func TestMaxJobsRefusesOnlyWhenEveryJobIsActive(t *testing.T) {
+	b := newBlocker()
+	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 5; d.MaxJobs = 2 })
+	ctx := t.Context()
+	h.create(t, audioOptions())
+	b.wait(t)
+	queued := h.create(t, audioOptions()).ID
+
+	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	require.ErrorIs(t, err, jobs.ErrTooManyJobs)
+	assert.Len(t, h.m.List(ctx), 2)
+
+	_, err = h.m.Cancel(ctx, queued)
+	require.NoError(t, err)
+	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	require.NoError(t, err, "a finished job makes room")
+	_, err = h.m.Get(ctx, queued)
+	require.ErrorIs(t, err, jobs.ErrNotFound)
+	assert.Len(t, h.m.List(ctx), 2)
+}

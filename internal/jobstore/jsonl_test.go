@@ -233,6 +233,37 @@ func TestJSONLSkipsLinesWhoseIDIsNotACanonicalUUID(t *testing.T) {
 	assert.Equal(t, good, readFile(t, path))
 }
 
+func TestJSONLSkipsLinesWithAnUnknownState(t *testing.T) {
+	ctx := t.Context()
+	path := storePath(t)
+	writer := openStore(t, path)
+	require.NoError(t, writer.Put(ctx, jobstoretest.FullRecord(idA, base)))
+	require.NoError(t, writer.Close())
+	good := readFile(t, path)
+
+	var bad strings.Builder
+	for _, state := range []jobs.State{"x", "", "QUEUED", "expired"} {
+		r := jobstoretest.FullRecord(idB, base)
+		r.State = state
+		line, err := json.Marshal(r)
+		require.NoError(t, err)
+		bad.Write(line)
+		bad.WriteByte('\n')
+	}
+	require.NoError(t, os.WriteFile(path, []byte(good+bad.String()), 0o600))
+
+	s, err := Open(path, withNow(func() time.Time { return base }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+
+	got, err := s.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, idA, got[0].ID)
+	assert.Equal(t, []int{2, 3, 4, 5}, s.LoadReport().SkippedLines)
+	assert.Equal(t, good, readFile(t, path))
+}
+
 func TestJSONLCorruptCopyNeverOverwrites(t *testing.T) {
 	path := storePath(t)
 	require.NoError(t, os.WriteFile(path, []byte("garbage\n"), 0o600))

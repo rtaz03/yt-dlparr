@@ -43,12 +43,12 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	rec := e.rec.Clone()
 	m.release()
 	id, useCookies := rec.ID, rec.Options.UseCookies
+	defer m.removeCookies(id, useCookies)
 
 	var cookiesFile string
 	if useCookies && m.d.Cookies != nil {
 		p, err := m.d.Cookies.Path(id)
 		if err != nil {
-			m.removeCookies(id, useCookies)
 			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 			m.fail(id, ErrorCodeStorage, string(errStorage))
 			return
@@ -58,7 +58,6 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
-		m.removeCookies(id, useCookies)
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		m.fail(id, ErrorCodeStorage, string(errStorage))
 		return
