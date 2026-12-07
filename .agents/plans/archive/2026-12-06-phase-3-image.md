@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | 2b58c964883378ab5a2ddc1e77d37abc706353a5 |
 | Date | 2026-12-06 |
 
 ## Goal
 
-The [Phasing](2026-12-06-yt-dlparr-design.md#phasing) row for Phase 3: a multi-arch Dockerfile meeting [Container](2026-12-06-yt-dlparr-design.md#container), the `compose.yaml` example, the `image.yaml` workflow, `scripts/smoke.sh`, and Renovate.
+The [Phasing](../2026-12-06-yt-dlparr-design.md#phasing) row for Phase 3: a multi-arch Dockerfile meeting [Container](../2026-12-06-yt-dlparr-design.md#container), the `compose.yaml` example, the `image.yaml` workflow, `scripts/smoke.sh`, and Renovate.
 
 ## Done when
 
@@ -89,7 +89,7 @@ T1 and T3 run in parallel; T2 starts with T1 and finishes against its image.
 
 **Files**: `compose.yaml`, `scripts/smoke.sh`, `justfile` (`smoke`), `scripts/test-tooling.sh` (shellcheck-clean argument parsing tests only).
 
-**API**: compose per D2 and [Container](2026-12-06-yt-dlparr-design.md#container): port 8080, `./data:/data`, `./media/video:/media/video`, `./media/audio:/media/audio`, env for the save folders, `user: "1000:1000"`, healthcheck reference. `smoke.sh` runs the image with temp folders and D2's flags, waits for health, checks probes; `--full` posts the D5 sources through the API, waits on `GET /api/jobs/{id}`, checks the saved file's owner, mode and the file endpoint, and cleans up.
+**API**: compose per D2 and [Container](../2026-12-06-yt-dlparr-design.md#container): port 8080, `./data:/data`, `./media/video:/media/video`, `./media/audio:/media/audio`, env for the save folders, `user: "1000:1000"`, healthcheck reference. `smoke.sh` runs the image with temp folders and D2's flags, waits for health, checks probes; `--full` posts the D5 sources through the API, waits on `GET /api/jobs/{id}`, checks the saved file's owner, mode and the file endpoint, and cleans up.
 
 **Tests first**: tooling tests for `smoke.sh` argument handling; then the smoke run itself against T1's image, both modes.
 

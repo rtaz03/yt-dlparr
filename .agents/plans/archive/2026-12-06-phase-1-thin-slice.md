@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | `bb18b48738448084500aeeb5e51d85333d8a3648` |
 | Date | 2026-12-06 |
 
 ## Goal
 
-One complete path through the system, per the design's [Phasing](2026-12-06-yt-dlparr-design.md#phasing) row 1: a URL posted to the API becomes an audio-only MP3 job; yt-dlp (the fake in tests) runs with the design's [Argv](2026-12-06-yt-dlparr-design.md#argv); the file is published into the audio save folder by the [Publish algorithm](2026-12-06-yt-dlparr-design.md#publish-algorithm) and served by the file endpoint, behind the security middleware, from a bare form. Every later option, SSE, cancel, queue limits and the UI brief are Phase 2.
+One complete path through the system, per the design's [Phasing](../2026-12-06-yt-dlparr-design.md#phasing) row 1: a URL posted to the API becomes an audio-only MP3 job; yt-dlp (the fake in tests) runs with the design's [Argv](../2026-12-06-yt-dlparr-design.md#argv); the file is published into the audio save folder by the [Publish algorithm](../2026-12-06-yt-dlparr-design.md#publish-algorithm) and served by the file endpoint, behind the security middleware, from a bare form. Every later option, SSE, cancel, queue limits and the UI brief are Phase 2.
 
 ## Done when
 
@@ -45,7 +45,7 @@ Recommended defaults; the plan assumes each one unless the owner overrides it.
 | D2 | How the server finds `yt-dlp`, `ffmpeg` and `deno`. The design rules out a binary override setting; it hard-codes `deno:/usr/local/bin/deno`. | Look all three up on `PATH` at startup (`exec.LookPath`), fail startup naming any that is missing, and pass Deno's resolved absolute path to `--js-runtimes`. Tests give the runner a binary path directly; `just dev` puts the fake first on `PATH`. Update the design's Argv line to "Deno's resolved path". |
 | D3 | How the fake yt-dlp picks a scenario. The design says `YTDLPARR_FAKE_SCENARIO`, but the runner passes a minimal environment, so the variable never reaches it in an end-to-end run. | The fake takes the scenario from the URL after `--`: the last path segment of `https://fixtures.invalid/<scenario>` (`.invalid` never resolves). Update the design's Testing line. |
 | D4 | Fixture hygiene. Real output contains the recording machine's staging path, and the video's metadata names its uploader. | The recorder rewrites the staging folder to `{{STAGING}}`, keeps only stdout and stderr lines, and fails if a home-directory path remains. The fake substitutes its `--paths` value. The uploader's name must not appear in any fixture (stdout and stderr carry only sentinel lines under `--print`, which makes this hold; the recorder checks it). |
-| D5 | How much of [Options](2026-12-06-yt-dlparr-design.md#options) Phase 1 accepts. | Define the full `Options` type now, with every field, JSON name and default, so the form and type never diverge. Phase 1 validation accepts only the audio-MP3 path (`audioOnly: true`, `audioFormat: "mp3"`, the three embed switches, the two delivery toggles). Any other non-default value gets a 400 field error "Not supported yet." |
+| D5 | How much of [Options](../2026-12-06-yt-dlparr-design.md#options) Phase 1 accepts. | Define the full `Options` type now, with every field, JSON name and default, so the form and type never diverge. Phase 1 validation accepts only the audio-MP3 path (`audioOnly: true`, `audioFormat: "mp3"`, the three embed switches, the two delivery toggles). Any other non-default value gets a 400 field error "Not supported yet." |
 | D6 | Which configuration Phase 1 reads. | `PORT`, `DATA_DIR`, `VIDEO_DIR`, `AUDIO_DIR`, both templates, `RESTRICT_FILENAMES`, `MAX_CONCURRENT`, `ALLOWED_HOSTS`. The rest (`MAX_QUEUED`, `JOB_TIMEOUT`, `STAGING_TTL`, `MIN_FREE_SPACE`, `MAX_FILESIZE`) arrive in Phase 2 with their behaviour. |
 | D7 | Live updates in the bare form, before SSE exists. | Poll `GET /api/jobs/{jobId}` every second until the job is terminal. Phase 2 replaces this with SSE. |
 | D8 | Which fake scenarios Phase 1 needs. | Recorded: `audio`, `failure` (a removed or private video). Synthetic in the fake: `second-file` (prints two `YTDLPARR_F` lines) and `hang` (ignores SIGTERM and spawns a child) to test process-group kill. The other scenarios in the design come in Phase 2. |
@@ -63,8 +63,8 @@ Wave 1 packages (`ytdlp`, `files`, `config`, fixtures) are built; read their exp
 
 ### `internal/jobstore` and `internal/jobs` (T6, wave 2)
 
-- `jobs` declares what it relies on (D10): `Runner { Run(ctx, argv []string, on func(ytdlp.Event)) ytdlp.Result }`, `Stager { Create(jobID string) (string, error); Remove(jobID string) error }`, `Publisher { Publish(staged, stagingDir, saveDir string) (string, error) }`, and `Store { Put(ctx, Record) error; Get(ctx, id string) (Record, error); List(ctx) ([]Record, error); Delete(ctx, id string) error }` with `ErrNotFound` (the design's [Persistence](2026-12-06-yt-dlparr-design.md#persistence) store pattern).
-- `jobs.Job` is the domain job (the design's [Job](2026-12-06-yt-dlparr-design.md#job) fields as Go types, `Phase` and `Progress` nil when not running); `jobs.Record` is its durable part plus `Attempts`.
+- `jobs` declares what it relies on (D10): `Runner { Run(ctx, argv []string, on func(ytdlp.Event)) ytdlp.Result }`, `Stager { Create(jobID string) (string, error); Remove(jobID string) error }`, `Publisher { Publish(staged, stagingDir, saveDir string) (string, error) }`, and `Store { Put(ctx, Record) error; Get(ctx, id string) (Record, error); List(ctx) ([]Record, error); Delete(ctx, id string) error }` with `ErrNotFound` (the design's [Persistence](../2026-12-06-yt-dlparr-design.md#persistence) store pattern).
+- `jobs.Job` is the domain job (the design's [Job](../2026-12-06-yt-dlparr-design.md#job) fields as Go types, `Phase` and `Progress` nil when not running); `jobs.Record` is its durable part plus `Attempts`.
 - `type Manager`; `func New(ctx, d Deps) *Manager` (`Deps`: the four interfaces above, config values, `Now func() time.Time`, `NewID func() string`); methods `Create(ctx, url string, o ytdlp.Options) (Job, error)` (validation errors as `ytdlp.FieldErrors`), `List(ctx) []Job` (newest first), `Get(ctx, id) (Job, error)`, `FilePath(ctx, jobID, fileID string) (string, error)` (`ErrNotFound`, `ErrMissing`), `Shutdown(ctx) error`.
 - `internal/jobstore`: `Memory` (`NewMemory() *Memory`), which imports `jobs` for `Record` and satisfies `jobs.Store`, and `jobstoretest.Run(t, func(*testing.T) Store)`, a conformance suite the Phase 2 `JSONL` store will also pass. `jobstore` declares its own copy of the four-method interface for the suite only.
 
@@ -73,7 +73,7 @@ Wave 1 packages (`ytdlp`, `files`, `config`, fixtures) are built; read their exp
 - `api/openapi.yaml`, OpenAPI 3.1.1 (D11), covering the Phase 1 endpoints plus `/livez`, `/readyz` and problem responses, written to the design's spec rules.
 - Go: `internal/httpapi/api/` (package `api`): `generate.go` with `//go:generate go -C ../../../tools tool oapi-codegen …` (paths relative to `tools/`; `-modfile` cannot run a tool that lives in the tools module), the spike's `oapi-codegen.yaml` (`models`, `std-http-server`, `strict-server`, `skip-prune`), and `api.gen.go`. oapi-codegen v2.9.0 and `policygen` are tools in the separate `tools/go.mod` module; the main `go.mod` has no `tool` directive.
 - Web: `web/orval.config.ts` (the spike's config), generated `web/src/api/gen/`, and `web/src/api/client.ts`, a thin hand-written layer that turns generated non-2xx results into a `ProblemError` (`status`, `detail`, `fields`) for the form. `web/src/api.ts` is removed.
-- `tools/cmd/policygen` (the design's [Operation policy](2026-12-06-yt-dlparr-design.md#operation-policy)) writes `internal/httpapi/api/policy.gen.go`: `type Policy struct { MaxBodyBytes int64; Streaming, Probe, RequiresReady bool; ContentTypes []string }` and `var Policies map[string]Policy`, keyed by `ServeMux` pattern.
+- `tools/cmd/policygen` (the design's [Operation policy](../2026-12-06-yt-dlparr-design.md#operation-policy)) writes `internal/httpapi/api/policy.gen.go`: `type Policy struct { MaxBodyBytes int64; Streaming, Probe, RequiresReady bool; ContentTypes []string }` and `var Policies map[string]Policy`, keyed by `ServeMux` pattern.
 - `just generate` (`scripts/generate.sh`) runs `go generate ./...` (both Go generators run only via `//go:generate` in `internal/httpapi/api/generate.go`) and then Orval; `just lint` regenerates into a temp folder and fails if the committed output differs.
 
 ### `internal/httpapi` (T7, wave 3)
@@ -140,7 +140,7 @@ Wave 1 (T1–T5, T8) and wave 2 (T6, T9) are done; their detail is in the code, 
 
 **API**:
 
-- The design's [Tooling](2026-12-06-yt-dlparr-design.md#tooling) lint list, as written.
+- The design's [Tooling](../2026-12-06-yt-dlparr-design.md#tooling) lint list, as written.
 - `internal/conventions` (package `conventions_test`, standard library plus testify): each check runs over the repo and over a `testdata/` fixture it must catch.
   - **Comments**: Go code has no comments except compiler directives and `//nolint:<linter> // <reason>`; exceptions live in `testdata/go_comments_allowlist.yaml`, each with a reason, and stale entries fail. Facts now in comments move to test names or the design.
   - **Boundary linters**: no `//nolint` for `depguard`, `gomoddirectives`, `gomodguard`, `gomodguard_v2`, `nolintlint`, `forbidigo`, `all`, or bare `//nolint`.
@@ -211,7 +211,7 @@ Wave 1 (T1–T5, T8) and wave 2 (T6, T9) are done; their detail is in the code, 
 
 **Files**: `justfile`, `scripts/test-{unit,integ,e2e}.sh` (replacing `test.sh`), `scripts/check.sh`, `.githooks/pre-commit`, `.github/workflows/check.yaml` (a job per layer, e2e after build); existing integration tests moved into `integration/` folders; `web/vitest.config.ts` (projects `unit`, `integ`); `web/src/**/*.integ.test.tsx` (renamed component tests); `web/package.json` (`@playwright/test`, version from the researcher); `web/playwright.config.ts`; `web/e2e/*.spec.ts`; `scripts/e2e-server.sh`; `internal/conventions` (placement check); `README.md`, `AGENTS.md` commands.
 
-**API**: the design's [Testing](2026-12-06-yt-dlparr-design.md#testing) layers. Playwright (Chromium only) starts the binary through `scripts/e2e-server.sh` (builds the fake and the binary, temporary data and save folders, fake first on `PATH`). Journeys: download completes and the file arrives (name and bytes) and is in the save folder; an invalid URL shows the field error without a request; the `failure` fixture shows the failed job with yt-dlp's text.
+**API**: the design's [Testing](../2026-12-06-yt-dlparr-design.md#testing) layers. Playwright (Chromium only) starts the binary through `scripts/e2e-server.sh` (builds the fake and the binary, temporary data and save folders, fake first on `PATH`). Journeys: download completes and the file arrives (name and bytes) and is in the save folder; an invalid URL shows the field error without a request; the `failure` fixture shows the failed job with yt-dlp's text.
 
 **Tests first**: the placement check's fixture (a unit test file that calls `ytdlptest.BuildFake` fails); the three journeys fail before the recipes and server script exist.
 

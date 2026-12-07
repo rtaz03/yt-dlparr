@@ -2,18 +2,18 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | 3f0a5fda70117690b1ec320bc01018d39c7cecfe |
 | Date | 2026-12-06 |
 
 ## Goal
 
-Everything the [Phasing](2026-12-06-yt-dlparr-design.md#phasing) row for Phase 2 lists: every v1 option, queue cap, cancel, delete, timeout, TTL expiry, free-space check, cookies end to end, SSE, the persistent JSONL job store with startup recovery and shutdown, IndexedDB history with retry and Clear history, and the UI built to the [Design brief](2026-12-06-yt-dlparr-design.md#design-brief) and the approved mockup.
+Everything the [Phasing](../2026-12-06-yt-dlparr-design.md#phasing) row for Phase 2 lists: every v1 option, queue cap, cancel, delete, timeout, TTL expiry, free-space check, cookies end to end, SSE, the persistent JSONL job store with startup recovery and shutdown, IndexedDB history with retry and Clear history, and the UI built to the [Design brief](../2026-12-06-yt-dlparr-design.md#design-brief) and the approved mockup.
 
 ## Done when
 
 1. Every HTTP API contract (statuses, problems, events) is covered by tests with the fake yt-dlp; every case in `api/testdata/requests.yaml` passes in the spec, zod and server layers, with no `since: 2` markers left.
-2. A restart with a JSONL store requeues queued jobs, recovers crashed ones per [Persistence](2026-12-06-yt-dlparr-design.md#persistence) and keeps finished jobs until they expire (integration tests with an injected clock).
+2. A restart with a JSONL store requeues queued jobs, recovers crashed ones per [Persistence](../2026-12-06-yt-dlparr-design.md#persistence) and keeps finished jobs until they expire (integration tests with an injected clock).
 3. `ui-check` passes (screenshots at 390 px and 1280 px, axe with no serious or critical violations) for every state in the brief: empty, form with Advanced open on each tab, cookies loaded, queued, downloading, done, failed, expired, panel empty, phone layout without save folders.
 4. Playwright journeys cover: download with default options, a video download with options from every Advanced tab, cancel, retry from history, Clear history, cookies loaded and sent (the fake records that a cookies file was passed, never its text).
 5. `just check` passes twice in a row and on a clean clone; reviewers have no open blocking findings; the design matches the code.
@@ -79,7 +79,7 @@ Wave A tasks create these; wave B and C code against them exactly. Changing one 
 
 ### Spec (T5)
 
-`POST /api/jobs/{jobId}/cancel` (200 job, 404, 409), `DELETE /api/jobs/{jobId}` (204, 404, 409), `GET /api/events` (`text/event-stream`, `x-ytdlparr-policy: {streaming: true}`), 429 and 507 on create, `Info.limits` (`maxFilesize: string|null`, `maxQueued: integer`), `cookies` accepted on create (validation per [Cookies](2026-12-06-yt-dlparr-design.md#cookies)). Event payload schemas `Job`, `Progress`, `JobRemoved` already exist.
+`POST /api/jobs/{jobId}/cancel` (200 job, 404, 409), `DELETE /api/jobs/{jobId}` (204, 404, 409), `GET /api/events` (`text/event-stream`, `x-ytdlparr-policy: {streaming: true}`), 429 and 507 on create, `Info.limits` (`maxFilesize: string|null`, `maxQueued: integer`), `cookies` accepted on create (validation per [Cookies](../2026-12-06-yt-dlparr-design.md#cookies)). Event payload schemas `Job`, `Progress`, `JobRemoved` already exist.
 
 ### `internal/jobs` (T7)
 
@@ -104,7 +104,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `internal/ytdlp/**` (not `integration/` tests owned elsewhere: none are), `scripts/record-fixtures.sh`, `internal/ytdlp/testdata/fixtures/**`, `api/testdata/requests.yaml` (only cases whose validity changes with D4).
 
-**API**: as in Shared interfaces; argv per the design's [Options](2026-12-06-yt-dlparr-design.md#options) and [Argv](2026-12-06-yt-dlparr-design.md#argv) tables with D1–D5. Record a `video` fixture (default video options, mp4) with the pinned recorder, and add fake scenarios: `video`, `no-file` (exit 101 with no `YTDLPARR_F`), `slow` (progress for several seconds, for cancel and timeout tests), `cookies-check` (fails unless `--cookies` names an existing file).
+**API**: as in Shared interfaces; argv per the design's [Options](../2026-12-06-yt-dlparr-design.md#options) and [Argv](../2026-12-06-yt-dlparr-design.md#argv) tables with D1–D5. Record a `video` fixture (default video options, mp4) with the pinned recorder, and add fake scenarios: `video`, `no-file` (exit 101 with no `YTDLPARR_F`), `slow` (progress for several seconds, for cancel and timeout tests), `cookies-check` (fails unless `--cookies` names an existing file).
 
 **Tests first**: argv table rows for every option and combination the tables name (including `vcodec:h264`, `ext:webm:webm`, `all,-live_chat`, both SponsorBlock modes, `--no-embed-chapters`, `--cookies`, `--max-filesize`); validation rows for D3 and D4; `ErrNoFile`; the recorder drift test still passes.
 
@@ -116,7 +116,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `internal/jobstore/{jsonl.go,jsonl_test.go}`, `internal/jobstore/integration/**` if needed.
 
-**API**: as in Shared interfaces and [Persistence](2026-12-06-yt-dlparr-design.md#persistence): whole-file atomic rewrite (temp, fsync, rename, fsync folder), writes serialised and coalesced, corrupt lines skipped and the original kept.
+**API**: as in Shared interfaces and [Persistence](../2026-12-06-yt-dlparr-design.md#persistence): whole-file atomic rewrite (temp, fsync, rename, fsync folder), writes serialised and coalesced, corrupt lines skipped and the original kept.
 
 **Tests first**: the conformance suite against `JSONL`; reopen returns what was put; a torn last line and a garbage line are skipped and the corrupt copy exists; a failing rename leaves the old file intact and returns the error; concurrent `Put` under `-race`; `Close` flushes.
 
@@ -128,7 +128,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `internal/cookies/**`, `internal/files/{freespace.go,freespace_test.go}`, `.golangci.yaml` only to add a new `cookies-is-a-leaf` depguard rule like its peers (a new restriction, never a widened one).
 
-**API**: as in Shared interfaces and [Cookies](2026-12-06-yt-dlparr-design.md#cookies): at most 200 KiB, UTF-8, no NUL, each non-blank line a comment or 7 tab-separated fields.
+**API**: as in Shared interfaces and [Cookies](../2026-12-06-yt-dlparr-design.md#cookies): at most 200 KiB, UTF-8, no NUL, each non-blank line a comment or 7 tab-separated fields.
 
 **Tests first**: validation table (valid export, `#HttpOnly_` lines, 6 fields, NUL, invalid UTF-8, over 200 KiB) with a sentinel proving messages never contain the text; file and folder modes; `O_EXCL` refuses an existing file; `Sweep`; `FreeSpace` returns a positive number for a temp folder and an error for a missing one.
 
@@ -140,7 +140,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `internal/config/**`.
 
-**API**: as in Shared interfaces and [Configuration](2026-12-06-yt-dlparr-design.md#configuration); `Usage` lists them; errors reported with the others.
+**API**: as in Shared interfaces and [Configuration](../2026-12-06-yt-dlparr-design.md#configuration); `Usage` lists them; errors reported with the others.
 
 **Tests first**: parse and reject rows for each new setting (durations, `1GiB`, `500MB`, `0`, negative, bad `MAX_FILESIZE`).
 
@@ -176,7 +176,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `internal/jobs/**`.
 
-**API**: as in Shared interfaces, per [Job](2026-12-06-yt-dlparr-design.md#job) (transitions, cancel as a request, D13 rules), [Persistence](2026-12-06-yt-dlparr-design.md#persistence) (startup recovery: queued unchanged, crash recovery with cap 3, crashed while saving fails, cookies-lost, expired dropped), [Events](2026-12-06-yt-dlparr-design.md#events), timeout (`errorCode: timeout`, "timed out"), TTL expiry (D9), queue cap (D10), free space (D11), cookies lifecycle (written on create, removed when the run ends or the job ends without running), D5 messages.
+**API**: as in Shared interfaces, per [Job](../2026-12-06-yt-dlparr-design.md#job) (transitions, cancel as a request, D13 rules), [Persistence](../2026-12-06-yt-dlparr-design.md#persistence) (startup recovery: queued unchanged, crash recovery with cap 3, crashed while saving fails, cookies-lost, expired dropped), [Events](../2026-12-06-yt-dlparr-design.md#events), timeout (`errorCode: timeout`, "timed out"), TTL expiry (D9), queue cap (D10), free space (D11), cookies lifecycle (written on create, removed when the run ends or the job ends without running), D5 messages.
 
 **Tests first**: each transition and its 409s; cancel while queued, running, saving (waits for publish), after completion (stands); delete removes staging, never saved files; timeout with an injected clock and the `slow` fake; TTL expiry emits `job-removed`; each recovery rule against a memory store seeded with records; queue full; low disk; cookies written `0600` and removed in every ending; broadcaster: order, throttle, slow subscriber closed; `-race` stress.
 
@@ -212,7 +212,7 @@ Wave A: T1–T6 in parallel. Wave B: T7–T10 in parallel. Wave C: T11. Parallel
 
 **Files**: `web/src/components/downloads/**`, `web/src/lib/{history,events,jobs-context}.ts*`, their tests.
 
-**API**: the brief's Downloads panel row and [Browser history](2026-12-06-yt-dlparr-design.md#browser-history): docked panel on wide screens, Sheet on narrow ones, cards with badges, progress bar with `aria-valuetext`, speed and ETA, Done with name, saved path and Download link, Failed with verbatim error, Retry and Remove, Expired, empty state, Clear history; `EventSource` with refetch on every (re)connect; auto-download only in the creating tab; Sonner toasts for state changes; Retry sends saved cookies when the record had `useCookies`, else opens the Sign-in tab.
+**API**: the brief's Downloads panel row and [Browser history](../2026-12-06-yt-dlparr-design.md#browser-history): docked panel on wide screens, Sheet on narrow ones, cards with badges, progress bar with `aria-valuetext`, speed and ETA, Done with name, saved path and Download link, Failed with verbatim error, Retry and Remove, Expired, empty state, Clear history; `EventSource` with refetch on every (re)connect; auto-download only in the creating tab; Sonner toasts for state changes; Retry sends saved cookies when the record had `useCookies`, else opens the Sign-in tab.
 
 **Tests first**: history merge (server first, then local as Expired), event handling (job, progress, removed, reconnect refetch), auto-download only in the creating tab, Retry with and without saved cookies, Clear history, progress `aria-valuetext`.
 

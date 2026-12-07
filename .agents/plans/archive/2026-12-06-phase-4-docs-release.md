@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | 076294805f55df554d1c29820ffe4362aedebbdb |
 | Date | 2026-12-06 |
 
 ## Goal
 
-The [Phasing](2026-12-06-yt-dlparr-design.md#phasing) row for Phase 4 and the [Documentation](2026-12-06-yt-dlparr-design.md#documentation) section: the README, the deploy how-to, the job-flow explanation, licence notices and corresponding source for the image, and everything a `v0.1.0` release needs except pushing the tag (owner).
+The [Phasing](../2026-12-06-yt-dlparr-design.md#phasing) row for Phase 4 and the [Documentation](../2026-12-06-yt-dlparr-design.md#documentation) section: the README, the deploy how-to, the job-flow explanation, licence notices and corresponding source for the image, and everything a `v0.1.0` release needs except pushing the tag (owner).
 
 ## Done when
 

@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | none: `main` has no commits yet; the design doc is the only file |
 | Date | 2026-12-06 |
 
 ## Goal
 
-Lay the repository foundation from the design's [Phasing](2026-12-06-yt-dlparr-design.md#phasing) row 0, with no product code. After this phase every later phase can start with `write-phase-plan`, implement test first, lint and test with one command, and end with `end-of-phase`.
+Lay the repository foundation from the design's [Phasing](../2026-12-06-yt-dlparr-design.md#phasing) row 0, with no product code. After this phase every later phase can start with `write-phase-plan`, implement test first, lint and test with one command, and end with `end-of-phase`.
 
 ## Done when
 
@@ -83,7 +83,7 @@ Tasks run in parallel on disjoint files. These names are the contract between th
 
 **Files**: `AGENTS.md`; `.agents/agents/{implementer,code-reviewer,security-reviewer,docs-reviewer,ui-reviewer,researcher}.md`; `.agents/skills/{write-phase-plan,end-of-phase,add-option,add-convention,ui-check}/SKILL.md`; `.claude/CLAUDE.md` (exactly `@../AGENTS.md`); symlinks `.claude/agents -> ../.agents/agents` and `.claude/skills -> ../.agents/skills`.
 
-**API**: Agents are Claude Code subagent files with frontmatter `name`, `description` and `tools`. `researcher` gets read-only tools plus web search and fetch. The reviewers get read-only tools plus `Bash` for running checks. Skills are `SKILL.md` with frontmatter `name` and `description`. Every purpose and rule comes from the design's [Agents and skills](2026-12-06-yt-dlparr-design.md#agents-and-skills) tables; nothing is added. `implementer` defines a fixed report format: task, files changed, tests added (written to fail first), commands run with their results, design edits, open questions.
+**API**: Agents are Claude Code subagent files with frontmatter `name`, `description` and `tools`. `researcher` gets read-only tools plus web search and fetch. The reviewers get read-only tools plus `Bash` for running checks. Skills are `SKILL.md` with frontmatter `name` and `description`. Every purpose and rule comes from the design's [Agents and skills](../2026-12-06-yt-dlparr-design.md#agents-and-skills) tables; nothing is added. `implementer` defines a fixed report format: task, files changed, tests added (written to fail first), commands run with their results, design edits, open questions.
 
 `AGENTS.md` sections:
 
@@ -207,7 +207,7 @@ Tasks run in parallel on disjoint files. These names are the contract between th
 - `README.md`:
   - One-line pitch.
   - A "Status: under construction, not usable yet" note.
-  - The security warning on the first screen (no auth; reverse proxy beyond the LAN; cookies; `YTDLPARR_ALLOWED_HOSTS`), worded from the design's [Security](2026-12-06-yt-dlparr-design.md#security).
+  - The security warning on the first screen (no auth; reverse proxy beyond the LAN; cookies; `YTDLPARR_ALLOWED_HOSTS`), worded from the design's [Security](../2026-12-06-yt-dlparr-design.md#security).
   - Development: `just setup`, `just check`.
   - Placeholder headings for Quickstart, Configuration and Legal, marked "Phase 4".
   - "Licence: to be decided".

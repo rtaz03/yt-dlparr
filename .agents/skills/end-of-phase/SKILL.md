@@ -23,3 +23,4 @@ Run this when every task in the current phase plan is implemented and `just chec
 6. **Report to the owner**: what changed, review findings and how each was resolved, check results, and the planned one-line commits (`type(scope): description`, scope from the design's list, no body, no `Co-Authored-By`).
 7. **Commit only with the owner's go-ahead.** Never push, create the GitHub repository or publish images unless the owner says so separately.
 8. **Retrospective.** Write a short list for the owner: what slowed the phase, what reviewers caught that a convention or check could have prevented, and proposed `AGENTS.md` edits (or `add-convention` runs). Apply only the edits the owner approves.
+9. **Archive the plan.** Once the phase is committed and its retrospective applied, `git mv` the plan to `.agents/plans/archive/`, change its design links to `../2026-12-06-yt-dlparr-design.md`, and commit it as `docs(plans): archive phase <n> plan`.

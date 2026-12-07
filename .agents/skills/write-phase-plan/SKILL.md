@@ -9,7 +9,7 @@ Every phase in the design's [Phasing](../../plans/2026-12-06-yt-dlparr-design.md
 
 ## Steps
 
-1. Read `AGENTS.md`, the design, the phase's row in Phasing, and the previous phase's plan and retrospective.
+1. Read `AGENTS.md`, the design, the phase's row in Phasing, and the previous phase's plan (in `.agents/plans/archive/`) and retrospective.
 2. Record `BASE`: `git rev-parse HEAD` (or "none" before the first commit).
 3. Ask the `researcher` agent to verify every version the phase pins and every yt-dlp flag or behaviour it depends on, at the pinned `YTDLP_VERSION`. Copy its findings into Pinned versions with the date.
 4. List questions the design leaves open as Owner decisions, each with a recommendation.
