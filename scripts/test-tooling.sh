@@ -369,6 +369,49 @@ expect 0 "the Dockerfile pins smoke's helper, distroless's :debug image, by dige
 expect 0 "the Dockerfile pins the trixie-slim debian-sources fetches in, by digest" \
   grep -qE '^debian:trixie-slim@sha256:[0-9a-f]{64}$' <(scripts/dockerfile-image.sh runtime-debs)
 
+# df_runtime_problems <Dockerfile>: prints each way the published image's
+# stages break the Container contract. A stage inherits ENTRYPOINT and USER
+# from the stage it starts from, and its base is the image at the end of that
+# chain.
+df_runtime_problems() {
+  awk '
+    toupper($1) == "FROM" {
+      image = ""
+      for (i = 2; i <= NF; i++) if ($i !~ /^--/) { image = $i; break }
+      stage = (NF >= 4 && tolower($(NF - 1)) == "as") ? $NF : ""
+      from[stage] = image
+      last = stage
+      next
+    }
+    toupper($1) == "ENTRYPOINT" { line = $0; sub(/^[^ ]+ +/, "", line); entry[stage] = line }
+    toupper($1) == "USER" { user[stage] = $2 }
+    function base(s) { while (s in from) s = from[s]; return s }
+    function inherited(map, s) { while (s in from) { if (s in map) return map[s]; s = from[s] } return "" }
+    END {
+      if (last != "runtime") printf "the last stage is %s, not runtime\n", last
+      if (last == "debug") print "debug is the last stage, so a build without --target makes the debug image"
+      split("app runtime", stages, " ")
+      for (i = 1; i <= 2; i++) {
+        b = base(stages[i])
+        if (b !~ /^gcr\.io\/distroless\/cc-debian13(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]+$/ || length(b) - index(b, "@sha256:") != 71 || b ~ /:debug@/)
+          printf "%s starts from %s, not gcr.io/distroless/cc-debian13 by digest\n", stages[i], b
+      }
+      e = inherited(entry, "runtime")
+      if (e !~ /^\["tini", "--", "[^"]+"/) printf "runtime'"'"'s ENTRYPOINT is %s, not [\"tini\", \"--\", ...]\n", e
+      u = inherited(user, "runtime")
+      if (u != "1000:1000") printf "runtime'"'"'s USER is %s, not 1000:1000\n", u
+    }
+  ' "$1"
+}
+expect_eq "the published image is distroless by digest, runs tini as 1000:1000 and is the last stage" "" \
+  "$(df_runtime_problems docker/Dockerfile)"
+expect_eq "df_runtime_problems names every broken rule of a bad Dockerfile" \
+  "$(cat scripts/testdata/dockerfile/bad-runtime.problems.txt)" \
+  "$(df_runtime_problems scripts/testdata/dockerfile/bad-runtime.txt)"
+sed 's/^FROM distroless AS app$/FROM distroless-debug AS app/' docker/Dockerfile >"$tmp/Dockerfile.debug-base"
+expect 0 "df_runtime_problems refuses distroless's :debug image as the runtime's base" \
+  grep -q '^runtime starts from gcr.io/distroless/cc-debian13:debug@' <(df_runtime_problems "$tmp/Dockerfile.debug-base")
+
 # mutate.sh argument handling (sourced; no mutation run)
 # shellcheck source=scripts/mutate.sh
 source scripts/mutate.sh

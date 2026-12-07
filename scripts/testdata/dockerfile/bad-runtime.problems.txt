@@ -1,0 +1,6 @@
+the last stage is debug, not runtime
+debug is the last stage, so a build without --target makes the debug image
+app starts from debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0, not gcr.io/distroless/cc-debian13 by digest
+runtime starts from debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0, not gcr.io/distroless/cc-debian13 by digest
+runtime's ENTRYPOINT is ["yt-dlparr"], not ["tini", "--", ...]
+runtime's USER is root, not 1000:1000
