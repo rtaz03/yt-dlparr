@@ -133,7 +133,7 @@ Flags, then env vars, then defaults; no config file. A save folder may not equal
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
 | `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | Same, for audio. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Pass `--restrict-filenames` (ASCII, no spaces). |
-| `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. |
+| `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. Each unpacks yt-dlp into `/tmp` (about 90 MiB), so the tmpfs needs about 100 MiB per job plus 100 MiB. |
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before `POST /api/jobs` returns 429. |
 | `YTDLPARR_MAX_JOBS` | 10 × `MAX_QUEUED` | Jobs held in memory and `jobs.jsonl`, terminal ones included; at least `MAX_QUEUED` + `MAX_CONCURRENT` (else startup fails), at most 10,000,000. When it is full, `Create` drops the terminal job that finished first (ties by ID), with its staging folder and a `job-removed` event, as expiry would; only when every held job is queued or running is the create refused (429, "The server is holding too many active jobs. Try again when some have finished."). Without it a client looping create and cancel grows memory, the snapshot and `GET /api/jobs` until `STAGING_TTL`. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is killed and fails (`errorCode: timeout`) with "The download timed out." |
