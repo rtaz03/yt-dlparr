@@ -71,7 +71,7 @@ async function loadCookies(page: Page) {
   await dialog.getByRole("button", { name: "Save cookies" }).click();
   await expect(dialog).toBeHidden();
   await expect(
-    page.getByText(/2 cookies for google\.com, youtube\.com/),
+    page.getByText(/2 cookies for google\.com and youtube\.com/),
   ).toBeVisible();
   await expect(page.getByRole("switch", { name: "Use cookies" })).toBeChecked();
 }

@@ -1,8 +1,11 @@
+import { msg } from "@lingui/core/macro";
+import { i18n } from "@/i18n/i18n.ts";
+
 const noBody = [204, 205, 304];
 
 export class NetworkError extends Error {
   constructor(options?: ErrorOptions) {
-    super("Can't reach the server. Check it's running.", options);
+    super(i18n._(msg`Can't reach the server. Check it's running.`), options);
     this.name = "NetworkError";
   }
 }

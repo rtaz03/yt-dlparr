@@ -1,10 +1,9 @@
+import { msg } from "@lingui/core/macro";
 import { toast } from "sonner";
 import { useEventCallback } from "usehooks-ts";
+import { i18n } from "@/i18n/i18n.ts";
 import { errorMessage } from "@/lib/error-message.ts";
 import { type RetrySource, useJobActions } from "@/lib/jobs-context.tsx";
-
-const needsCookies =
-  "Load your cookies in Advanced options, Sign-in, then retry.";
 
 export type CardActions = {
   onCancel: (id: string) => void;
@@ -26,7 +25,11 @@ export function useCardActions(onNeedCookies: () => void): CardActions {
     run(
       retry(source).then((result) => {
         if (result === "needs-cookies") {
-          toast.info(needsCookies);
+          toast.info(
+            i18n._(
+              msg`Load your cookies in Advanced options, Sign-in, then retry.`,
+            ),
+          );
           onNeedCookies();
         }
       }),

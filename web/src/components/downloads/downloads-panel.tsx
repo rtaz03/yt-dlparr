@@ -1,3 +1,5 @@
+import { msg, plural } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { InboxIcon, XIcon } from "lucide-react";
 import {
   memo,
@@ -15,6 +17,9 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { i18n } from "@/i18n/i18n.ts";
+import { localeDir } from "@/i18n/locales.ts";
+import { useLocale } from "@/i18n/use-locale.ts";
 import { useJobsState } from "@/lib/jobs-context.tsx";
 import { useCardActions } from "./card-actions.ts";
 import { jobTitle, stepLabel } from "./format.ts";
@@ -34,17 +39,26 @@ export type DownloadsPanelProps = {
 function noop() {}
 
 function summary(running: number, queued: number): string {
-  if (running === 0 && queued === 0) return "Nothing running";
-  return `${running} running · ${queued} queued`;
+  if (running === 0 && queued === 0) return i18n._(msg`Nothing running`);
+  return i18n._(
+    msg`${plural(running, { other: "# running" })} · ${plural(queued, { other: "# queued" })}`,
+  );
 }
 
-const stateLabel: Record<JobState, string> = {
-  queued: "Queued",
-  running: "Downloading",
-  completed: "Done",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
+function stateLabel(state: JobState): string {
+  switch (state) {
+    case "queued":
+      return i18n._(msg`Queued`);
+    case "running":
+      return i18n._(msg`Downloading`);
+    case "completed":
+      return i18n._(msg`Done`);
+    case "failed":
+      return i18n._(msg`Failed`);
+    case "cancelled":
+      return i18n._(msg`Cancelled`);
+  }
+}
 
 type Seen = { state: JobState; step: string | undefined };
 
@@ -59,9 +73,11 @@ function useStateChanges(jobs: Job[]): string {
       const title = jobTitle(j.url, j.files, j.meta);
       if (prev === undefined) continue;
       if (prev.state !== j.state) {
-        changed.push(`${title}: ${stateLabel[j.state]}.`);
+        const state = stateLabel(j.state);
+        changed.push(i18n._(msg`${title}: ${state}.`));
       } else if (step !== undefined && prev.step !== step) {
-        changed.push(`${title}: ${stepLabel(step)}.`);
+        const label = stepLabel(step);
+        changed.push(i18n._(msg`${title}: ${label}.`));
       }
     }
     last.current = new Map(
@@ -79,6 +95,7 @@ const PanelBody = memo(function PanelBody({
   saveFolders?: SaveFolders;
   onNeedCookies: () => void;
 }) {
+  const { t } = useLingui();
   const { jobs, expired } = useJobsState();
   const { onCancel, onRetry, onRemove, onClear } =
     useCardActions(onNeedCookies);
@@ -91,7 +108,7 @@ const PanelBody = memo(function PanelBody({
         {changes}
       </p>
       <ul
-        aria-label="Downloads"
+        aria-label={t`Downloads`}
         className="flex min-h-0 flex-col gap-2.5 overflow-y-auto p-4"
       >
         {jobs.map((job) => (
@@ -122,9 +139,9 @@ const PanelBody = memo(function PanelBody({
             className="mb-3 size-10 text-muted-foreground"
             aria-hidden="true"
           />
-          <p className="font-medium">No downloads yet.</p>
+          <p className="font-medium">{t`No downloads yet.`}</p>
           <p className="text-muted-foreground">
-            Paste a link and press Download. Jobs show up here.
+            {t`Paste a link and press Download. Jobs show up here.`}
           </p>
         </div>
       )}
@@ -135,7 +152,7 @@ const PanelBody = memo(function PanelBody({
             onClick={onClear}
             className="inline-flex h-11 items-center rounded-full px-3 text-[13px] text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-8"
           >
-            Clear history
+            {t`Clear history`}
           </button>
         </div>
       )}
@@ -144,6 +161,7 @@ const PanelBody = memo(function PanelBody({
 });
 
 function Summary() {
+  useLocale();
   const { jobs } = useJobsState();
   const running = jobs.filter((j) => j.state === "running").length;
   const queued = jobs.filter((j) => j.state === "queued").length;
@@ -154,10 +172,11 @@ const closeClass =
   "grid size-11 place-items-center rounded-full border border-input bg-surface transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:size-9";
 
 function CloseButton({ onClick }: { onClick: () => void }) {
+  const { t } = useLingui();
   return (
     <button
       type="button"
-      aria-label="Close downloads"
+      aria-label={t`Close downloads`}
       onClick={onClick}
       className={closeClass}
     >
@@ -193,7 +212,9 @@ export function DownloadsPanel({
   saveFolders,
   onCloseAutoFocus,
 }: DownloadsPanelProps) {
+  const { t, i18n: active } = useLingui();
   const wide = useMediaQuery(wideQuery);
+  const rtl = localeDir(active.locale) === "rtl";
   const headingId = useId();
   const close = useEventCallback(() => onOpenChange(false));
 
@@ -202,15 +223,15 @@ export function DownloadsPanel({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           id={id}
-          side="right"
+          side={rtl ? "left" : "right"}
           showCloseButton={false}
           onCloseAutoFocus={onCloseAutoFocus}
-          className="gap-0 border-l bg-card p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[420px]"
+          className="gap-0 border-s bg-card p-0 data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:max-w-[420px] data-[side=right]:sm:max-w-[420px]"
         >
           <PanelHeader
             title={
               <SheetTitle className="text-base font-medium">
-                Downloads
+                {t`Downloads`}
               </SheetTitle>
             }
             subtitle={
@@ -248,6 +269,7 @@ function DockedPanel({
   saveFolders?: SaveFolders;
   onClose: () => void;
 }) {
+  const { t } = useLingui();
   const panel = useRef<HTMLElement>(null);
   const { width, max, setWidth } = usePanelWidth();
   return (
@@ -256,7 +278,7 @@ function DockedPanel({
       id={id}
       aria-labelledby={headingId}
       style={{ width }}
-      className="relative flex max-h-svh flex-none flex-col border-l bg-card md:sticky md:top-0"
+      className="relative flex max-h-svh flex-none flex-col border-s bg-card md:sticky md:top-0"
     >
       <ResizeHandle
         controls={id}
@@ -268,7 +290,7 @@ function DockedPanel({
       <PanelHeader
         title={
           <h2 id={headingId} className="text-base font-medium">
-            Downloads
+            {t`Downloads`}
           </h2>
         }
         subtitle={

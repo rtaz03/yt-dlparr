@@ -14,7 +14,7 @@ export default mergeConfig(
             include: ["src/**/*.test.{ts,tsx}", "plugins/**/*.test.ts"],
             exclude: ["src/**/*.integ.test.tsx"],
             environment: "node",
-            setupFiles: ["./src/test-msw.ts"],
+            setupFiles: ["./src/test-msw.ts", "./src/test-i18n.ts"],
           },
         },
         {
@@ -23,7 +23,11 @@ export default mergeConfig(
             name: "integ",
             include: ["src/**/*.integ.test.tsx"],
             environment: "jsdom",
-            setupFiles: ["./src/test-msw.ts", "./src/test-setup.ts"],
+            setupFiles: [
+              "./src/test-msw.ts",
+              "./src/test-i18n.ts",
+              "./src/test-setup.ts",
+            ],
           },
         },
       ],

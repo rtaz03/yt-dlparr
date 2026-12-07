@@ -216,13 +216,13 @@ describe("tabNotes", () => {
         }),
       ),
     ).toEqual({
-      subtitles: "On",
-      embed: "Changed",
-      sponsorblock: "Cut",
-      signin: "On",
+      subtitles: "on",
+      embed: "changed",
+      sponsorblock: "cut",
+      signin: "on",
     });
     expect(tabNotes(state({ sponsorblockMode: "mark" }))).toEqual({
-      sponsorblock: "Mark",
+      sponsorblock: "mark",
     });
   });
 

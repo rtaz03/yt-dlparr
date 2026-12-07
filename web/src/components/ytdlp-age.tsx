@@ -1,3 +1,4 @@
+import { useLocale } from "@/i18n/use-locale.ts";
 import { ytDlpAgeHint } from "@/lib/ytdlp-age.ts";
 
 export type YtDlpAgeProps = {
@@ -6,6 +7,7 @@ export type YtDlpAgeProps = {
 };
 
 export function YtDlpAge({ version, now }: YtDlpAgeProps) {
+  useLocale();
   const hint = version === undefined ? undefined : ytDlpAgeHint(version, now);
   if (!hint) return null;
   return (

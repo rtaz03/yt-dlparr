@@ -2,6 +2,7 @@ import type { CreateJobRequest, Info, Job } from "@/api/gen/api.schemas.ts";
 import * as info from "@/api/gen/info/info.ts";
 import * as jobs from "@/api/gen/jobs/jobs.ts";
 import * as probes from "@/api/gen/probes/probes.ts";
+import { type MessageLike, messageFor } from "@/i18n/messages.ts";
 
 export { NetworkError } from "@/api/fetch.ts";
 
@@ -21,20 +22,54 @@ export class ProblemError extends Error {
   readonly type: string;
   readonly title: string;
   readonly detail: string;
+  readonly code: string | undefined;
   readonly fields: Record<string, string>;
 
   constructor(status: number, body: unknown) {
     const p = isObject(body) ? body : {};
     const title = str(p.title) ?? "";
     const detail = str(p.detail) ?? "";
-    super(detail || title || `Request failed with status ${status}.`);
+    const own = userMessage(p);
+    super(
+      (own && messageFor(own)) ||
+        detail ||
+        title ||
+        `Request failed with status ${status}.`,
+    );
     this.name = "ProblemError";
     this.status = status;
     this.type = str(p.type) ?? "about:blank";
     this.title = title;
     this.detail = detail;
-    this.fields = isObject(p.fields) ? stringValues(p.fields) : {};
+    this.code = own?.code;
+    this.fields = {
+      ...(isObject(p.fields) ? stringValues(p.fields) : {}),
+      ...(isObject(p.fieldMessages) ? translatedValues(p.fieldMessages) : {}),
+    };
   }
+}
+
+function userMessage(v: unknown): MessageLike | undefined {
+  if (!isObject(v)) return undefined;
+  const code = str(v.code);
+  const detail = str(v.detail);
+  if (code === undefined || detail === undefined) return undefined;
+  const params: MessageLike["params"] = {};
+  if (isObject(v.params)) {
+    for (const [k, x] of Object.entries(v.params)) {
+      if (typeof x === "string" || typeof x === "number") params[k] = x;
+    }
+  }
+  return { code, params, detail };
+}
+
+function translatedValues(o: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(o)) {
+    const m = userMessage(v);
+    if (m) out[k] = messageFor(m);
+  }
+  return out;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { chooseLocale, localeKey } from "@/i18n/i18n.ts";
+import { act, fireEvent, render, screen } from "@/test-render.tsx";
 import { Header } from "./header.tsx";
 
 const versions = { app: "0.1.0", ytDlp: "2026.12.06" };
@@ -101,5 +103,62 @@ describe("Header", () => {
     expect(button).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(button);
     expect(onTogglePanel).toHaveBeenCalledOnce();
+  });
+
+  it("switches the text and the page's language and direction", async () => {
+    render(
+      <Header
+        versions={versions}
+        activeCount={0}
+        panelOpen={false}
+        onTogglePanel={() => {}}
+      />,
+    );
+    const button = screen.getByRole("button", { expanded: false });
+    expect(button).toHaveTextContent("Downloads");
+
+    await act(() => chooseLocale("en-XA"));
+    expect(button).not.toHaveTextContent("Downloads");
+    expect(document.documentElement).toHaveAttribute("lang", "en-XA");
+    expect(document.documentElement).toHaveAttribute("dir", "ltr");
+
+    await act(() => chooseLocale("ar-XB"));
+    expect(document.documentElement).toHaveAttribute("lang", "ar-XB");
+    expect(document.documentElement).toHaveAttribute("dir", "rtl");
+
+    await act(() => chooseLocale("en"));
+    expect(button).toHaveTextContent("Downloads");
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+    expect(document.documentElement).toHaveAttribute("dir", "ltr");
+  });
+
+  it("offers each language in its own name and saves the choice", async () => {
+    const user = userEvent.setup();
+    render(
+      <Header
+        versions={versions}
+        activeCount={0}
+        panelOpen={false}
+        onTogglePanel={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Language" }));
+    expect(
+      await screen.findByRole("option", { name: "English" }),
+    ).toBeInTheDocument();
+    for (const name of ["Deutsch", "Español", "日本語", "简体中文"]) {
+      expect(
+        screen.getByRole("option", { name: `${name}, machine-translated` }),
+      ).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("option", { name: /Pseudo/ })).toBeNull();
+
+    await user.click(
+      screen.getByRole("option", { name: "Deutsch, machine-translated" }),
+    );
+    await vi.waitFor(() =>
+      expect(document.documentElement).toHaveAttribute("lang", "de"),
+    );
+    expect(localStorage.getItem(localeKey)).toBe("de");
   });
 });

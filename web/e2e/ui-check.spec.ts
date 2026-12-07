@@ -430,6 +430,7 @@ for (const { width, height } of [...viewports, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    await page.evaluate("document.fonts.ready");
     const includeHidden = true;
     const controls = [
       page.getByRole("textbox", { name: "Video URL", includeHidden }),
@@ -512,7 +513,7 @@ test("form: cookies loaded", async ({ page }) => {
     await p.getByLabel("Or paste it here").fill(cookiesTxt);
     await p.getByRole("button", { name: "Save cookies" }).click();
     await expect(
-      p.getByText(/2 cookies for google\.com, youtube\.com/),
+      p.getByText(/2 cookies for google\.com and youtube\.com/),
     ).toBeVisible();
     await expect(p.getByRole("switch", { name: "Use cookies" })).toBeChecked();
     await settled(p);
@@ -866,6 +867,10 @@ test("keyboard focus shows a visible ring on the header's link and button", asyn
   await page.keyboard.press("Tab");
   await expect(licences).toBeFocused();
   await expect(licences).not.toHaveCSS("box-shadow", "none");
+  const language = page.getByRole("combobox", { name: "Language" });
+  await page.keyboard.press("Tab");
+  await expect(language).toBeFocused();
+  await expect(language).not.toHaveCSS("box-shadow", "none");
   const button = page.getByRole("button", { name: /^Downloads/ });
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
@@ -880,3 +885,121 @@ test("phones keep the Licences link and drop only the version text", async ({
   await expect(page.getByRole("link", { name: "Licences" })).toBeVisible();
   await expect(page.getByText(/yt-dlp \d/)).toBeHidden();
 });
+
+const pseudoSizes: Viewport[] = [
+  { width: 390, height: 844, fullPage: true },
+  { width: 1280, height: 900, fullPage: true },
+];
+
+const pseudoJobs = ["downloading", "done-two-files", "failed", "queued"].map(
+  (name, i) => ({
+    ...baseJob,
+    ...panelJobs[name],
+    id: `00000000-0000-4000-8000-00000000010${i}`,
+  }),
+);
+
+const clippedControls = `[...document.querySelectorAll(
+  "button, a, label, [role=tab], [role=combobox], [data-slot=badge]",
+)]
+  .filter(
+    (el) =>
+      el.textContent.trim() !== "" &&
+      el.checkVisibility() &&
+      el.scrollWidth > el.clientWidth + 1,
+  )
+  .map((el) => el.textContent.trim())`;
+
+async function noClippedControls(page: Page) {
+  const clipped = await page.evaluate(clippedControls);
+  expect(clipped, "controls whose text overflows them").toEqual([]);
+}
+
+async function openPanelInAnyLanguage(page: Page) {
+  const button = page
+    .getByRole("banner", { includeHidden: true })
+    .getByRole("button", { includeHidden: true });
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("article")).toHaveCount(pseudoJobs.length);
+  await settled(page);
+}
+
+async function openAdvancedInAnyLanguage(page: Page, tab: number) {
+  await page.locator('form [aria-haspopup="dialog"]').click();
+  await page.getByRole("tab").nth(tab).click();
+  await expect(page.getByRole("tab").nth(tab)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+}
+
+for (const [locale, dir] of [
+  ["en-XA", "ltr"],
+  ["ar-XB", "rtl"],
+] as const) {
+  test(`pseudo-locale ${locale}: no clipped controls`, async ({ page }) => {
+    await page.addInitScript({
+      content: `localStorage.setItem("yt-dlparr:locale", "${locale}");`,
+    });
+    await mockJobs(page, pseudoJobs);
+    const ready = async (p: Page) => {
+      await expect(p.locator("html")).toHaveAttribute("lang", locale);
+      await expect(p.locator("html")).toHaveAttribute("dir", dir);
+    };
+    await check(
+      page,
+      `${locale}-form`,
+      async (p) => {
+        await ready(p);
+        await noClippedControls(p);
+      },
+      pseudoSizes,
+    );
+    await check(
+      page,
+      `${locale}-panel`,
+      async (p) => {
+        await ready(p);
+        await openPanelInAnyLanguage(p);
+        const chevron = p.locator("details > summary svg").first();
+        await expect(chevron).toHaveCSS(
+          "scale",
+          dir === "rtl" ? "-1 1" : "none",
+        );
+        await p.locator("details > summary").first().click();
+        await expect(chevron).toHaveCSS(
+          "rotate",
+          dir === "rtl" ? "-90deg" : "90deg",
+        );
+        await noClippedControls(p);
+      },
+      pseudoSizes,
+    );
+    await check(
+      page,
+      `${locale}-sponsorblock`,
+      async (p) => {
+        await ready(p);
+        await openAdvancedInAnyLanguage(p, 2);
+        await p.getByRole("tabpanel").getByRole("radio").nth(1).click();
+        await settled(p);
+        await noClippedControls(p);
+      },
+      pseudoSizes,
+    );
+    await check(
+      page,
+      `${locale}-signin`,
+      async (p) => {
+        await ready(p);
+        await openAdvancedInAnyLanguage(p, 3);
+        await settled(p);
+        await noClippedControls(p);
+      },
+      pseudoSizes,
+    );
+  });
+}

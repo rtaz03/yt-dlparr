@@ -1,12 +1,4 @@
 import "fake-indexeddb/auto";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import {
   afterEach,
@@ -28,6 +20,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { loadCookies, removeCookies, saveCookies } from "@/lib/cookies.ts";
 import type { SaveFolders } from "@/lib/options.ts";
 import { cookieEntry as entry, job as fakeJob } from "@/test-fakes.ts";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@/test-render.tsx";
 import { DownloadForm } from "./download-form.tsx";
 
 const jobs = vi.hoisted(() => ({
@@ -800,7 +800,7 @@ describe("Sign-in", () => {
       screen.queryByRole("dialog", { name: "Load cookies" }),
     ).not.toBeInTheDocument();
     const summary = screen.getByText(/3 cookies for/);
-    expect(summary).toHaveTextContent("google.com, youtube.com");
+    expect(summary).toHaveTextContent("google.com and youtube.com");
     expect(document.body).not.toHaveTextContent("secret-value");
     const use = screen.getByRole("switch", { name: /Use cookies/ });
     expect(use).toBeEnabled();

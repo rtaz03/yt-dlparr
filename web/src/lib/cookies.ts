@@ -1,4 +1,5 @@
 import { createStore, del, get, set, type UseStore } from "idb-keyval";
+import { codeMessage } from "@/i18n/messages.ts";
 
 export type CookiesSummary = {
   entryCount: number;
@@ -44,20 +45,19 @@ export function summarise(text: string): CookiesSummary {
 
 export function checkCookies(text: string): string | undefined {
   if (new TextEncoder().encode(text).length > maxBytes) {
-    return "Cookies must be at most 200 KiB.";
+    return codeMessage("cookies_too_large");
   }
   if (text.includes("\0")) {
-    return "Cookies must be UTF-8 text without NUL bytes.";
+    return codeMessage("cookies_not_text");
   }
   const all = lines(text);
   for (const [i, line] of all.entries()) {
     if (line.trim() === "" || line.startsWith("#")) continue;
     if (line.split("\t").length !== fields) {
-      return `Line ${i + 1} isn't a cookies.txt entry. Export the file again in Netscape format.`;
+      return codeMessage("cookies_bad_line", { line: i + 1 });
     }
   }
-  if (summarise(text).entryCount === 0)
-    return "No cookies found. Export cookies.txt while signed in.";
+  if (summarise(text).entryCount === 0) return codeMessage("cookies_empty");
   return undefined;
 }
 

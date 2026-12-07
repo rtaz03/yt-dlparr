@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { type ChangeEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +25,7 @@ export function CookiesDialog({
   onOpenChange,
   onSaved,
 }: CookiesDialogProps) {
+  const { t } = useLingui();
   const fileId = useId();
   const pasteId = useId();
   const errorId = useId();
@@ -50,7 +52,7 @@ export function CookiesDialog({
     } catch {
       setProblem({
         source,
-        message: "This browser couldn't save the cookies. Try again.",
+        message: t`This browser couldn't save the cookies. Try again.`,
       });
     }
   }
@@ -69,26 +71,23 @@ export function CookiesDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent className="bg-card sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Load cookies</DialogTitle>
+          <DialogTitle>{t`Load cookies`}</DialogTitle>
           <DialogDescription>
-            Cookies let yt-dlp fetch videos you must sign in to see. They stay
-            in this browser and go to the server only with jobs that use them.
+            {t`Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them.`}
           </DialogDescription>
         </DialogHeader>
-        <ol className="flex list-decimal flex-col gap-1 pl-5 text-soft-foreground">
-          <li>Open a private window and sign in to the site.</li>
+        <ol className="flex list-decimal flex-col gap-1 ps-5 text-soft-foreground">
+          <li>{t`Open a private window and sign in to the site.`}</li>
           <li>
-            Export its cookies with a browser extension that saves cookies.txt
-            in Netscape format.
+            {t`Export its cookies with a browser extension that saves cookies.txt in Netscape format.`}
           </li>
           <li>
-            Close the private window without signing out, so the cookies stay
-            valid.
+            {t`Close the private window without signing out, so the cookies stay valid.`}
           </li>
         </ol>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={fileId} className="font-medium">
-            Choose a file
+            {t`Choose a file`}
           </label>
           <input
             id={fileId}
@@ -97,7 +96,7 @@ export function CookiesDialog({
             onChange={onFile}
             aria-invalid={fileError ? true : undefined}
             aria-describedby={fileError ? errorId : undefined}
-            className="rounded-lg text-sm text-muted-foreground file:mr-3 file:h-9 file:cursor-pointer file:rounded-full file:border file:border-input file:bg-surface file:px-4 file:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            className="rounded-lg text-sm text-muted-foreground file:me-3 file:h-9 file:cursor-pointer file:rounded-full file:border file:border-input file:bg-surface file:px-4 file:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
           />
           {fileError && (
             <p id={errorId} role="alert" className="text-sm text-destructive">
@@ -107,7 +106,7 @@ export function CookiesDialog({
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={pasteId} className="font-medium">
-            Or paste it here
+            {t`Or paste it here`}
           </label>
           <Textarea
             id={pasteId}
@@ -116,6 +115,7 @@ export function CookiesDialog({
             rows={5}
             spellCheck={false}
             autoComplete="off"
+            dir="ltr"
             aria-invalid={pasteError ? true : undefined}
             aria-describedby={pasteError ? errorId : undefined}
             className="field-sizing-fixed min-h-24 px-3 font-mono text-xs md:text-xs"
@@ -133,14 +133,14 @@ export function CookiesDialog({
             className="h-11 rounded-full px-4 md:h-9"
             onClick={() => changeOpen(false)}
           >
-            Cancel
+            {t`Cancel`}
           </Button>
           <Button
             type="button"
             className="h-11 rounded-full px-4 md:h-9"
             onClick={() => save(text, "paste")}
           >
-            Save cookies
+            {t`Save cookies`}
           </Button>
         </DialogFooter>
       </DialogContent>

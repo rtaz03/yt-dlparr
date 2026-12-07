@@ -1,6 +1,7 @@
 import type { FieldErrors, FieldPath, Resolver } from "react-hook-form";
 import type { CreateJobRequest } from "@/api/gen/api.schemas.ts";
 import type { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
+import { codeMessage } from "@/i18n/messages.ts";
 import {
   type AdvancedTab,
   buildRequest,
@@ -17,11 +18,6 @@ export type ErrorRoute = {
   focus?: "url" | "advanced";
   formError?: string;
 };
-
-const langsMessage =
-  "Use all, or up to 10 comma-separated language codes such as en or pt-BR.";
-
-const invalidMessage = "Some fields are invalid.";
 
 const inlineFields = new Set([
   "url",
@@ -53,10 +49,12 @@ const fieldTabs: Record<string, AdvancedTab> = {
   cookies: "signin",
 };
 
+const maxUrlBytes = 2048;
+
 function urlMessage(url: string, tooLong: boolean): string {
-  if (url === "") return "Enter a video URL.";
-  if (tooLong) return "The URL is too long (at most 2048 bytes).";
-  return "Enter a full http:// or https:// URL.";
+  if (url === "") return codeMessage("url_empty");
+  if (tooLong) return codeMessage("url_too_long", { maxBytes: maxUrlBytes });
+  return codeMessage("url_not_http");
 }
 
 export function localFieldErrors(
@@ -76,7 +74,9 @@ export function localFieldErrors(
     );
     fields.url = urlMessage(req.url, tooLong);
   }
-  if (fields.subtitleLangs !== undefined) fields.subtitleLangs = langsMessage;
+  if (fields.subtitleLangs !== undefined) {
+    fields.subtitleLangs = codeMessage("subtitle_langs_invalid");
+  }
   return fields;
 }
 
@@ -95,7 +95,7 @@ export function routeErrors(
   else if (tab) route.focus = "advanced";
   if (serverMessage === undefined) {
     if (names.some((n) => !inlineFields.has(n))) {
-      route.formError = invalidMessage;
+      route.formError = codeMessage("invalid_fields");
     }
   } else if (names.length === 0 || names.some((n) => !focusedFields.has(n))) {
     route.formError = serverMessage;

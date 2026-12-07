@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import license, { type Dependency } from "rollup-plugin-license";
@@ -88,6 +89,7 @@ function thirdPartyNotices(): Plugin {
 
 export default defineConfig({
   plugins: [
+    lingui({ macroTransform: true }),
     react(),
     tailwindcss(),
     thirdPartyNotices(),

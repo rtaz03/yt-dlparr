@@ -1,3 +1,5 @@
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, LinkIcon, LoaderCircleIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -37,6 +39,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { i18n } from "@/i18n/i18n.ts";
+import { useLocale } from "@/i18n/use-locale.ts";
 import {
   loadCookies,
   removeCookies,
@@ -89,16 +93,17 @@ export type DownloadFormProps = {
 
 const defaultAudioQuality = "default";
 
+function qualityLabel(q: number): string {
+  if (q === 0) return i18n._(msg`Quality ${q} (best)`);
+  if (q === 10) return i18n._(msg`Quality ${q} (smallest)`);
+  return i18n._(msg`Quality ${q}`);
+}
+
 const audioQualities: Choice<string>[] = [
-  { value: defaultAudioQuality, label: "Default quality" },
+  { value: defaultAudioQuality, label: () => i18n._(msg`Default quality`) },
   ...Array.from({ length: 11 }, (_, q) => ({
     value: String(q),
-    label:
-      q === 0
-        ? "Quality 0 (best)"
-        : q === 10
-          ? "Quality 10 (smallest)"
-          : `Quality ${q}`,
+    label: () => qualityLabel(q),
   })),
 ];
 
@@ -132,6 +137,7 @@ function focusFirstInvalid(root: HTMLElement) {
 }
 
 export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
+  const { t } = useLingui();
   const { submit, signInRequest } = useJobActions();
   const inputId = useId();
   const urlErrorId = useId();
@@ -293,22 +299,22 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
       setCookies(before);
       setValue("useCookies", wasUsed);
     };
-    toast("Removed the saved cookies.", {
-      action: { label: "Undo", onClick: () => void undo() },
+    toast(t`Removed the saved cookies.`, {
+      action: { label: t`Undo`, onClick: () => void undo() },
     });
   }
 
   const urlError = errors.url;
   const audioQualityReason =
     state.audioOnly && !audioQualitySupported(state)
-      ? "Audio quality applies only to MP3 and M4A."
+      ? t`Audio quality applies only to MP3 and M4A.`
       : undefined;
   const audioQualityMessage = errors.audioQuality ?? audioQualityReason;
   const mp4Hint =
     !state.audioOnly &&
     state.videoContainer === "mp4" &&
     (state.videoQuality === "2160" || state.videoQuality === "1440")
-      ? "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
+      ? t`MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream.`
       : undefined;
   const deliveryError = errors.downloadToBrowser ?? errors.saveToServer;
   const advancedTrigger = (
@@ -317,7 +323,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
       type="button"
       className="group flex h-11 items-center gap-1.5 rounded-full px-3 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:h-9"
     >
-      Advanced options
+      {t`Advanced options`}
       <ChevronDownIcon
         className="size-4 transition-transform group-data-[state=open]:rotate-180"
         aria-hidden="true"
@@ -347,11 +353,11 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
         <div className="flex w-full flex-col gap-2">
           <label
             htmlFor={inputId}
-            className="pl-5 text-[13px] font-medium text-soft-foreground"
+            className="ps-5 text-[13px] font-medium text-soft-foreground"
           >
-            Video URL
+            {t`Video URL`}
           </label>
-          <div className="flex h-14 items-center gap-2 rounded-full border border-input bg-surface pr-1.5 pl-4 shadow-[0_12px_40px_rgba(0,0,0,.35)] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-aria-invalid:border-destructive md:h-15 md:gap-2.5 md:pr-2 md:pl-5">
+          <div className="flex h-14 items-center gap-2 rounded-full border border-input bg-surface ps-4 pe-1.5 shadow-[0_12px_40px_rgba(0,0,0,.35)] focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-aria-invalid:border-destructive md:h-15 md:gap-2.5 md:pe-2 md:ps-5">
             <LinkIcon
               className="hidden size-4.5 flex-none text-muted-foreground md:block"
               aria-hidden="true"
@@ -367,6 +373,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               inputMode="url"
               autoComplete="off"
               placeholder="https://www.youtube.com/watch?v=…"
+              dir="ltr"
               onFocus={() => {
                 loadSchema().catch(() => {});
               }}
@@ -381,7 +388,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               className="relative h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 aria-busy:hover:bg-action aria-busy:aria-disabled:cursor-progress aria-busy:aria-disabled:opacity-100 md:px-5"
             >
               <span className={submitting ? "opacity-0" : undefined}>
-                Download
+                {t`Download`}
               </span>
               {submitting && (
                 <LoaderCircleIcon
@@ -392,7 +399,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
             </Button>
           </div>
           {urlError && (
-            <FieldError id={urlErrorId} className="pl-5">
+            <FieldError id={urlErrorId} className="ps-5">
               {urlError}
             </FieldError>
           )}
@@ -406,7 +413,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               render={({ field }) => (
                 <ToggleGroup
                   type="single"
-                  aria-label="Type"
+                  aria-label={t`Type`}
                   value={field.value ? "audio" : "video"}
                   onValueChange={(v) => {
                     if (v) field.onChange(v === "audio");
@@ -417,13 +424,13 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                     value="video"
                     className={`${pill} ${pillOff} ${pillOn} font-normal`}
                   >
-                    Video
+                    {t`Video`}
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="audio"
                     className={`${pill} ${pillOff} ${pillOn} font-normal`}
                   >
-                    Audio only
+                    {t`Audio only`}
                   </ToggleGroupItem>
                 </ToggleGroup>
               )}
@@ -439,7 +446,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                   name="audioFormat"
                   render={({ field }) => (
                     <PillSelect
-                      label="Format"
+                      label={t`Format`}
                       value={field.value}
                       options={audioFormats}
                       onChange={(v) => field.onChange(v as AudioFormat)}
@@ -451,7 +458,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                   name="audioQuality"
                   render={({ field }) => (
                     <PillSelect
-                      label="Audio quality"
+                      label={t`Audio quality`}
                       value={
                         audioQualityReason || field.value === undefined
                           ? defaultAudioQuality
@@ -476,7 +483,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                   name="videoQuality"
                   render={({ field }) => (
                     <PillSelect
-                      label="Quality"
+                      label={t`Quality`}
                       value={field.value}
                       options={videoQualities}
                       onChange={(v) => field.onChange(v as VideoQuality)}
@@ -488,7 +495,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                   name="videoContainer"
                   render={({ field }) => (
                     <PillSelect
-                      label="Format"
+                      label={t`Format`}
                       value={field.value}
                       options={videoContainers}
                       onChange={(v) => field.onChange(v as VideoContainer)}
@@ -525,7 +532,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                 name="saveToServer"
                 render={({ field }) => (
                   <SwitchField
-                    label="Save to server"
+                    label={t`Save to server`}
                     checked={field.value}
                     onCheckedChange={field.onChange}
                     error={errors.saveToServer ? deliveryError : undefined}
@@ -537,7 +544,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
                 name="downloadToBrowser"
                 render={({ field }) => (
                   <SwitchField
-                    label="Download to browser"
+                    label={t`Download to browser`}
                     checked={field.value}
                     onCheckedChange={field.onChange}
                     error={errors.downloadToBrowser ? deliveryError : undefined}
@@ -557,7 +564,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               onOpenAutoFocus={onAdvancedOpened}
               onKeyDown={tabOutOfPopover}
               data-advanced="popover"
-              aria-label="Advanced options"
+              aria-label={t`Advanced options`}
               side="bottom"
               sideOffset={8}
               avoidCollisions={false}
@@ -578,8 +585,8 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               aria-describedby={undefined}
               className="max-h-[85svh] gap-0 overflow-y-auto overscroll-contain rounded-t-[20px] border-divider bg-surface"
             >
-              <SheetHeader className="pr-14 pb-0">
-                <SheetTitle>Advanced options</SheetTitle>
+              <SheetHeader className="pe-14 pb-0">
+                <SheetTitle>{t`Advanced options`}</SheetTitle>
               </SheetHeader>
               {advancedOptions}
             </SheetContent>
@@ -610,6 +617,7 @@ function PillSelect({
   disabled,
   describedBy,
 }: PillSelectProps) {
+  useLocale();
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger
@@ -622,7 +630,7 @@ function PillSelect({
       <SelectContent position="popper">
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
-            {o.label}
+            {o.label()}
           </SelectItem>
         ))}
       </SelectContent>

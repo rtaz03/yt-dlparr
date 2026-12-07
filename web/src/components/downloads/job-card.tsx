@@ -1,14 +1,21 @@
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import { Progress as ProgressPrimitive } from "radix-ui";
 import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
 import type { JobMeta } from "@/api/gen/api.schemas.ts";
 import { Badge } from "@/components/ui/badge.tsx";
+import { i18n } from "@/i18n/i18n.ts";
+import { messageFor } from "@/i18n/messages.ts";
+import { useLocale } from "@/i18n/use-locale.ts";
+import { withValue } from "@/i18n/with-value.tsx";
 import type { HistoryRecord } from "@/lib/history.ts";
 import { mainFile, mainFirst } from "@/lib/job-files.ts";
 import {
   doneSummary,
   formatBytes,
+  formatPercent,
   isDownloadStep,
   jobTitle,
   optionsSummary,
@@ -71,6 +78,7 @@ function CardTitle({
   url: string;
   site?: string;
 }) {
+  useLocale();
   const page = originalPage(url, site);
   const clamp = "line-clamp-2 font-medium [overflow-wrap:anywhere]";
   if (!page) {
@@ -96,10 +104,10 @@ function CardTitle({
           {title}
         </span>
         <ExternalLinkIcon
-          className="mt-[3px] size-3.5 shrink-0 text-muted-foreground"
+          className="mt-[3px] size-3.5 shrink-0 text-muted-foreground rtl:-scale-x-100"
           aria-hidden="true"
         />
-        <span className="sr-only">, {page.label}</span>
+        <span className="sr-only">{`, ${page.label}`}</span>
       </a>
     </div>
   );
@@ -145,19 +153,25 @@ function CardShell({
 }
 
 function SavedTo({ folder, path }: { folder: string | null; path: string }) {
+  const { t } = useLingui();
+  const location = savedLocation(folder, path);
   return (
     <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-      Saved to{" "}
-      <span className="font-mono text-soft-foreground [overflow-wrap:anywhere]">
-        {savedLocation(folder, path)}
-      </span>
+      {withValue(t`Saved to ${location}`, location, (v) => (
+        <span
+          dir="ltr"
+          className="font-mono text-soft-foreground [overflow-wrap:anywhere]"
+        >
+          {v}
+        </span>
+      ))}
     </div>
   );
 }
 
 function roleLabel(file: Job["files"][number], kind: Job["kind"]): string {
-  if (file.role === "nfo") return "Metadata for Jellyfin";
-  return kind === "audio" ? "Audio" : "Video";
+  if (file.role === "nfo") return i18n._(msg`Metadata for Jellyfin`);
+  return kind === "audio" ? i18n._(msg`Audio`) : i18n._(msg`Video`);
 }
 
 function startFile(url: string, name: string) {
@@ -170,28 +184,30 @@ function startFile(url: string, name: string) {
 }
 
 function FileList({ job }: { job: Job }) {
+  const { t } = useLingui();
   const files = mainFirst(job.files);
+  const count = files.length;
   return (
     <details className="group text-xs">
       <summary className="flex h-11 w-fit cursor-pointer items-center rounded-full px-1 text-[13px] text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:h-8">
         <ChevronRightIcon
-          className="mr-1 size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          className="me-1 size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-open:-rotate-90"
           aria-hidden="true"
         />
-        Files ({files.length})
+        {t`Files (${count})`}
       </summary>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {files.map((f) => (
           <li key={f.id} className="flex flex-col">
             <span className="text-muted-foreground">
-              {roleLabel(f, job.kind)} · {formatBytes(f.size)}
+              {`${roleLabel(f, job.kind)} · ${formatBytes(f.size)}`}
             </span>
             <a
               href={fileUrl(job.id, f.id)}
               download={f.name}
               aria-label={
                 f.role === "nfo"
-                  ? `${f.name}, metadata for Jellyfin`
+                  ? t`${f.name}, metadata for Jellyfin`
                   : undefined
               }
               className="inline-flex min-h-11 min-w-0 items-center rounded-sm text-soft-foreground underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-8"
@@ -202,23 +218,23 @@ function FileList({ job }: { job: Job }) {
         ))}
       </ul>
       <p className="text-muted-foreground">
-        Keep the files together with the same names so Jellyfin can pair them.
-        Your browser may ask to allow several downloads.
+        {t`Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads.`}
       </p>
     </details>
   );
 }
 
 function ProgressBar({ progress }: { progress: Progress }) {
+  const { t } = useLingui();
   const download = isDownloadStep(progress.step);
   const value = download ? progress.percent : progress.stepPercent;
-  const label = download ? "Download progress" : stepLabel(progress.step);
+  const label = download ? t`Download progress` : stepLabel(progress.step);
   const valueText =
     value === null
       ? undefined
       : download
         ? progressValueText(progress)
-        : `${Math.round(value)}%`;
+        : formatPercent(value);
   return (
     <ProgressPrimitive.Root
       value={value}
@@ -256,11 +272,22 @@ function StepLines({ progress }: { progress: Progress }) {
   );
 }
 
-const phaseLabel = {
-  downloading: "Downloading",
-  postprocessing: "Processing",
-  saving: "Saving",
-} as const;
+function phaseLabel(phase: NonNullable<Job["phase"]>): string {
+  switch (phase) {
+    case "downloading":
+      return i18n._(msg`Downloading`);
+    case "postprocessing":
+      return i18n._(msg`Processing`);
+    case "saving":
+      return i18n._(msg`Saving`);
+  }
+}
+
+function failureText(job: Job): string | null {
+  const m = job.errorMessage;
+  if (m && m.code !== "ytdlp_error") return messageFor(m);
+  return job.error;
+}
 
 export type JobCardProps = {
   job: Job;
@@ -277,6 +304,7 @@ export const JobCard = memo(function JobCard({
   onRetry,
   onRemove,
 }: JobCardProps) {
+  const { t } = useLingui();
   const title = jobTitle(job.url, mainFirst(job.files), job.meta);
   const summary = optionsSummary(job.kind, job.options);
   const folder = saveFolders?.[job.kind] ?? null;
@@ -287,11 +315,11 @@ export const JobCard = memo(function JobCard({
         title={title}
         url={job.url}
         source={job.meta}
-        meta={`${summary} · waiting for a slot`}
-        badge={<StateBadge tone="neutral">Queued</StateBadge>}
+        meta={t`${summary} · waiting for a slot`}
+        badge={<StateBadge tone="neutral">{t`Queued`}</StateBadge>}
       >
         <div>
-          <Action onClick={() => onCancel(job.id)}>Cancel</Action>
+          <Action onClick={() => onCancel(job.id)}>{t`Cancel`}</Action>
         </div>
       </CardShell>
     );
@@ -306,7 +334,7 @@ export const JobCard = memo(function JobCard({
         url={job.url}
         source={job.meta}
         meta={summary}
-        badge={<StateBadge tone="neutral">{phaseLabel[phase]}</StateBadge>}
+        badge={<StateBadge tone="neutral">{phaseLabel(phase)}</StateBadge>}
       >
         {p && (
           <>
@@ -319,10 +347,10 @@ export const JobCard = memo(function JobCard({
             <StepLines progress={p} />
           ) : (
             <span className="text-xs text-muted-foreground">
-              {phaseLabel[phase]}…
+              {t`${phaseLabel(phase)}…`}
             </span>
           )}
-          <Action onClick={() => onCancel(job.id)}>Cancel</Action>
+          <Action onClick={() => onCancel(job.id)}>{t`Cancel`}</Action>
         </div>
       </CardShell>
     );
@@ -336,7 +364,7 @@ export const JobCard = memo(function JobCard({
         url={job.url}
         source={job.meta}
         meta={file ? `${summary} · ${formatBytes(file.size)}` : summary}
-        badge={<StateBadge tone="neutral">Done</StateBadge>}
+        badge={<StateBadge tone="neutral">{t`Done`}</StateBadge>}
       >
         {file?.savedPath && <SavedTo folder={folder} path={file.savedPath} />}
         <div className="flex flex-wrap gap-2">
@@ -344,16 +372,16 @@ export const JobCard = memo(function JobCard({
             <a
               href={fileUrl(job.id, file.id)}
               download={file.name}
-              aria-label={`Download ${file.name} from ${title}`}
+              aria-label={t`Download ${file.name} from ${title}`}
               className={actionClass}
             >
               <DownloadIcon className="size-3.5" aria-hidden="true" />
-              Download
+              {t`Download`}
             </a>
           )}
           {job.files.length > 1 && (
             <Action
-              label={`Download all ${job.files.length} files of ${title}`}
+              label={t`Download all ${job.files.length} files of ${title}`}
               onClick={() => {
                 for (const f of mainFirst(job.files)) {
                   startFile(fileUrl(job.id, f.id), f.name);
@@ -361,10 +389,10 @@ export const JobCard = memo(function JobCard({
               }}
             >
               <DownloadIcon className="size-3.5" aria-hidden="true" />
-              Download all
+              {t`Download all`}
             </Action>
           )}
-          <Action onClick={() => onRemove(job.id)}>Remove</Action>
+          <Action onClick={() => onRemove(job.id)}>{t`Remove`}</Action>
         </div>
         {job.files.length > 1 && <FileList job={job} />}
       </CardShell>
@@ -372,6 +400,7 @@ export const JobCard = memo(function JobCard({
   }
 
   const failed = job.state === "failed";
+  const error = failureText(job);
   return (
     <CardShell
       title={title}
@@ -380,24 +409,23 @@ export const JobCard = memo(function JobCard({
       meta={summary}
       badge={
         <StateBadge tone={failed ? "failed" : "neutral"}>
-          {failed ? "Failed" : "Cancelled"}
+          {failed ? t`Failed` : t`Cancelled`}
         </StateBadge>
       }
     >
-      {failed && job.error && (
+      {failed && error && (
         <pre className="m-0 rounded-[10px] border border-divider bg-background px-2.5 py-2 font-mono text-xs whitespace-pre-wrap text-soft-foreground [overflow-wrap:anywhere]">
-          {job.error}
+          {error}
         </pre>
       )}
       {failed && job.options.useCookies && (
         <p className="text-xs text-muted-foreground">
-          Your cookies may have expired. Export them again in Advanced options,
-          Sign-in.
+          {t`Your cookies may have expired. Export them again in Advanced options, Sign-in.`}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Action onClick={() => onRetry(job)}>Retry</Action>
-        <Action onClick={() => onRemove(job.id)}>Remove</Action>
+        <Action onClick={() => onRetry(job)}>{t`Retry`}</Action>
+        <Action onClick={() => onRemove(job.id)}>{t`Remove`}</Action>
       </div>
     </CardShell>
   );
@@ -416,6 +444,8 @@ export const ExpiredCard = memo(function ExpiredCard({
   onRetry,
   onRemove,
 }: ExpiredCardProps) {
+  const { t } = useLingui();
+  const summary = optionsSummary(record.kind, record.options);
   const folder = saveFolders?.[record.kind] ?? null;
   const saved = record.files.find((f) => f.savedPath)?.savedPath;
   return (
@@ -423,13 +453,13 @@ export const ExpiredCard = memo(function ExpiredCard({
       title={jobTitle(record.url, record.files, record.meta)}
       url={record.url}
       source={record.meta}
-      meta={`${optionsSummary(record.kind, record.options)} · expired`}
-      badge={<StateBadge tone="neutral">Expired</StateBadge>}
+      meta={t`${summary} · expired`}
+      badge={<StateBadge tone="neutral">{t`Expired`}</StateBadge>}
     >
       {saved && <SavedTo folder={folder} path={saved} />}
       <div className="flex flex-wrap gap-2">
-        <Action onClick={() => onRetry(record)}>Retry</Action>
-        <Action onClick={() => onRemove(record.id)}>Remove</Action>
+        <Action onClick={() => onRetry(record)}>{t`Retry`}</Action>
+        <Action onClick={() => onRemove(record.id)}>{t`Remove`}</Action>
       </div>
     </CardShell>
   );

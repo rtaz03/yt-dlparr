@@ -28,6 +28,7 @@ Every state in the [Design brief](../../plans/2026-12-06-yt-dlparr-design.md#des
 - Advanced options open on each tab; cookies loaded; the cookies dialog; a control disabled with a reason (thumbnail with WAV).
 - A URL validation error.
 - Downloads panel: empty, queued, downloading with progress, merging with an estimate, extracting audio (indeterminate), retrying, done, failed with yt-dlp's error, expired.
+- Pseudo-locales, at 390 and 1280: `en-XA` (accented, about 40% longer) and `ar-XB` (right to left) on the form, the open panel, and Advanced options on SponsorBlock and Sign-in (`<locale>-<state>-<width>.png`). These steps find controls by role and position, not by English name, and fail on a control whose text overflows it; in `ar-XB` they also check that the Files chevron mirrors. Look at the screenshots for clipped or overlapping text and for anything that stays left-to-right.
 
 ## Then
 

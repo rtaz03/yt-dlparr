@@ -1,5 +1,4 @@
 import "fake-indexeddb/auto";
-import { act, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
@@ -11,6 +10,7 @@ import {
 } from "@/api/gen/jobs/jobs.msw.ts";
 import { Toaster } from "@/components/ui/sonner";
 import { FakeEventSource, job, trackRequests } from "@/test-fakes.ts";
+import { act, render, screen, waitFor } from "@/test-render.tsx";
 import { server } from "@/test-server.ts";
 import { clearHistory, listHistory, recordJob } from "./history.ts";
 import {

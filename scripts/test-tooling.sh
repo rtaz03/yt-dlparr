@@ -35,6 +35,7 @@ drift_ts=web/src/api/gen/api.schemas.ts
 depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
 depguard_pkg=internal/zz_depguard_plant_$$
 promise_plant=web/src/zz-floating-promise-$$.ts
+lingui_plant=web/src/zz-lingui-plant-$$.ts
 shell_plant=docker/ffmpeg/zz-shellcheck-plant-$$.sh
 docker_shell_plant=docker/zz-shellcheck-plant-$$.sh
 tmp=
@@ -45,7 +46,7 @@ cleanup() {
     [[ -f "$tmp/go.mod" ]] && { cp "$tmp/go.mod" go.mod || true; }
     rm -rf "$tmp" || true
   fi
-  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" "$shell_plant" "$docker_shell_plant" || true
+  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" "$lingui_plant" "$shell_plant" "$docker_shell_plant" || true
   rm -rf "$depguard_pkg" || true
   rm -f internal/pathsafe/zz_depguard_plant_$$.go internal/files/zz_depguard_plant_$$.go || true
   tt_unlock "$lock"
@@ -244,6 +245,13 @@ lint_case config-imports-ytdlp.go.txt "internal/config/zz_depguard_plant_$$.go" 
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
 rm -f "$promise_plant"
+cat >"$lingui_plant" <<'TS'
+import { msg } from "@lingui/core/macro";
+
+export const planted = msg`A message no catalog holds yet.`;
+TS
+expect_fail_with "a message missing from the catalogs fails lingui check sync" "FAIL sync" scripts/lint.sh lingui
+rm -f "$lingui_plant"
 
 # smoke.sh argument handling (sourced; no Docker)
 # shellcheck source=scripts/smoke.sh

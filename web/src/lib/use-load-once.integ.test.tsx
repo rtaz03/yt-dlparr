@@ -1,5 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@/test-render.tsx";
 import { useLoadOnce } from "./use-load-once.ts";
 
 function deferred<T>() {

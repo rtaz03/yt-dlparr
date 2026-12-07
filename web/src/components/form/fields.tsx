@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { InfoIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -26,6 +27,7 @@ export type InfoTipProps = {
 };
 
 export function InfoTip({ label, text }: InfoTipProps) {
+  const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const tappedOpen = useRef(false);
   return (
@@ -33,7 +35,7 @@ export function InfoTip({ label, text }: InfoTipProps) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label={`About ${label}`}
+          aria-label={t`About ${label}`}
           onPointerDown={(e) => {
             tappedOpen.current = e.pointerType !== "mouse" && open;
           }}
@@ -114,7 +116,7 @@ export function SwitchField({
         <p
           id={descId}
           className={cn(
-            "pl-[42px] text-xs",
+            "ps-[42px] text-xs",
             error ? "text-destructive" : "text-muted-foreground",
           )}
         >

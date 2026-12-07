@@ -16,11 +16,14 @@
     "test:unit": "vitest run --project unit",
     "test:integ": "vitest run --project integ",
     "test:e2e": "playwright test",
-    "generate": "orval --config orval.config.ts"
+    "generate": "orval --config orval.config.ts",
+    "extract": "lingui extract --clean"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@lingui/core": "^6.12.0",
+    "@lingui/react": "^6.12.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "date-fns": "4.4.0",
@@ -39,6 +42,10 @@
     "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.10",
     "@faker-js/faker": "10.6.0",
+    "@lingui/cli": "^6.12.0",
+    "@lingui/format-po": "^6.12.0",
+    "@lingui/native-tools": "^0.2.0",
+    "@lingui/vite-plugin": "^6.12.0",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
@@ -49,6 +56,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "msw": "2.15.0",
@@ -60,5 +68,10 @@
     "vite": "^8.4.1",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "@rolldown/plugin-babel": {
+      "@babel/plugin-transform-runtime": "^7.29.0"
+    }
   }
 }

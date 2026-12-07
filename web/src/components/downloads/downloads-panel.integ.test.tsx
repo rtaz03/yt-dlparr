@@ -1,13 +1,4 @@
 import "fake-indexeddb/auto";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, Progress } from "@/api/client.ts";
@@ -18,9 +9,19 @@ import {
   getListJobsMockHandler,
 } from "@/api/gen/jobs/jobs.msw.ts";
 import { Toaster } from "@/components/ui/sonner";
+import { activate } from "@/i18n/i18n.ts";
 import { clearHistory, listHistory, recordJob } from "@/lib/history.ts";
 import { JobsProvider } from "@/lib/jobs-context.tsx";
 import { FakeEventSource, job, trackRequests } from "@/test-fakes.ts";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@/test-render.tsx";
 import { server } from "@/test-server.ts";
 import { DownloadsPanel } from "./downloads-panel.tsx";
 
@@ -219,7 +220,7 @@ describe("DownloadsPanel", () => {
     });
     expect(bar).toHaveAttribute("aria-valuenow", "62");
     expect(bar).toHaveAttribute("aria-valuetext", "62%, about 30 seconds left");
-    expect(within(c).getByText("62% · 8.4 MB/s · 30 s left")).toBeVisible();
+    expect(within(c).getByText("62% · 8.4 MB/s · 30s left")).toBeVisible();
     expect(within(c).getByText("Video · 1080p MP4")).toBeVisible();
   });
 
@@ -303,6 +304,31 @@ describe("DownloadsPanel", () => {
         screen.queryByRole("article", { name: /private-clip/ }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("translates a server failure by code, but keeps yt-dlp's own text", async () => {
+    await act(() => activate("en-XA"));
+    await mount([
+      failed,
+      {
+        ...failed,
+        id: "late",
+        url: "https://example.com/watch/slow-clip",
+        error: "The download timed out.",
+        errorCode: "timeout",
+        errorMessage: {
+          code: "timed_out",
+          params: {},
+          detail: "The download timed out.",
+        },
+      },
+    ]);
+    const own = await screen.findByRole("article", { name: /private-clip/ });
+    expect(within(own).getByText(ytdlpError).tagName).toBe("PRE");
+    const late = screen.getByRole("article", { name: /slow-clip/ });
+    const shown = late.querySelector("pre")?.textContent ?? "";
+    expect(shown).not.toBe("");
+    expect(shown).not.toBe("The download timed out.");
   });
 
   it("tells the user to load cookies when Retry needs them", async () => {
@@ -586,6 +612,22 @@ describe("DownloadsPanel width", () => {
     expect(handle()).toHaveAttribute("aria-valuenow", "320");
     press("ArrowRight");
     expect(handle()).toHaveAttribute("aria-valuenow", "320");
+  });
+
+  it("mirrors the arrow keys and the drag right to left", async () => {
+    await act(() => activate("ar-XB"));
+    await mount([]);
+    const h = screen.getByRole("separator");
+    const key = (k: string, shiftKey = false) =>
+      fireEvent.keyDown(h, { key: k, shiftKey });
+    key("ArrowRight");
+    expect(h).toHaveAttribute("aria-valuenow", "396");
+    key("ArrowLeft", true);
+    expect(h).toHaveAttribute("aria-valuenow", "332");
+    fireEvent.pointerDown(h, { pointerId: 1, clientX: 300, button: 0 });
+    fireEvent.pointerMove(h, { pointerId: 1, clientX: 400 });
+    fireEvent.pointerUp(h, { pointerId: 1, clientX: 400 });
+    expect(h).toHaveAttribute("aria-valuenow", "432");
   });
 
   it("caps the width at 60% of a narrower window", async () => {

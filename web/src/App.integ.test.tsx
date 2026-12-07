@@ -1,5 +1,4 @@
 import { faker } from "@faker-js/faker";
-import { act, fireEvent, render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import {
   afterEach,
@@ -10,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { act, fireEvent, render, screen } from "@/test-render.tsx";
 import App from "./App.tsx";
 import type { Job } from "./api/client.ts";
 import {

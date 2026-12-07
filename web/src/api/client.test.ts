@@ -1,5 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
+import { loadLocale } from "@/i18n/i18n.ts";
 import { notReady, problem, trackRequests } from "@/test-fakes.ts";
 import { server } from "@/test-server.ts";
 import {
@@ -144,6 +145,56 @@ describe("createJob", () => {
       message: "Some fields are invalid.",
       fields: { url: "Enter an http or https URL." },
     });
+  });
+
+  it("translates the problem and its fields by code", async () => {
+    server.use(
+      http.post("*/api/jobs", () =>
+        problem(400, {
+          title: "Bad Request",
+          code: "invalid_fields",
+          params: {},
+          detail: "Some fields are invalid.",
+          fields: { url: "The URL is too long (at most 2048 bytes)." },
+          fieldMessages: {
+            url: {
+              code: "url_too_long",
+              params: { maxBytes: 2048 },
+              detail: "The URL is too long (at most 2048 bytes).",
+            },
+          },
+        }),
+      ),
+    );
+    await loadLocale("en-XA");
+    const err = await createJob({ url: "nope", options: {} }).catch(
+      (e: unknown) => e,
+    );
+    await loadLocale("en");
+    expect(err).toBeInstanceOf(ProblemError);
+    const p = err as ProblemError;
+    expect(p.code).toBe("invalid_fields");
+    expect(p.detail).toBe("Some fields are invalid.");
+    expect(p.message).not.toBe("Some fields are invalid.");
+    expect(p.fields.url).toContain("2048");
+    expect(p.fields.url).not.toBe("The URL is too long (at most 2048 bytes).");
+  });
+
+  it("shows the detail for a code it doesn't know", async () => {
+    server.use(
+      http.post("*/api/jobs", () =>
+        problem(400, {
+          title: "Bad Request",
+          code: "from_a_newer_server",
+          params: {},
+          detail: "Something new went wrong.",
+        }),
+      ),
+    );
+    const err = await createJob({ url: "nope", options: {} }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toMatchObject({ message: "Something new went wrong." });
   });
 
   it("falls back to the status when the body is not JSON", async () => {

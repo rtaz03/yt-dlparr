@@ -61,6 +61,15 @@ step_web() {
   npm run typecheck --prefix web
 }
 
+step_lingui() {
+  (
+    cd web
+    node_modules/.bin/lingui check sync
+    trap 'rm -f src/locales/*/messages.js' EXIT
+    node_modules/.bin/lingui compile --strict
+  )
+}
+
 step_markdown() {
   npm run lint:md --prefix tools
 }
@@ -73,7 +82,7 @@ step_private() {
   scripts/check-private.sh
 }
 
-all=(gofmt golangci tidy govulncheck actionlint gitleaks generated biome web markdown shell private)
+all=(gofmt golangci tidy govulncheck actionlint gitleaks generated biome web lingui markdown shell private)
 steps=("$@")
 if ((${#steps[@]} == 0)); then
   steps=("${all[@]}")

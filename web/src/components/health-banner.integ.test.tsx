@@ -1,9 +1,9 @@
 import { faker } from "@faker-js/faker";
-import { act, fireEvent, render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getReadyzMockHandler } from "@/api/gen/probes/probes.msw.ts";
 import { notReady, trackRequests } from "@/test-fakes.ts";
+import { act, fireEvent, render, screen } from "@/test-render.tsx";
 import { server } from "@/test-server.ts";
 import { HealthBanner } from "./health-banner.tsx";
 

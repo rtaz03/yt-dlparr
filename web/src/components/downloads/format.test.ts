@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Progress } from "@/api/client.ts";
+import { loadLocale } from "@/i18n/i18n.ts";
 import {
   doneSummary,
   formatBytes,
   formatDuration,
   formatEta,
+  formatPercent,
   jobTitle,
   optionsSummary,
   originalPage,
@@ -58,7 +60,7 @@ describe("progressValueText", () => {
 
 describe("progressLine", () => {
   it("shows percent, speed and time left", () => {
-    expect(progressLine(p)).toBe("62% · 8.4 MB/s · 30 s left");
+    expect(progressLine(p)).toBe("62% · 8.4 MB/s · 30s left");
   });
 
   it("clamps a long time left", () => {
@@ -77,8 +79,8 @@ describe("progressLine", () => {
 
 describe("formatters", () => {
   it.each([
-    [0, "0 B"],
-    [999, "999 B"],
+    [0, "0 byte"],
+    [999, "999 byte"],
     [61_200_000, "61.2 MB"],
     [1_500, "1.5 kB"],
     [2_000_000_000, "2 GB"],
@@ -87,11 +89,11 @@ describe("formatters", () => {
   });
 
   it.each([
-    [30, "30 s"],
-    [150, "2 min 30 s"],
-    [3900, "1 h 5 min"],
-    [0, "0 s"],
-    [99 * 3600, "99 h"],
+    [30, "30s"],
+    [150, "2m 30s"],
+    [3900, "1h 5m"],
+    [0, "0s"],
+    [99 * 3600, "99h"],
     [99 * 3600 + 1, "99+ h"],
     [Number.MAX_SAFE_INTEGER, "99+ h"],
   ])("formats an eta of %d s as %s", (s, want) => {
@@ -285,7 +287,7 @@ describe("stepHeadline", () => {
 
 describe("stepDetail", () => {
   it("shows speed and time left while downloading", () => {
-    expect(stepDetail(p)).toBe("62% · 8.4 MB/s · 30 s left");
+    expect(stepDetail(p)).toBe("62% · 8.4 MB/s · 30s left");
   });
 
   it("shows only the step's percent for a measured step", () => {
@@ -340,5 +342,19 @@ describe("doneSummary", () => {
     expect(doneSummary({ ...p, doneSteps: ["download"], doneBytes: 0 })).toBe(
       "Downloaded",
     );
+  });
+});
+
+describe("in another locale", () => {
+  afterEach(async () => {
+    await loadLocale("en");
+  });
+
+  it("formats numbers, sizes and durations with Intl", async () => {
+    await loadLocale("de");
+    expect(formatBytes(1_500)).toBe("1,5 kB");
+    expect(formatPercent(62)).toBe("62\u00a0%");
+    expect(formatDuration(3723)).toBe("1:02:03");
+    expect(formatEta(150)).toBe("2 Min., 30 Sek.");
   });
 });

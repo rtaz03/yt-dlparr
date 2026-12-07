@@ -23,6 +23,7 @@ node_modules/
 .vite/
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+web/src/locales/*/messages.js
 
 coverage/
 *.out

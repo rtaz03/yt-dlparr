@@ -1,4 +1,7 @@
+import { I18nProvider } from "@lingui/react";
+import { Direction } from "radix-ui";
 import {
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -14,15 +17,17 @@ import {
   wideQuery,
 } from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
-import { Header, type Versions } from "@/components/header.tsx";
+import { appName, Header, type Versions } from "@/components/header.tsx";
 import { HealthBanner } from "@/components/health-banner.tsx";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { YtDlpAge } from "@/components/ytdlp-age.tsx";
+import { i18n } from "@/i18n/i18n.ts";
+import { localeDir } from "@/i18n/locales.ts";
+import { useLocale } from "@/i18n/use-locale.ts";
 import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 
-const appName = "yt-dlparr";
 const openKey = "yt-dlparr:panel-open";
 
 const openStorage = {
@@ -39,10 +44,19 @@ const openStorage = {
 export default function App() {
   const [info] = useLoadOnce(getInfo);
   return (
-    <JobsProvider eventsRetryMs={info?.eventsRetryMs}>
-      <Shell info={info} />
-    </JobsProvider>
+    <I18nProvider i18n={i18n}>
+      <LocaleDirection>
+        <JobsProvider eventsRetryMs={info?.eventsRetryMs}>
+          <Shell info={info} />
+        </JobsProvider>
+      </LocaleDirection>
+    </I18nProvider>
   );
+}
+
+function LocaleDirection({ children }: { children: ReactNode }) {
+  const dir = localeDir(useLocale());
+  return <Direction.Provider dir={dir}>{children}</Direction.Provider>;
 }
 
 function Shell({ info }: { info: Info | undefined }) {
@@ -148,7 +162,9 @@ type ShellHeaderProps = {
 
 function ShellHeader(props: ShellHeaderProps) {
   const { activeCount } = useJobsState();
-  useDocumentTitle(activeCount > 0 ? `(${activeCount}) ${appName}` : appName, {
+  const count = i18n.number(activeCount, undefined);
+  useLocale();
+  useDocumentTitle(activeCount > 0 ? `(${count}) ${appName}` : appName, {
     preserveTitleOnUnmount: false,
   });
   return <Header activeCount={activeCount} {...props} />;

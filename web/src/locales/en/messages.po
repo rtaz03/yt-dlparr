@@ -1,0 +1,1127 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-07 06:09-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/components/downloads/format.ts
+msgid "opens on {where}"
+msgstr "opens on {where}"
+
+#: src/components/downloads/job-card.tsx
+msgid "Audio"
+msgstr "Audio"
+
+#: src/components/downloads/format.ts
+msgid "Converting"
+msgstr "Converting"
+
+#: src/components/form/download-form.tsx
+msgid "Type"
+msgstr "Type"
+
+#: src/components/downloads/format.ts
+msgid "Embedding thumbnail"
+msgstr "Embedding thumbnail"
+
+#: src/components/form/advanced-options.tsx
+msgid "Non-music"
+msgstr "Non-music"
+
+#: src/components/downloads/format.ts
+msgid "subtitles embedded"
+msgstr "subtitles embedded"
+
+#: src/components/downloads/format.ts
+msgid "audio extracted"
+msgstr "audio extracted"
+
+#: src/components/form/advanced-options.tsx
+msgid "Off: the video is downloaded as is."
+msgstr "Off: the video is downloaded as is."
+
+#: src/components/form/advanced-options.tsx
+msgid "Segments"
+msgstr "Segments"
+
+#. placeholder {0}: c.entryCount
+#: src/components/form/advanced-options.tsx
+msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
+msgstr "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
+
+#: src/components/form/advanced-options.tsx
+msgid "Downloads the video's subtitles and writes them into the video, so players can turn them on."
+msgstr "Downloads the video's subtitles and writes them into the video, so players can turn them on."
+
+#: src/components/downloads/job-card.tsx
+msgid "Download all"
+msgstr "Download all"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "No downloads yet."
+msgstr "No downloads yet."
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Export its cookies with a browser extension that saves cookies.txt in Netscape format."
+msgstr "Export its cookies with a browser extension that saves cookies.txt in Netscape format."
+
+#: src/components/form/advanced-options.tsx
+msgid "Cut out"
+msgstr "Cut out"
+
+#: src/components/form/advanced-options.tsx
+msgid "Adds the video's thumbnail to the file as cover art."
+msgstr "Adds the video's thumbnail to the file as cover art."
+
+#: src/components/form/advanced-options.tsx
+msgid "Metadata"
+msgstr "Metadata"
+
+#: src/components/downloads/job-card.tsx
+msgid "Retry"
+msgstr "Retry"
+
+#: src/components/form/advanced-options.tsx
+msgid "Mark as chapters"
+msgstr "Mark as chapters"
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/downloads/job-card.tsx
+msgid "Failed"
+msgstr "Failed"
+
+#: src/components/downloads/format.ts
+msgid "SponsorBlock applied"
+msgstr "SponsorBlock applied"
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/downloads/job-card.tsx
+msgid "Queued"
+msgstr "Queued"
+
+#: src/lib/jobs-context.tsx
+msgid "Downloaded {name}."
+msgstr "Downloaded {name}."
+
+#: src/components/form/download-form.tsx
+msgid "Quality {q} (smallest)"
+msgstr "Quality {q} (smallest)"
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/downloads/format.ts
+#: src/components/downloads/job-card.tsx
+msgid "Downloading"
+msgstr "Downloading"
+
+#: src/components/form/download-form.tsx
+msgid "Save to server"
+msgstr "Save to server"
+
+#: src/components/downloads/format.ts
+msgid "Video · {quality} {container}"
+msgstr "Video · {quality} {container}"
+
+#: src/components/form/download-form.tsx
+#: src/lib/jobs-context.tsx
+msgid "Undo"
+msgstr "Undo"
+
+#: src/components/form/advanced-options.tsx
+msgid "Recaps of earlier episodes, or previews of what comes later."
+msgstr "Recaps of earlier episodes, or previews of what comes later."
+
+#: src/components/form/advanced-options.tsx
+msgid "Comma-separated codes such as en,fr, or all."
+msgstr "Comma-separated codes such as en,fr, or all."
+
+#: src/lib/ytdlp-age.ts
+msgid "yt-dlp is {days, plural, one {# day} other {# days}} old. If downloads fail, update the image."
+msgstr "yt-dlp is {days, plural, one {# day} other {# days}} old. If downloads fail, update the image."
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Or paste it here"
+msgstr "Or paste it here"
+
+#: src/components/form/advanced-options.tsx
+msgid "Off"
+msgstr "Off"
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Load cookies"
+msgstr "Load cookies"
+
+#: src/components/form/advanced-options.tsx
+msgid "Mark"
+msgstr "Mark"
+
+#: src/components/downloads/format.ts
+msgid "more than 99 hours left"
+msgstr "more than 99 hours left"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "{title}: {label}."
+msgstr "{title}: {label}."
+
+#: src/components/downloads/format.ts
+msgid "Merging video and audio"
+msgstr "Merging video and audio"
+
+#: src/components/downloads/format.ts
+msgid "{eta} left"
+msgstr "{eta} left"
+
+#: src/components/downloads/format.ts
+msgid "about {amount} left"
+msgstr "about {amount} left"
+
+#: src/components/form/advanced-options.tsx
+msgid "Embed subtitles in the video"
+msgstr "Embed subtitles in the video"
+
+#: src/components/form/advanced-options.tsx
+msgid "Chapters"
+msgstr "Chapters"
+
+#: src/components/health-banner.tsx
+msgid "A data or save folder can't be written to. Check its permissions and free space."
+msgstr "A data or save folder can't be written to. Check its permissions and free space."
+
+#: src/components/form/advanced-options.tsx
+msgid "Cut"
+msgstr "Cut"
+
+#: src/lib/option-labels.ts
+msgid "Best quality"
+msgstr "Best quality"
+
+#: src/components/form/advanced-options.tsx
+msgid "Changed"
+msgstr "Changed"
+
+#: src/components/form/download-form.tsx
+msgid "Audio only"
+msgstr "Audio only"
+
+#: src/components/form/advanced-options.tsx
+msgid "End cards, credits and closing bumpers."
+msgstr "End cards, credits and closing bumpers."
+
+#: src/lib/error-message.ts
+msgid "Something went wrong. Try again."
+msgstr "Something went wrong. Try again."
+
+#: src/components/form/download-form.tsx
+msgid "Quality"
+msgstr "Quality"
+
+#: src/components/downloads/job-card.tsx
+#: src/components/form/cookies-dialog.tsx
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/components/form/advanced-options.tsx
+msgid "{format} files can't hold a thumbnail."
+msgstr "{format} files can't hold a thumbnail."
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/downloads/job-card.tsx
+msgid "Done"
+msgstr "Done"
+
+#: src/components/downloads/format.ts
+msgid "Downloaded {size}"
+msgstr "Downloaded {size}"
+
+#: src/components/form/download-form.tsx
+msgid "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
+msgstr "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
+
+#: src/components/downloads/format.ts
+msgid "Size unknown"
+msgstr "Size unknown"
+
+#: src/components/form/download-form.tsx
+msgid "Quality {q} (best)"
+msgstr "Quality {q} (best)"
+
+#: src/components/downloads/job-card.tsx
+msgid "Files ({count})"
+msgstr "Files ({count})"
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Choose a file"
+msgstr "Choose a file"
+
+#: src/components/downloads/format.ts
+msgid "Audio · {format}"
+msgstr "Audio · {format}"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "Nothing running"
+msgstr "Nothing running"
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/header.tsx
+msgid "Downloads"
+msgstr "Downloads"
+
+#: src/components/form/advanced-options.tsx
+msgid "Replace"
+msgstr "Replace"
+
+#: src/components/form/advanced-options.tsx
+msgid "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
+msgstr "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "Paste a link and press Download. Jobs show up here."
+msgstr "Paste a link and press Download. Jobs show up here."
+
+#: src/components/health-banner.tsx
+msgid "Server health"
+msgstr "Server health"
+
+#: src/components/form/advanced-options.tsx
+msgid "Languages"
+msgstr "Languages"
+
+#: src/components/downloads/job-card.tsx
+msgid "Metadata for Jellyfin"
+msgstr "Metadata for Jellyfin"
+
+#: src/components/downloads/format.ts
+msgid "Applying SponsorBlock"
+msgstr "Applying SponsorBlock"
+
+#: src/components/downloads/format.ts
+msgid "Downloading audio"
+msgstr "Downloading audio"
+
+#: src/components/downloads/format.ts
+msgid "Saving to server"
+msgstr "Saving to server"
+
+#: src/components/downloads/format.ts
+msgid "Embedding subtitles"
+msgstr "Embedding subtitles"
+
+#: src/components/form/download-form.tsx
+msgid "Video URL"
+msgstr "Video URL"
+
+#. placeholder {0}: file.name
+#: src/components/downloads/job-card.tsx
+msgid "Download {0} from {title}"
+msgstr "Download {0} from {title}"
+
+#: src/components/downloads/format.ts
+msgid "Extracting audio"
+msgstr "Extracting audio"
+
+#: src/components/health-banner.tsx
+msgid "The server is still starting."
+msgstr "The server is still starting."
+
+#: src/lib/option-labels.ts
+msgid "Best available"
+msgstr "Best available"
+
+#: src/components/form/download-form.tsx
+msgid "Format"
+msgstr "Format"
+
+#: src/components/form/advanced-options.tsx
+msgid "Intro"
+msgstr "Intro"
+
+#: src/components/form/advanced-options.tsx
+msgid "Embed"
+msgstr "Embed"
+
+#: src/components/form/download-form.tsx
+msgid "Quality {q}"
+msgstr "Quality {q}"
+
+#: src/components/form/download-form.tsx
+msgid "Audio quality"
+msgstr "Audio quality"
+
+#: src/components/downloads/job-card.tsx
+msgid "Saved to {location}"
+msgstr "Saved to {location}"
+
+#: src/components/form/advanced-options.tsx
+msgid "The creator plugging their own merch, Patreon, courses or other channels."
+msgstr "The creator plugging their own merch, Patreon, courses or other channels."
+
+#: src/components/form/advanced-options.tsx
+msgid "{more} more"
+msgstr "{more} more"
+
+#: src/lib/jobs-context.tsx
+msgid "Saved {name}."
+msgstr "Saved {name}."
+
+#: src/components/form/advanced-options.tsx
+msgid "Load a cookies.txt first."
+msgstr "Load a cookies.txt first."
+
+#: src/api/fetch.ts
+#: src/components/health-banner.tsx
+msgid "Can't reach the server. Check it's running."
+msgstr "Can't reach the server. Check it's running."
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Save cookies"
+msgstr "Save cookies"
+
+#: src/components/downloads/job-card.tsx
+msgid "Expired"
+msgstr "Expired"
+
+#: src/components/downloads/card-actions.ts
+msgid "Load your cookies in Advanced options, Sign-in, then retry."
+msgstr "Load your cookies in Advanced options, Sign-in, then retry."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.audio_quality_format"
+msgstr "Only applies to mp3 and m4a."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.audio_quality_range"
+msgstr "Must be a whole number from 0 to 10."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.categories_empty"
+msgstr "Pick at least one category."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.category_repeated"
+msgstr "Category {category} is listed twice."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.category_unknown"
+msgstr "Unknown category {category}."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_bad_line"
+msgstr "Line {line} isn't a cookies.txt entry. Export the file again in Netscape format."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_empty"
+msgstr "No cookies found. Export cookies.txt while signed in."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_invalid"
+msgstr "These cookies aren't a valid cookies.txt file."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_lost"
+msgstr "Cookies aren't kept across restarts. Retry from the browser."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_not_enabled"
+msgstr "Cookies were sent but useCookies is off."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_not_sent"
+msgstr "No cookies were sent with this job."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_not_text"
+msgstr "Cookies must be UTF-8 text without NUL bytes."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cookies_too_large"
+msgstr "Cookies must be at most 200 KiB."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.cross_origin"
+msgstr "Requests from other sites aren't allowed."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.delivery_missing"
+msgstr "Turn on Save to server or Download to browser."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.file_outside_stage"
+msgstr "The file landed outside its download folder and was deleted. Check the server's filename templates."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.file_too_large"
+msgstr "Nothing was downloaded. The file is probably larger than the server's limit ({limit})."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.host_not_allowed"
+msgstr "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.internal_error"
+msgstr "Something went wrong on the server. Check its log."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.interrupted_saving"
+msgstr "Interrupted while saving. Check the save folder."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.interrupted_too_many"
+msgstr "Interrupted too many times."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.invalid_fields"
+msgstr "Some fields are invalid."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.live_socks"
+msgstr "Live streams can't go through a SOCKS proxy."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.low_disk"
+msgstr "The server is low on disk space. Free some space, then try again."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_bool"
+msgstr "Must be true or false."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_list"
+msgstr "Must be a list."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_object"
+msgstr "Must be an object."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_one_of"
+msgstr "Must be one of {values}."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_string"
+msgstr "Must be a string."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.must_be_whole"
+msgstr "Must be a whole number."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.no_endpoint"
+msgstr "There is no such API endpoint."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.no_file"
+msgstr "There is no such file. Its job may have expired."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.no_job"
+msgstr "There is no such job. It may have expired."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.no_such_check"
+msgstr "No check has this name."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.not_cancellable"
+msgstr "Only a queued or running job can be cancelled."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.not_deletable"
+msgstr "Only a finished job can be deleted. Cancel it first."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.not_ready"
+msgstr "The server isn't ready. Try again in a few seconds."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.queue_full"
+msgstr "The queue is full. Try again when some downloads have finished."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.request_not_json"
+msgstr "Send the request as application/json."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.request_not_object"
+msgstr "Send the request as a JSON object."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.request_too_large"
+msgstr "The request is too large."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.save_folder_missing"
+msgstr "No save folder is configured for {kind}."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.save_shutdown"
+msgstr "Shutdown interrupted saving the file. Retry the download."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.saved_file_missing"
+msgstr "The saved file was moved or deleted."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.stalled"
+msgstr "The download stopped making progress."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.storage_failed"
+msgstr "Couldn't save the file. Check the server log for details."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.stored_invalid"
+msgstr "The saved job was invalid, so it didn't run. Retry from the browser."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.subtitle_langs_invalid"
+msgstr "Use all, or up to 10 comma-separated language codes such as en or pt-BR."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.thumbnail_unsupported"
+msgstr "Can't embed a thumbnail in {container}."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.timed_out"
+msgstr "The download timed out."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.too_many_downloads"
+msgstr "Too many downloads are in progress. Try again when one has finished."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.too_many_jobs"
+msgstr "The server is holding too many active jobs. Try again when some have finished."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.too_many_streams"
+msgstr "Too many event streams are open. Close another tab and try again."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ui_not_built"
+msgstr "The web UI isn't built. Run just build."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.unknown_field"
+msgstr "Unknown field."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_empty"
+msgstr "Enter a video URL."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_invalid_characters"
+msgstr "The URL contains invalid characters."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_not_http"
+msgstr "Enter a full http:// or https:// URL."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_playlist"
+msgstr "Playlists and channels aren't supported yet. Paste a single video's URL."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_too_long"
+msgstr "The URL is too long (at most {maxBytes} bytes)."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.url_user_info"
+msgstr "Remove the user name and password from the URL."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_couldnt_run"
+msgstr "yt-dlp couldn't run."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_error"
+msgstr "yt-dlp reported an error."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_exit_code"
+msgstr "yt-dlp exited with code {exitCode}."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_file_missing"
+msgstr "yt-dlp's file is missing."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_multiple_files"
+msgstr "yt-dlp reported more than one file."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
+msgid "msg.ytdlp_no_file"
+msgstr "yt-dlp finished without a file."
+
+#: src/components/form/advanced-options.tsx
+msgid "Reminders to like, subscribe, comment or follow."
+msgstr "Reminders to like, subscribe, comment or follow."
+
+#: src/components/downloads/job-card.tsx
+#: src/components/form/download-form.tsx
+msgid "Download"
+msgstr "Download"
+
+#: src/components/form/fields.tsx
+msgid "About {label}"
+msgstr "About {label}"
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Close the private window without signing out, so the cookies stay valid."
+msgstr "Close the private window without signing out, so the cookies stay valid."
+
+#: src/components/downloads/format.ts
+msgid "99+ h"
+msgstr "99+ h"
+
+#: src/components/form/cookies-dialog.tsx
+msgid "This browser couldn't save the cookies. Try again."
+msgstr "This browser couldn't save the cookies. Try again."
+
+#: src/components/form/advanced-options.tsx
+msgid "Teasers and greetings at the start that hold off the content."
+msgstr "Teasers and greetings at the start that hold off the content."
+
+#: src/components/downloads/format.ts
+msgid "from {playlist}"
+msgstr "from {playlist}"
+
+#: src/components/form/advanced-options.tsx
+msgid "Sponsor"
+msgstr "Sponsor"
+
+#: src/components/form/download-form.tsx
+msgid "Audio quality applies only to MP3 and M4A."
+msgstr "Audio quality applies only to MP3 and M4A."
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "Clear history"
+msgstr "Clear history"
+
+#: src/components/form/advanced-options.tsx
+msgid "Load cookies.txt"
+msgstr "Load cookies.txt"
+
+#: src/components/form/advanced-options.tsx
+msgid "For age-restricted, members-only or Premium videos. Cookies stay in this browser and are sent only with jobs that use them."
+msgstr "For age-restricted, members-only or Premium videos. Cookies stay in this browser and are sent only with jobs that use them."
+
+#: src/components/downloads/format.ts
+msgid "Downloading video"
+msgstr "Downloading video"
+
+#: src/components/form/advanced-options.tsx
+msgid "Outro"
+msgstr "Outro"
+
+#: src/components/downloads/job-card.tsx
+msgid "{summary} · expired"
+msgstr "{summary} · expired"
+
+#: src/components/downloads/job-card.tsx
+msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
+msgstr "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
+
+#: src/components/form/advanced-options.tsx
+msgid "Written into the file so media players show them."
+msgstr "Written into the file so media players show them."
+
+#: src/components/downloads/format.ts
+msgid "Embedding metadata"
+msgstr "Embedding metadata"
+
+#: src/components/form/advanced-options.tsx
+msgid "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
+msgstr "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
+
+#: src/components/form/advanced-options.tsx
+msgid "Sends your saved cookies with this download, so the site sees you as signed in."
+msgstr "Sends your saved cookies with this download, so the site sees you as signed in."
+
+#: src/components/downloads/format.ts
+msgid "merged"
+msgstr "merged"
+
+#. placeholder {0}: phaseLabel(phase)
+#: src/components/downloads/job-card.tsx
+msgid "{0}…"
+msgstr "{0}…"
+
+#: src/components/form/advanced-options.tsx
+msgid "Hook"
+msgstr "Hook"
+
+#: src/components/downloads/format.ts
+msgid "{label} · Retrying ({attempt}/{max})"
+msgstr "{label} · Retrying ({attempt}/{max})"
+
+#: src/components/form/advanced-options.tsx
+msgid "Preview"
+msgstr "Preview"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "Close downloads"
+msgstr "Close downloads"
+
+#: src/components/header.tsx
+msgid "active"
+msgstr "active"
+
+#: src/components/downloads/format.ts
+msgid "{head}, {left}"
+msgstr "{head}, {left}"
+
+#: src/components/form/advanced-options.tsx
+msgid "Filler"
+msgstr "Filler"
+
+#: src/components/form/advanced-options.tsx
+msgid "Tangents and jokes the main content doesn't need."
+msgstr "Tangents and jokes the main content doesn't need."
+
+#: src/components/form/advanced-options.tsx
+msgid "Thumbnail"
+msgstr "Thumbnail"
+
+#: src/components/downloads/format.ts
+msgid "converted"
+msgstr "converted"
+
+#: src/components/form/advanced-options.tsx
+msgid "With YouTube Premium cookies, choose MKV for the highest-bitrate streams."
+msgstr "With YouTube Premium cookies, choose MKV for the highest-bitrate streams."
+
+#: src/lib/jobs-context.tsx
+msgid "Couldn't download {title}."
+msgstr "Couldn't download {title}."
+
+#: src/components/downloads/job-card.tsx
+#: src/components/form/advanced-options.tsx
+msgid "Remove"
+msgstr "Remove"
+
+#: src/components/form/advanced-options.tsx
+msgid "Saved {savedAt}."
+msgstr "Saved {savedAt}."
+
+#: src/components/form/advanced-options.tsx
+msgid "Subtitles"
+msgstr "Subtitles"
+
+#: src/components/health-banner.tsx
+msgid "The server can't save the download list. Check the data folder."
+msgstr "The server can't save the download list. Check the data folder."
+
+#: src/components/downloads/job-card.tsx
+msgid "{summary} · waiting for a slot"
+msgstr "{summary} · waiting for a slot"
+
+#: src/components/downloads/job-card.tsx
+msgid "Saving"
+msgstr "Saving"
+
+#. placeholder {0}: job.files.length
+#: src/components/downloads/job-card.tsx
+msgid "Download all {0} files of {title}"
+msgstr "Download all {0} files of {title}"
+
+#: src/components/health-banner.tsx
+msgid "The server's {name} check is failing."
+msgstr "The server's {name} check is failing."
+
+#: src/components/form/download-form.tsx
+msgid "Download to browser"
+msgstr "Download to browser"
+
+#: src/components/form/advanced-options.tsx
+msgid "Adds the video's chapter markers to the file, so players can jump between sections."
+msgstr "Adds the video's chapter markers to the file, so players can jump between sections."
+
+#: src/lib/jobs-context.tsx
+msgid "Cleared the history."
+msgstr "Cleared the history."
+
+#: src/components/language-select.tsx
+msgid "machine-translated"
+msgstr "machine-translated"
+
+#: src/components/health-banner.tsx
+msgid "Hide"
+msgstr "Hide"
+
+#: src/components/downloads/format.ts
+#: src/components/downloads/job-card.tsx
+msgid "Processing"
+msgstr "Processing"
+
+#: src/components/form/advanced-options.tsx
+msgid "Self-promo"
+msgstr "Self-promo"
+
+#: src/components/downloads/job-card.tsx
+#: src/components/form/download-form.tsx
+msgid "Video"
+msgstr "Video"
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them."
+msgstr "Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them."
+
+#: src/components/downloads/format.ts
+msgid "Downloaded"
+msgstr "Downloaded"
+
+#: src/components/downloads/downloads-panel.tsx
+#: src/components/downloads/job-card.tsx
+msgid "Cancelled"
+msgstr "Cancelled"
+
+#: src/components/language-select.tsx
+msgid "Language"
+msgstr "Language"
+
+#: src/components/health-banner.tsx
+msgid "The server is shutting down."
+msgstr "The server is shutting down."
+
+#: src/components/header.tsx
+msgid "Licences"
+msgstr "Licences"
+
+#: src/components/form/download-form.tsx
+msgid "Removed the saved cookies."
+msgstr "Removed the saved cookies."
+
+#: src/components/form/advanced-options.tsx
+msgid "Writes the title, uploader, date and description into the file's tags."
+msgstr "Writes the title, uploader, date and description into the file's tags."
+
+#: src/components/form/advanced-options.tsx
+msgid "Paid promotions and ad reads, such as “this video is brought to you by…”."
+msgstr "Paid promotions and ad reads, such as “this video is brought to you by…”."
+
+#: src/components/downloads/job-card.tsx
+msgid "Download progress"
+msgstr "Download progress"
+
+#: src/components/form/advanced-options.tsx
+msgid "Interaction"
+msgstr "Interaction"
+
+#: src/components/form/advanced-options.tsx
+#: src/components/form/download-form.tsx
+msgid "Advanced options"
+msgstr "Advanced options"
+
+#: src/components/downloads/format.ts
+msgid "thumbnail embedded"
+msgstr "thumbnail embedded"
+
+#: src/components/form/advanced-options.tsx
+msgid "Use cookies"
+msgstr "Use cookies"
+
+#: src/components/downloads/resize-handle.tsx
+msgid "Resize downloads panel"
+msgstr "Resize downloads panel"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "{title}: {state}."
+msgstr "{title}: {state}."
+
+#: src/components/form/cookies-dialog.tsx
+msgid "Open a private window and sign in to the site."
+msgstr "Open a private window and sign in to the site."
+
+#: src/components/form/advanced-options.tsx
+msgid "Intro animations or opening bumpers with no real content."
+msgstr "Intro animations or opening bumpers with no real content."
+
+#: src/components/downloads/format.ts
+msgid "metadata embedded"
+msgstr "metadata embedded"
+
+#: src/components/downloads/job-card.tsx
+msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
+msgstr "Your cookies may have expired. Export them again in Advanced options, Sign-in."
+
+#. placeholder {0}: f.name
+#: src/components/downloads/job-card.tsx
+msgid "{0}, metadata for Jellyfin"
+msgstr "{0}, metadata for Jellyfin"
+
+#: src/components/form/download-form.tsx
+msgid "Default quality"
+msgstr "Default quality"
+
+#: src/components/downloads/downloads-panel.tsx
+msgid "{running, plural, other {# running}} · {queued, plural, other {# queued}}"
+msgstr "{running, plural, other {# running}} · {queued, plural, other {# queued}}"
+
+#: src/components/health-banner.tsx
+msgid "Downloads may fail."
+msgstr "Downloads may fail."
+
+#: src/components/ui/dialog.tsx
+#: src/components/ui/sheet.tsx
+msgid "Close"
+msgstr "Close"
+
+#: src/components/form/advanced-options.tsx
+msgid "On"
+msgstr "On"
+
+#: src/lib/jobs-context.tsx
+msgid "Cancelled {title}."
+msgstr "Cancelled {title}."
+
+#: src/components/health-banner.tsx
+msgid "The server isn't ready."
+msgstr "The server isn't ready."
+
+#: src/components/form/advanced-options.tsx
+msgid "Sign-in"
+msgstr "Sign-in"
+
+#: src/components/form/advanced-options.tsx
+msgid "Parts of a music video that aren't the music."
+msgstr "Parts of a music video that aren't the music."
+
+#: src/lib/jobs-context.tsx
+msgid "Queued {title}."
+msgstr "Queued {title}."

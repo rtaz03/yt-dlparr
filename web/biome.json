@@ -36,6 +36,9 @@
     "includes": ["**", "!src/components/ui/**", "!src/api/gen/**"],
     "rules": {
       "preset": "recommended",
+      "style": {
+        "noJsxLiterals": "error"
+      },
       "suspicious": {
         "noDeprecatedImports": "error"
       },
@@ -48,6 +51,18 @@
       "test": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noJsxLiterals": "off"
+          }
+        }
+      }
+    }
+  ],
   "assist": {
     "enabled": true,
     "includes": ["**", "!src/components/ui/**", "!src/api/gen/**"],

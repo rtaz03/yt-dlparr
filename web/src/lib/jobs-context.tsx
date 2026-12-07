@@ -1,3 +1,4 @@
+import { msg } from "@lingui/core/macro";
 import {
   createContext,
   type ReactNode,
@@ -20,6 +21,7 @@ import {
 } from "@/api/client.ts";
 import * as gen from "@/api/gen/jobs/jobs.ts";
 import { jobTitle } from "@/components/downloads/format.ts";
+import { i18n } from "@/i18n/i18n.ts";
 import { loadCookies as loadSavedCookies } from "@/lib/cookies.ts";
 import {
   applyEvent,
@@ -85,13 +87,16 @@ function clickDownload(url: string) {
 function announce(job: Job) {
   const title = jobTitle(job.url, mainFirst(job.files), job.meta);
   if (job.state === "completed") {
-    const verb =
-      job.options.downloadToBrowser === false ? "Saved" : "Downloaded";
-    toast.success(`${verb} ${mainFile(job.files)?.name ?? title}.`);
+    const name = mainFile(job.files)?.name ?? title;
+    toast.success(
+      job.options.downloadToBrowser === false
+        ? i18n._(msg`Saved ${name}.`)
+        : i18n._(msg`Downloaded ${name}.`),
+    );
   } else if (job.state === "failed") {
-    toast.error(`Couldn't download ${title}.`);
+    toast.error(i18n._(msg`Couldn't download ${title}.`));
   } else if (job.state === "cancelled") {
-    toast(`Cancelled ${title}.`);
+    toast(i18n._(msg`Cancelled ${title}.`));
   }
 }
 
@@ -250,7 +255,8 @@ export function JobsProvider({
 
   const submit = useEventCallback(async (request: CreateJobRequest) => {
     const job = await createJob(request);
-    toast(`Queued ${jobTitle(job.url, mainFirst(job.files), job.meta)}.`);
+    const title = jobTitle(job.url, mainFirst(job.files), job.meta);
+    toast(i18n._(msg`Queued ${title}.`));
     createdHere.current.add(job.id);
     seen.current.add(job.id);
     inFlight.current?.touched.add(job.id);
@@ -311,8 +317,8 @@ export function JobsProvider({
       for (const r of before) seen.current.add(r.id);
       setRecords((current) => before.reduce(upsert, current));
     };
-    toast("Cleared the history.", {
-      action: { label: "Undo", onClick: () => void undo() },
+    toast(i18n._(msg`Cleared the history.`), {
+      action: { label: i18n._(msg`Undo`), onClick: () => void undo() },
     });
   });
 

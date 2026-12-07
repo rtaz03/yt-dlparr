@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -6,6 +7,8 @@ import {
   useRef,
 } from "react";
 import { useLocalStorage, useWindowSize } from "usehooks-ts";
+import { localeDir } from "@/i18n/locales.ts";
+import { useLocale } from "@/i18n/use-locale.ts";
 
 const widthKey = "yt-dlparr:panel-width";
 export const minWidth = 320;
@@ -72,7 +75,9 @@ export function ResizeHandle({
   max,
   onResize,
 }: ResizeHandleProps) {
+  const { t } = useLingui();
   const drag = useRef<Drag | null>(null);
+  const toStart = localeDir(useLocale()) === "rtl" ? -1 : 1;
 
   useEffect(
     () => () => {
@@ -92,7 +97,7 @@ export function ResizeHandle({
   function onPointerMove(e: PointerEvent<HTMLHRElement>) {
     const d = drag.current;
     if (!d) return;
-    d.width = clamp(d.startWidth + d.startX - e.clientX, max);
+    d.width = clamp(d.startWidth + (d.startX - e.clientX) * toStart, max);
     panel.current?.style.setProperty("width", `${d.width}px`);
     e.currentTarget.setAttribute("aria-valuenow", String(d.width));
   }
@@ -108,8 +113,8 @@ export function ResizeHandle({
   function onKeyDown(e: KeyboardEvent<HTMLHRElement>) {
     const by = e.shiftKey ? bigStep : step;
     const next: Record<string, number> = {
-      ArrowLeft: width + by,
-      ArrowRight: width - by,
+      ArrowLeft: width + by * toStart,
+      ArrowRight: width - by * toStart,
       Home: max,
       End: minWidth,
     };
@@ -122,7 +127,7 @@ export function ResizeHandle({
   return (
     <hr
       tabIndex={0}
-      aria-label="Resize downloads panel"
+      aria-label={t`Resize downloads panel`}
       aria-controls={controls}
       aria-orientation="vertical"
       aria-valuemin={minWidth}
@@ -135,7 +140,7 @@ export function ResizeHandle({
       onLostPointerCapture={onDragEnd}
       onKeyDown={onKeyDown}
       onDoubleClick={() => onResize(defaultWidth)}
-      className="absolute inset-y-0 -left-2 z-10 m-0 h-full w-4 cursor-col-resize touch-none rounded-full border-0 bg-clip-content px-[7px] outline-none transition-colors hover:bg-ring focus-visible:bg-ring focus-visible:ring-2 focus-visible:ring-ring"
+      className="absolute inset-y-0 -start-2 z-10 m-0 h-full w-4 cursor-col-resize touch-none rounded-full border-0 bg-clip-content px-[7px] outline-none transition-colors hover:bg-ring focus-visible:bg-ring focus-visible:ring-2 focus-visible:ring-ring"
     />
   );
 }

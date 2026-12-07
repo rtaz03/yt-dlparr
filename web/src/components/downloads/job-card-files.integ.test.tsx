@@ -1,5 +1,4 @@
 import "fake-indexeddb/auto";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
@@ -7,6 +6,7 @@ import { getListJobsMockHandler } from "@/api/gen/jobs/jobs.msw.ts";
 import { clearHistory } from "@/lib/history.ts";
 import { JobsProvider } from "@/lib/jobs-context.tsx";
 import { FakeEventSource, job, trackRequests } from "@/test-fakes.ts";
+import { act, render, screen, waitFor, within } from "@/test-render.tsx";
 import { server } from "@/test-server.ts";
 import { DownloadsPanel } from "./downloads-panel.tsx";
 

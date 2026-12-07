@@ -124,11 +124,13 @@ export function buildRequest(
   return useCookies ? { url, options, cookies } : { url, options };
 }
 
+export type TabNote = "on" | "changed" | "cut" | "mark";
+
 export type TabNotes = {
-  subtitles?: string;
-  embed?: string;
-  sponsorblock?: string;
-  signin?: string;
+  subtitles?: TabNote;
+  embed?: TabNote;
+  sponsorblock?: TabNote;
+  signin?: TabNote;
 };
 
 export type AdvancedTab = keyof TabNotes;
@@ -140,13 +142,13 @@ export function visibleTabs(s: FormState): AdvancedTab[] {
 
 export function tabNotes(s: FormState): TabNotes {
   const notes: TabNotes = {};
-  if (!s.audioOnly && s.subtitles) notes.subtitles = "On";
+  if (!s.audioOnly && s.subtitles) notes.subtitles = "on";
   const thumbnailChanged = thumbnailSupported(s) && !s.embedThumbnail;
   if (thumbnailChanged || !s.embedMetadata || !s.embedChapters) {
-    notes.embed = "Changed";
+    notes.embed = "changed";
   }
-  if (s.sponsorblockMode === "cut") notes.sponsorblock = "Cut";
-  if (s.sponsorblockMode === "mark") notes.sponsorblock = "Mark";
-  if (s.useCookies) notes.signin = "On";
+  if (s.sponsorblockMode === "cut") notes.sponsorblock = "cut";
+  if (s.sponsorblockMode === "mark") notes.sponsorblock = "mark";
+  if (s.useCookies) notes.signin = "on";
   return notes;
 }
