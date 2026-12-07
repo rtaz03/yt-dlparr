@@ -342,6 +342,20 @@ expect 1 "smoke.sh runs no shell or file tool inside the image" \
 expect 0 "smoke_uids_ok accepts processes that all run as 1000:1000" smoke_uids_ok $'1000:1000\n1000:1000'
 expect 1 "smoke_uids_ok rejects a process running as root" smoke_uids_ok $'0:0\n1000:1000'
 expect 1 "smoke_uids_ok rejects empty output" smoke_uids_ok ""
+expect 0 "smoke_pidns_ok accepts tini as PID 1 with yt-dlparr running" \
+  smoke_pidns_ok $'1 1000:1000 tini\n7 1000:1000 yt-dlparr\n31 1000:1000 sh'
+expect 1 "smoke_pidns_ok rejects a helper that sees only its own PID namespace" \
+  smoke_pidns_ok $'1 1000:1000 sh\n8 1000:1000 cat'
+expect 1 "smoke_pidns_ok rejects a namespace without yt-dlparr" smoke_pidns_ok $'1 1000:1000 tini\n9 1000:1000 sh'
+expect 1 "smoke_pidns_ok rejects tini when it is not PID 1" \
+  smoke_pidns_ok $'1 1000:1000 sh\n2 1000:1000 tini\n7 1000:1000 yt-dlparr'
+expect 1 "smoke_pidns_ok rejects empty output" smoke_pidns_ok ""
+expect_eq "smoke_proc_uids takes the uid:gid column of the process lines, once each" "1000:1000" \
+  "$(smoke_proc_uids $'1 1000:1000 tini\n7 1000:1000 yt-dlparr')"
+expect_eq "every docker run in smoke.sh names the platform" \
+  "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run -.*--platform "[$]SMOKE_PLATFORM"' scripts/smoke.sh)"
+expect_eq "every docker pull in smoke.sh names the platform" \
+  "$(grep -c 'docker pull -' scripts/smoke.sh)" "$(grep -c 'docker pull -.*--platform "[$]SMOKE_PLATFORM"' scripts/smoke.sh)"
 mkdir -p "$tmp/licences/yt-dlp" "$tmp/licences/deno" "$tmp/licences/ffmpeg"
 for licence in "${SMOKE_LICENCE_FILES[@]}"; do echo text >"$tmp/licences/$licence"; done
 expect_eq "smoke_licences_missing finds every licence file in a copied folder" "" "$(smoke_licences_missing "$tmp/licences")"

@@ -16,7 +16,11 @@
 # and file checks run in a helper container on distroless's :debug image (the
 # digest docker/Dockerfile pins; pulled if missing), which joins the
 # container's PID and network namespaces and its volumes, read-only, as
-# 1000:1000. ffprobe runs in the container with docker exec.
+# 1000:1000. The uid check also needs tini as PID 1 and a yt-dlparr process,
+# so a helper that failed to join the PID namespace fails it. Every container
+# runs on the image's own platform (docker image inspect), so the helper
+# matches an image built for another architecture. ffprobe runs in the
+# container with docker exec.
 # Needs docker, curl and jq. Prints one line per check; exits 1 on a failed
 # check, 2 on bad arguments. The image must already be local (--pull never).
 # Temporary folders go under SMOKE_TMPDIR, else TMPDIR, else /tmp; Docker must
@@ -115,12 +119,23 @@ smoke_helper() {
   local applet="$1" args=() arg
   shift
   while IFS= read -r arg; do args+=("$arg"); done < <(smoke_helper_args "$smoke_name")
-  docker run --pull never "${args[@]}" --entrypoint "/busybox/${applet}" "$SMOKE_HELPER" "$@"
+  docker run --pull never --platform "$SMOKE_PLATFORM" "${args[@]}" --entrypoint "/busybox/${applet}" "$SMOKE_HELPER" "$@"
 }
 
 # smoke_uids_ok <"uid:gid" lines>: succeeds if every process runs as 1000:1000.
 smoke_uids_ok() {
   [[ -n "$1" ]] && ! grep -qvx '1000:1000' <<<"$1"
+}
+
+# smoke_proc_uids <"pid uid:gid comm" lines>: each uid:gid once.
+smoke_proc_uids() {
+  [[ -z "$1" ]] || awk '{ print $2 }' <<<"$1" | sort -u
+}
+
+# smoke_pidns_ok <"pid uid:gid comm" lines>: succeeds if tini is PID 1 and
+# yt-dlparr runs, as in the smoke container's PID namespace.
+smoke_pidns_ok() {
+  awk '$1 == 1 && $3 == "tini" { tini = 1 } $3 == "yt-dlparr" { app = 1 } END { exit !(tini && app) }' <<<"$1"
 }
 
 # smoke_licences_missing <folder>: prints each of SMOKE_LICENCE_FILES that is
@@ -151,7 +166,7 @@ smoke_cleanup() {
   if [[ -n "${smoke_tmp:-}" && -d "$smoke_tmp" ]]; then
     # The container's files belong to uid 1000; on Linux only root may remove
     # them, and root needs only DAC_OVERRIDE to do it.
-    docker run --pull never --rm --user 0:0 --entrypoint /busybox/rm \
+    docker run --pull never --platform "$SMOKE_PLATFORM" --rm --user 0:0 --entrypoint /busybox/rm \
       --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE \
       --security-opt no-new-privileges \
       --volume "$smoke_tmp:/smoke" "$SMOKE_HELPER" \
@@ -295,7 +310,12 @@ smoke_main() {
   if ! SMOKE_HELPER="$(scripts/dockerfile-image.sh distroless-debug)"; then
     exit 1
   fi
-  if ! docker image inspect "$SMOKE_HELPER" >/dev/null 2>&1 && ! docker pull -q "$SMOKE_HELPER" >/dev/null; then
+  if ! SMOKE_PLATFORM="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$SMOKE_IMAGE")"; then
+    echo "smoke: ${SMOKE_IMAGE} is not a local image" >&2
+    exit 1
+  fi
+  if ! docker image inspect --platform "$SMOKE_PLATFORM" "$SMOKE_HELPER" >/dev/null 2>&1 &&
+    ! docker pull -q --platform "$SMOKE_PLATFORM" "$SMOKE_HELPER" >/dev/null; then
     echo "smoke: cannot pull the helper ${SMOKE_HELPER}" >&2
     exit 1
   fi
@@ -309,7 +329,7 @@ smoke_main() {
   chmod 0777 "$smoke_tmp/data" "$smoke_tmp/video" "$smoke_tmp/audio"
 
   echo "smoke: ${SMOKE_IMAGE}$( ((SMOKE_FULL)) && echo ' (full)')"
-  if ! docker run --pull never --detach --name "$smoke_name" \
+  if ! docker run --pull never --platform "$SMOKE_PLATFORM" --detach --name "$smoke_name" \
     --read-only \
     --tmpfs /tmp:exec,mode=1777,size=512m \
     --cap-drop ALL \
@@ -341,9 +361,17 @@ smoke_main() {
   port="$(head -n 1 <<<"$port")"
   smoke_base="http://127.0.0.1:${port##*:}"
 
-  local uids
+  local procs uids
   # shellcheck disable=SC2016
-  uids="$(smoke_helper sh -c 'for p in /proc/[0-9]*; do stat -c "%u:%g" "$p"; done' 2>/dev/null | sort -u || true)"
+  procs="$(smoke_helper sh -c 'for p in /proc/[0-9]*; do
+    u="$(stat -c "%u:%g" "$p" 2>/dev/null)" && c="$(cat "$p/comm" 2>/dev/null)" && echo "${p#/proc/} $u $c"
+  done' 2>/dev/null || true)"
+  uids="$(smoke_proc_uids "$procs")"
+  if smoke_pidns_ok "$procs"; then
+    smoke_ok "the helper sees the container's processes: tini as PID 1, and yt-dlparr"
+  else
+    smoke_fail "the helper sees the container's processes: tini as PID 1, and yt-dlparr (got '$(tr '\n' ';' <<<"$procs")')"
+  fi
   if smoke_uids_ok "$uids"; then
     smoke_ok "every process in the container runs as 1000:1000"
   else
