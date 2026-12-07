@@ -20,6 +20,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/testutil"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
@@ -219,7 +220,7 @@ type harness struct {
 	store    *putLog
 	stager   *fakeStager
 	pub      *fakePublisher
-	logs     *syncBuffer
+	logs     *testutil.SyncBuffer
 	clock    *clock
 	timers   *fakeTimers
 	ticks    chan time.Time
@@ -234,7 +235,7 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 	h := &harness{
 		store:    &putLog{Memory: jobstore.NewMemory(), puts: map[string][]string{}},
 		pub:      &fakePublisher{},
-		logs:     &syncBuffer{},
+		logs:     &testutil.SyncBuffer{},
 		clock:    newClock(),
 		timers:   newFakeTimers(),
 		ticks:    make(chan time.Time),
@@ -302,23 +303,6 @@ func (h *harness) flushedPuts(t *testing.T, id string) []string {
 func (h *harness) waitTerminal(t *testing.T, id string) jobs.Job {
 	t.Helper()
 	return h.wait(t, id, func(j jobs.Job) bool { return j.State.Terminal() })
-}
-
-type syncBuffer struct {
-	mu sync.Mutex
-	b  strings.Builder
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.b.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.b.String()
 }
 
 func assertStorageErrorHidesPaths(t *testing.T, h *harness, j jobs.Job, detail string) {

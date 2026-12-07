@@ -56,7 +56,7 @@ func binaryDepViolations(pkgs []listedPackage) []string {
 	for _, p := range pkgs {
 		switch {
 		case p.Standard:
-		case strings.HasSuffix(path.Base(p.ImportPath), "test"):
+		case strings.HasSuffix(path.Base(p.ImportPath), "test"), path.Base(p.ImportPath) == "testutil":
 			bad = append(bad, p.ImportPath+": a test helper package")
 		case inModule(p.ImportPath, "github.com/stretchr/testify"):
 			bad = append(bad, p.ImportPath+": testify")
@@ -80,6 +80,7 @@ func TestBinaryDepsCheckCatchesFixture(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(readFile(t, filepath.Join("testdata", "deps"), "packages.yaml"), &pkgs))
 	assert.Equal(t, []string{
 		"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest: a test helper package",
+		"github.com/rtaz03/yt-dlparr/internal/testutil: a test helper package",
 		"github.com/stretchr/testify/require: testify",
 		"github.com/example/other: not the standard library, this module or an accepted runtime module",
 	}, binaryDepViolations(pkgs))

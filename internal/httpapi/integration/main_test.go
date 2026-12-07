@@ -1,7 +1,6 @@
 package integration_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,6 +22,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/httpapi"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/testutil"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
@@ -44,24 +43,7 @@ type env struct {
 	dataDir  string
 	audioDir string
 	videoDir string
-	logs     *syncBuffer
-}
-
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
+	logs     *testutil.SyncBuffer
 }
 
 func uuids() func() string {
@@ -93,7 +75,7 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 		dataDir:  filepath.Join(base, "data"),
 		audioDir: filepath.Join(base, "audio"),
 		videoDir: filepath.Join(base, "video"),
-		logs:     &syncBuffer{},
+		logs:     &testutil.SyncBuffer{},
 	}
 	logger := slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	for _, d := range []string{e.dataDir, e.audioDir, e.videoDir} {

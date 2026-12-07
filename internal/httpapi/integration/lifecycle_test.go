@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/testutil"
 )
 
 const cookieSentinel = "SENTINEL-COOKIE-VALUE"
@@ -26,7 +28,7 @@ type frame struct {
 
 type eventStream struct {
 	frames chan frame
-	raw    *syncBuffer
+	raw    *testutil.SyncBuffer
 }
 
 func (e env) events(t *testing.T) *eventStream {
@@ -39,7 +41,7 @@ func (e env) events(t *testing.T) *eventStream {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
 
-	s := &eventStream{frames: make(chan frame, 1024), raw: &syncBuffer{}}
+	s := &eventStream{frames: make(chan frame, 1024), raw: &testutil.SyncBuffer{}}
 	go func() {
 		defer close(s.frames)
 		r := bufio.NewReader(resp.Body)

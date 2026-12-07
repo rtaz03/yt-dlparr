@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rtaz03/yt-dlparr/internal/app"
+	"github.com/rtaz03/yt-dlparr/internal/testutil"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
 
@@ -29,23 +29,6 @@ var fakeDir string
 
 func TestMain(m *testing.M) {
 	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
-}
-
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
 }
 
 type folders struct {
@@ -64,7 +47,7 @@ func newFolders(t *testing.T) folders {
 
 type instance struct {
 	url  string
-	logs *syncBuffer
+	logs *testutil.SyncBuffer
 	stop context.CancelFunc
 	done chan struct{}
 	code int
@@ -82,7 +65,7 @@ func start(t *testing.T, f folders, settings map[string]string) *instance {
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	ctx, stop := context.WithCancel(t.Context())
-	in := &instance{url: "http://" + ln.Addr().String(), logs: &syncBuffer{}, stop: stop, done: make(chan struct{})}
+	in := &instance{url: "http://" + ln.Addr().String(), logs: &testutil.SyncBuffer{}, stop: stop, done: make(chan struct{})}
 	go func() {
 		defer close(in.done)
 		in.code = app.Run(ctx, app.Env{

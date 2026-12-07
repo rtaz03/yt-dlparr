@@ -2,6 +2,7 @@
 - {importPath: internal/synctest, standard: true}
 - {importPath: github.com/rtaz03/yt-dlparr/internal/ytdlp}
 - {importPath: github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest}
+- {importPath: github.com/rtaz03/yt-dlparr/internal/testutil}
 - {importPath: github.com/stretchr/testify/require}
 - {importPath: github.com/google/uuid}
 - {importPath: github.com/example/other}

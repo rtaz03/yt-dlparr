@@ -242,6 +242,9 @@ depguard_case() {
 depguard_case app-imported-outside-cmd.go.txt "$depguard_pkg/plant.go" only-cmd-imports-app \
   "a package outside cmd importing internal/app fails depguard"
 rm -rf "$depguard_pkg"
+depguard_case testutil-in-production.go.txt "$depguard_pkg/plant.go" test-helpers-are-test-only \
+  "production code importing internal/testutil fails depguard"
+rm -rf "$depguard_pkg"
 depguard_case pathsafe-imports-internal.go.txt "internal/pathsafe/zz_depguard_plant_$$.go" pathsafe-is-a-leaf \
   "pathsafe importing another internal package fails depguard"
 depguard_case files-imports-ytdlp.go.txt "internal/files/zz_depguard_plant_$$.go" files-imports-only-pathsafe \

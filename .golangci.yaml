@@ -148,6 +148,8 @@ linters:
               desc: jobstoretest is imported only from tests
             - pkg: github.com/rtaz03/yt-dlparr/internal/ytdlp/testdata/fakeytdlp
               desc: the fake yt-dlp is imported only from tests
+            - pkg: github.com/rtaz03/yt-dlparr/internal/testutil
+              desc: testutil is imported only from tests
         generators-stay-in-tools:
           files:
             - $all
