@@ -1,9 +1,9 @@
 package ytdlp
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -37,7 +37,7 @@ type Env struct {
 	CookiesAvailable   bool
 }
 
-type FieldErrors map[string]string
+type FieldErrors map[string]UserError
 
 var (
 	videoQualities         = []string{"best", "2160", "1440", "1080", "720", "480"}
@@ -118,34 +118,34 @@ func (o Options) validateRules(env Env, errs FieldErrors) {
 	if q := o.AudioQuality; q != nil {
 		switch {
 		case *q < 0 || *q > 10:
-			errs.set("audioQuality", "Must be a whole number from 0 to 10.")
+			errs.set("audioQuality", UserError{Code: CodeAudioQualityRange})
 		case o.AudioOnly && !slices.Contains(audioQualityFormats, o.AudioFormat):
-			errs.set("audioQuality", "Only applies to mp3 and m4a.")
+			errs.set("audioQuality", UserError{Code: CodeAudioQualityFormat})
 		}
 	}
 	if *o.EmbedThumbnail && !o.thumbnailSupported() {
-		errs.set("embedThumbnail", "Can't embed a thumbnail in "+UserError(o.container())+".")
+		errs.set("embedThumbnail", UserError{Code: CodeThumbnailUnsupported, Params: Params{"container": Text(o.container())}})
 	}
 	if !validSubtitleLangs(o.SubtitleLangs) {
-		errs.set("subtitleLangs", "Use all, or up to 10 comma-separated language codes such as en or pt-BR.")
+		errs.set("subtitleLangs", UserError{Code: CodeSubtitleLangsInvalid})
 	}
 	if !slices.Contains(sponsorblockModes, o.SponsorblockMode) {
 		errs.set("sponsorblockMode", oneOf(sponsorblockModes))
 	}
-	if msg := validateCategories(o.SponsorblockCategories, o.SponsorblockMode); msg != "" {
+	if msg := validateCategories(o.SponsorblockCategories, o.SponsorblockMode); !msg.IsZero() {
 		errs.set("sponsorblockCategories", msg)
 	}
 	switch {
 	case o.UseCookies && !env.CookiesAvailable:
-		errs.set("useCookies", "No cookies were sent with this job.")
+		errs.set("useCookies", UserError{Code: CodeCookiesNotSent})
 	case !o.UseCookies && env.CookiesAvailable:
-		errs.set("useCookies", "Cookies were sent but useCookies is off.")
+		errs.set("useCookies", UserError{Code: CodeCookiesNotEnabled})
 	}
 	if *o.SaveToServer && !env.hasFolder(o.Kind()) {
-		errs.set("saveToServer", UserError(fmt.Sprintf("No save folder is configured for %s.", o.Kind())))
+		errs.set("saveToServer", UserError{Code: CodeSaveFolderMissing, Params: Params{"kind": Text(string(o.Kind()))}})
 	}
 	if !*o.SaveToServer && !*o.DownloadToBrowser {
-		errs.set("downloadToBrowser", "Turn on Save to server or Download to browser.")
+		errs.set("downloadToBrowser", UserError{Code: CodeDeliveryMissing})
 	}
 }
 
@@ -196,18 +196,18 @@ func validSubtitleLangs(s string) bool {
 func validateCategories(cats []string, mode string) UserError {
 	for i, c := range cats {
 		if !slices.Contains(sponsorblockCategories, c) {
-			return UserError(fmt.Sprintf("Unknown category %q.", c))
+			return UserError{Code: CodeCategoryUnknown, Params: Params{"category": Text(strconv.Quote(c))}}
 		}
 		if slices.Contains(cats[:i], c) {
-			return UserError(fmt.Sprintf("Category %q is listed twice.", c))
+			return UserError{Code: CodeCategoryRepeated, Params: Params{"category": Text(strconv.Quote(c))}}
 		}
 	}
 	if len(cats) == 0 && (mode == "cut" || mode == "mark") {
-		return "Pick at least one category."
+		return UserError{Code: CodeCategoriesEmpty}
 	}
-	return ""
+	return UserError{}
 }
 
 func oneOf(values []string) UserError {
-	return "Must be one of " + UserError(strings.Join(values, ", ")) + "."
+	return UserError{Code: CodeMustBeOneOf, Params: Params{"values": Text(strings.Join(values, ", "))}}
 }

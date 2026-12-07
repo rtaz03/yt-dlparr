@@ -152,7 +152,7 @@ func TestStreamEventsFraming(t *testing.T) {
 			"sponsorblockCategories": ["sponsor", "selfpromo"], "useCookies": false,
 			"saveToServer": true, "downloadToBrowser": true
 		},
-		"state": "queued", "phase": null, "progress": null, "error": null, "errorCode": null,
+		"state": "queued", "phase": null, "progress": null, "error": null, "errorCode": null, "errorMessage": null,
 		"createdAt": "2026-12-06T10:00:00Z", "startedAt": null, "finishedAt": null, "expiresAt": null,
 		"files": []
 	}`, data)

@@ -9,13 +9,13 @@ import (
 
 const MaxURLBytes = 2048
 
-const (
-	ErrPlaylist    UserError = "Playlists and channels aren't supported yet. Paste a single video's URL."
-	errURLEmpty    UserError = "Enter a video URL."
-	errURLTooLong  UserError = "The URL is too long (at most 2048 bytes)."
-	errURLControl  UserError = "The URL contains invalid characters."
-	errURLNotHTTPS UserError = "Enter a full http:// or https:// URL."
-	errURLUserInfo UserError = "Remove the user name and password from the URL."
+var (
+	ErrPlaylist    = UserError{Code: CodeURLPlaylist}
+	errURLEmpty    = UserError{Code: CodeURLEmpty}
+	errURLTooLong  = UserError{Code: CodeURLTooLong, Params: Params{"maxBytes": Number(MaxURLBytes)}}
+	errURLControl  = UserError{Code: CodeURLInvalidCharacters}
+	errURLNotHTTPS = UserError{Code: CodeURLNotHTTP}
+	errURLUserInfo = UserError{Code: CodeURLUserInfo}
 )
 
 var youtubeHosts = map[string]bool{

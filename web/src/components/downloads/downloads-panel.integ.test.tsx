@@ -48,6 +48,7 @@ const running = job({
   phase: "downloading",
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:05:00Z",
   files: [],
   progress: {
@@ -76,6 +77,7 @@ const queued = job({
   progress: null,
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:04:00Z",
   files: [],
 });
@@ -89,6 +91,7 @@ const done = job({
   progress: null,
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:03:00Z",
   files: [
     {
@@ -112,6 +115,11 @@ const failed = job({
   progress: null,
   error: ytdlpError,
   errorCode: "ytdlp",
+  errorMessage: {
+    code: "ytdlp_error",
+    params: {},
+    detail: "yt-dlp reported an error.",
+  },
   createdAt: "2026-12-06T10:02:00Z",
   files: [],
 });

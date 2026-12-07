@@ -93,6 +93,9 @@ func toJob(j jobs.Job) (api.Job, error) {
 	if j.ErrorCode != "" {
 		out.ErrorCode = new(api.ErrorCode(j.ErrorCode))
 	}
+	if !j.ErrorMessage.IsZero() {
+		out.ErrorMessage = new(userMessage(j.ErrorMessage))
+	}
 	if !j.Meta.IsZero() {
 		out.Meta = toMeta(j.Meta)
 	}

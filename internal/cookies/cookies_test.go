@@ -1,6 +1,7 @@
 package cookies_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,10 +58,31 @@ func TestValidate(t *testing.T) {
 				return
 			}
 			require.Error(t, err)
-			var msg cookies.UserError
-			require.ErrorAs(t, err, &msg)
+			_, ok := errors.AsType[*cookies.InvalidError](err)
+			require.True(t, ok, "%T", err)
 			assert.NotContains(t, err.Error(), sentinel)
 			assert.NotContains(t, err.Error(), "youtube")
+		})
+	}
+}
+
+func TestValidateNamesTheReason(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want cookies.InvalidError
+	}{
+		{"too large", entry("SID") + "\n#" + strings.Repeat("a", 200*1024), cookies.InvalidError{Reason: cookies.ReasonTooLarge}},
+		{"not text", entry("SID") + "\x00", cookies.InvalidError{Reason: cookies.ReasonNotText}},
+		{"no entries", "# Netscape HTTP Cookie File\n", cookies.InvalidError{Reason: cookies.ReasonNoEntries}},
+		{"bad second line", entry("SID") + "\nnot a cookie", cookies.InvalidError{Reason: cookies.ReasonBadLine, Line: 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := cookies.Validate(tc.text)
+			got, ok := errors.AsType[*cookies.InvalidError](err)
+			require.True(t, ok, "%T", err)
+			assert.Equal(t, tc.want, *got)
 		})
 	}
 }

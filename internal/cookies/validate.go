@@ -14,16 +14,33 @@ const (
 	expiryField = 4
 )
 
-type UserError string
+type Reason string
 
-func (e UserError) Error() string { return string(e) }
+const (
+	ReasonTooLarge  Reason = "larger than 200 KiB"
+	ReasonNotText   Reason = "not UTF-8 text without NUL bytes"
+	ReasonNoEntries Reason = "no cookie entries"
+	ReasonBadLine   Reason = "not a cookies.txt entry"
+)
+
+type InvalidError struct {
+	Reason Reason
+	Line   int
+}
+
+func (e *InvalidError) Error() string {
+	if e.Line > 0 {
+		return fmt.Sprintf("cookies: line %d: %s", e.Line, e.Reason)
+	}
+	return "cookies: " + string(e.Reason)
+}
 
 func Validate(text string) error {
 	if len(text) > MaxBytes {
-		return UserError("Cookies must be at most 200 KiB.")
+		return &InvalidError{Reason: ReasonTooLarge}
 	}
 	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
-		return UserError("Cookies must be UTF-8 text without NUL bytes.")
+		return &InvalidError{Reason: ReasonNotText}
 	}
 	entries := 0
 	lines := strings.Split(text, "\n")
@@ -46,13 +63,13 @@ func Validate(text string) error {
 		entries++
 	}
 	if entries == 0 {
-		return UserError("No cookies found. Export cookies.txt while signed in.")
+		return &InvalidError{Reason: ReasonNoEntries}
 	}
 	return nil
 }
 
 func badLine(i int) error {
-	return UserError(fmt.Sprintf("Line %d isn't a cookies.txt entry. Export the file again in Netscape format.", i+1))
+	return &InvalidError{Reason: ReasonBadLine, Line: i + 1}
 }
 
 func validExpiry(s string) bool {

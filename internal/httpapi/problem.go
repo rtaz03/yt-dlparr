@@ -22,21 +22,21 @@ const (
 	typeMissing = "/problems/missing"
 )
 
-const (
-	errInvalidFields    ytdlp.UserError = "Some fields are invalid."
-	errNotObject        ytdlp.UserError = "Send the request as a JSON object."
-	errTooLarge         ytdlp.UserError = "The request is too large."
-	errContentType      ytdlp.UserError = "Send the request as application/json."
-	errCrossOrigin      ytdlp.UserError = "Requests from other sites aren't allowed."
-	errHostNotAllowed   ytdlp.UserError = "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS."
-	errNotReady         ytdlp.UserError = "The server isn't ready. Try again in a few seconds."
-	errTooManyStreams   ytdlp.UserError = "Too many event streams are open. Close another tab and try again."
-	errTooManyDownloads ytdlp.UserError = "Too many downloads are in progress. Try again when one has finished."
-	errNoEndpoint       ytdlp.UserError = "There is no such API endpoint."
-	errNoJob            ytdlp.UserError = "There is no such job. It may have expired."
-	errNoFile           ytdlp.UserError = "There is no such file. Its job may have expired."
-	errFileMissing      ytdlp.UserError = "The saved file was moved or deleted."
-	errInternal         ytdlp.UserError = "Something went wrong on the server. Check its log."
+var (
+	errInvalidFields    = ytdlp.UserError{Code: ytdlp.CodeInvalidFields}
+	errNotObject        = ytdlp.UserError{Code: ytdlp.CodeRequestNotObject}
+	errTooLarge         = ytdlp.UserError{Code: ytdlp.CodeRequestTooLarge}
+	errContentType      = ytdlp.UserError{Code: ytdlp.CodeRequestNotJSON}
+	errCrossOrigin      = ytdlp.UserError{Code: ytdlp.CodeCrossOrigin}
+	errHostNotAllowed   = ytdlp.UserError{Code: ytdlp.CodeHostNotAllowed}
+	errNotReady         = ytdlp.UserError{Code: ytdlp.CodeNotReady}
+	errTooManyStreams   = ytdlp.UserError{Code: ytdlp.CodeTooManyStreams}
+	errTooManyDownloads = ytdlp.UserError{Code: ytdlp.CodeTooManyDownloads}
+	errNoEndpoint       = ytdlp.UserError{Code: ytdlp.CodeNoEndpoint}
+	errNoJob            = ytdlp.UserError{Code: ytdlp.CodeNoJob}
+	errNoFile           = ytdlp.UserError{Code: ytdlp.CodeNoFile}
+	errFileMissing      = ytdlp.UserError{Code: ytdlp.CodeSavedFileMissing}
+	errInternal         = ytdlp.UserError{Code: ytdlp.CodeInternalError}
 )
 
 func writeProblem(w http.ResponseWriter, r *http.Request, status int, detail ytdlp.UserError) {
@@ -63,7 +63,7 @@ func seconds(d time.Duration) int {
 func writeJSONProblem(w http.ResponseWriter, status int, body any) {
 	b, err := json.Marshal(body)
 	if err != nil {
-		http.Error(w, string(errInternal), http.StatusInternalServerError)
+		http.Error(w, errInternal.Detail(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
@@ -71,19 +71,45 @@ func writeJSONProblem(w http.ResponseWriter, status int, body any) {
 	_, _ = w.Write(b)
 }
 
-func problem(ctx context.Context, status int, detail ytdlp.UserError) api.Problem {
-	return api.Problem{Type: typeBlank, Title: http.StatusText(status), Status: status, Detail: string(detail), RequestId: requestUUID(ctx)}
+func problem(ctx context.Context, status int, msg ytdlp.UserError) api.Problem {
+	m := userMessage(msg)
+	return api.Problem{
+		Type: typeBlank, Title: http.StatusText(status), Status: status,
+		Code: m.Code, Params: m.Params, Detail: m.Detail, RequestId: requestUUID(ctx),
+	}
 }
 
-func validationProblem(ctx context.Context, fields map[string]string) api.ValidationProblem {
+func userMessage(msg ytdlp.UserError) api.UserMessage {
+	params := make(map[string]api.MessageParam, len(msg.Params))
+	for name, p := range msg.Params {
+		var v api.MessageParam
+		if n, ok := p.Number(); ok {
+			_ = v.FromMessageParam1(n)
+		} else {
+			_ = v.FromMessageParam0(p.String())
+		}
+		params[name] = v
+	}
+	return api.UserMessage{Code: api.MessageCode(msg.Code), Params: params, Detail: msg.Detail()}
+}
+
+func validationProblem(ctx context.Context, fields ytdlp.FieldErrors) api.ValidationProblem {
+	msg := errInvalidFields
+	if len(fields) == 0 {
+		msg = errNotObject
+	}
+	m := userMessage(msg)
 	p := api.ValidationProblem{
 		Type: typeBlank, Title: http.StatusText(http.StatusBadRequest), Status: http.StatusBadRequest,
-		Detail: string(errInvalidFields), RequestId: requestUUID(ctx),
+		Code: m.Code, Params: m.Params, Detail: m.Detail, RequestId: requestUUID(ctx),
 	}
 	if len(fields) > 0 {
-		p.Fields = &fields
-	} else {
-		p.Detail = string(errNotObject)
+		details := fields.Details()
+		messages := make(map[string]api.UserMessage, len(fields))
+		for name, f := range fields {
+			messages[name] = userMessage(f)
+		}
+		p.Fields, p.FieldMessages = &details, &messages
 	}
 	return p
 }

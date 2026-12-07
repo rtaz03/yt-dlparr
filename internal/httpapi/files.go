@@ -81,10 +81,9 @@ func (d *rollingDeadline) Write(b []byte) (int, error) {
 func (d *rollingDeadline) Unwrap() http.ResponseWriter { return d.ResponseWriter }
 
 func writeMissing(w http.ResponseWriter, r *http.Request) {
-	writeJSONProblem(w, http.StatusGone, api.Problem{
-		Type: typeMissing, Title: "File missing", Status: http.StatusGone, Detail: string(errFileMissing),
-		RequestId: requestUUID(r.Context()),
-	})
+	p := problem(r.Context(), http.StatusGone, errFileMissing)
+	p.Type, p.Title = typeMissing, "File missing"
+	writeJSONProblem(w, http.StatusGone, p)
 }
 
 func (s *server) fileRoots(jobID string) []string {

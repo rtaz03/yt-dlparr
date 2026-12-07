@@ -6,6 +6,7 @@ generated=(
   internal/httpapi/api/api.gen.go
   internal/httpapi/api/policy.gen.go
   web/src/api/gen
+  web/src/i18n/codes.gen.ts
 )
 
 generate() {

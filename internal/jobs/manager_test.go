@@ -347,6 +347,7 @@ func (h *harness) waitTerminal(t *testing.T, id string) jobs.Job {
 func assertStorageErrorHidesPaths(t *testing.T, h *harness, j jobs.Job, detail string) {
 	t.Helper()
 	assert.Equal(t, "Couldn't save the file. Check the server log for details.", j.Error)
+	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeStorageFailed}, j.ErrorMessage)
 	assert.NotContains(t, j.Error, "/")
 	assert.NotContains(t, j.Error, string(filepath.Separator))
 	for _, dir := range []string{h.dataDir, h.audioDir, h.stagingDir} {
@@ -774,7 +775,8 @@ func TestCreateValidation(t *testing.T) {
 
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
-	assert.Equal(t, "Enter a full http:// or https:// URL.", verr.Fields["url"])
+	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeURLNotHTTP}, verr.Fields["url"])
+	assert.Equal(t, "Enter a full http:// or https:// URL.", verr.Fields["url"].Detail())
 	assert.Contains(t, verr.Fields, "subtitleLangs", "option errors are reported with the URL error")
 	assert.Empty(t, h.m.List(t.Context()))
 	all, err := h.store.List(t.Context())

@@ -13,7 +13,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const errNoUIBuild ytdlp.UserError = "The web UI isn't built. Run just build."
+var errNoUIBuild = ytdlp.UserError{Code: ytdlp.CodeUINotBuilt}
 
 var errNotSeekable = errors.New("httpapi: UI file is not seekable")
 
@@ -41,7 +41,7 @@ func staticUI(ui fs.FS, newNonce func() string) http.Handler {
 		}
 		if err := serve(w, r, ui, name); err != nil {
 			w.Header().Del("Cache-Control")
-			http.Error(w, string(errNoUIBuild), http.StatusNotFound)
+			http.Error(w, errNoUIBuild.Detail(), http.StatusNotFound)
 		}
 	})
 }

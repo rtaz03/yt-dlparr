@@ -46,6 +46,7 @@ const designJob = {
   progress: null,
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:00:00Z",
   startedAt: "2026-12-06T10:00:01Z",
   finishedAt: "2026-12-06T10:00:09Z",

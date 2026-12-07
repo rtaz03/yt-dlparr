@@ -8,6 +8,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,28 +51,28 @@ func (e AudioFormat) Valid() bool {
 
 // Defines values for ErrorCode.
 const (
-	CookiesLost ErrorCode = "cookies-lost"
-	Interrupted ErrorCode = "interrupted"
-	Stalled     ErrorCode = "stalled"
-	Storage     ErrorCode = "storage"
-	Timeout     ErrorCode = "timeout"
-	Ytdlp       ErrorCode = "ytdlp"
+	ErrorCodeCookiesLost ErrorCode = "cookies-lost"
+	ErrorCodeInterrupted ErrorCode = "interrupted"
+	ErrorCodeStalled     ErrorCode = "stalled"
+	ErrorCodeStorage     ErrorCode = "storage"
+	ErrorCodeTimeout     ErrorCode = "timeout"
+	ErrorCodeYtdlp       ErrorCode = "ytdlp"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
-	case CookiesLost:
+	case ErrorCodeCookiesLost:
 		return true
-	case Interrupted:
+	case ErrorCodeInterrupted:
 		return true
-	case Stalled:
+	case ErrorCodeStalled:
 		return true
-	case Storage:
+	case ErrorCodeStorage:
 		return true
-	case Timeout:
+	case ErrorCodeTimeout:
 		return true
-	case Ytdlp:
+	case ErrorCodeYtdlp:
 		return true
 	default:
 		return false
@@ -156,6 +157,219 @@ func (e JobState) Valid() bool {
 	case Queued:
 		return true
 	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MessageCode.
+const (
+	MessageCodeAudioQualityFormat   MessageCode = "audio_quality_format"
+	MessageCodeAudioQualityRange    MessageCode = "audio_quality_range"
+	MessageCodeCategoriesEmpty      MessageCode = "categories_empty"
+	MessageCodeCategoryRepeated     MessageCode = "category_repeated"
+	MessageCodeCategoryUnknown      MessageCode = "category_unknown"
+	MessageCodeCookiesBadLine       MessageCode = "cookies_bad_line"
+	MessageCodeCookiesEmpty         MessageCode = "cookies_empty"
+	MessageCodeCookiesInvalid       MessageCode = "cookies_invalid"
+	MessageCodeCookiesLost          MessageCode = "cookies_lost"
+	MessageCodeCookiesNotEnabled    MessageCode = "cookies_not_enabled"
+	MessageCodeCookiesNotSent       MessageCode = "cookies_not_sent"
+	MessageCodeCookiesNotText       MessageCode = "cookies_not_text"
+	MessageCodeCookiesTooLarge      MessageCode = "cookies_too_large"
+	MessageCodeCrossOrigin          MessageCode = "cross_origin"
+	MessageCodeDeliveryMissing      MessageCode = "delivery_missing"
+	MessageCodeFileOutsideStage     MessageCode = "file_outside_stage"
+	MessageCodeFileTooLarge         MessageCode = "file_too_large"
+	MessageCodeHostNotAllowed       MessageCode = "host_not_allowed"
+	MessageCodeInternalError        MessageCode = "internal_error"
+	MessageCodeInterruptedSaving    MessageCode = "interrupted_saving"
+	MessageCodeInterruptedTooMany   MessageCode = "interrupted_too_many"
+	MessageCodeInvalidFields        MessageCode = "invalid_fields"
+	MessageCodeLiveSocks            MessageCode = "live_socks"
+	MessageCodeLowDisk              MessageCode = "low_disk"
+	MessageCodeMustBeBool           MessageCode = "must_be_bool"
+	MessageCodeMustBeList           MessageCode = "must_be_list"
+	MessageCodeMustBeObject         MessageCode = "must_be_object"
+	MessageCodeMustBeOneOf          MessageCode = "must_be_one_of"
+	MessageCodeMustBeString         MessageCode = "must_be_string"
+	MessageCodeMustBeWhole          MessageCode = "must_be_whole"
+	MessageCodeNoEndpoint           MessageCode = "no_endpoint"
+	MessageCodeNoFile               MessageCode = "no_file"
+	MessageCodeNoJob                MessageCode = "no_job"
+	MessageCodeNoSuchCheck          MessageCode = "no_such_check"
+	MessageCodeNotCancellable       MessageCode = "not_cancellable"
+	MessageCodeNotDeletable         MessageCode = "not_deletable"
+	MessageCodeNotReady             MessageCode = "not_ready"
+	MessageCodeQueueFull            MessageCode = "queue_full"
+	MessageCodeRequestNotJson       MessageCode = "request_not_json"
+	MessageCodeRequestNotObject     MessageCode = "request_not_object"
+	MessageCodeRequestTooLarge      MessageCode = "request_too_large"
+	MessageCodeSaveFolderMissing    MessageCode = "save_folder_missing"
+	MessageCodeSaveShutdown         MessageCode = "save_shutdown"
+	MessageCodeSavedFileMissing     MessageCode = "saved_file_missing"
+	MessageCodeStalled              MessageCode = "stalled"
+	MessageCodeStorageFailed        MessageCode = "storage_failed"
+	MessageCodeStoredInvalid        MessageCode = "stored_invalid"
+	MessageCodeSubtitleLangsInvalid MessageCode = "subtitle_langs_invalid"
+	MessageCodeThumbnailUnsupported MessageCode = "thumbnail_unsupported"
+	MessageCodeTimedOut             MessageCode = "timed_out"
+	MessageCodeTooManyDownloads     MessageCode = "too_many_downloads"
+	MessageCodeTooManyJobs          MessageCode = "too_many_jobs"
+	MessageCodeTooManyStreams       MessageCode = "too_many_streams"
+	MessageCodeUiNotBuilt           MessageCode = "ui_not_built"
+	MessageCodeUnknownField         MessageCode = "unknown_field"
+	MessageCodeUrlEmpty             MessageCode = "url_empty"
+	MessageCodeUrlInvalidCharacters MessageCode = "url_invalid_characters"
+	MessageCodeUrlNotHttp           MessageCode = "url_not_http"
+	MessageCodeUrlPlaylist          MessageCode = "url_playlist"
+	MessageCodeUrlTooLong           MessageCode = "url_too_long"
+	MessageCodeUrlUserInfo          MessageCode = "url_user_info"
+	MessageCodeYtdlpCouldntRun      MessageCode = "ytdlp_couldnt_run"
+	MessageCodeYtdlpError           MessageCode = "ytdlp_error"
+	MessageCodeYtdlpExitCode        MessageCode = "ytdlp_exit_code"
+	MessageCodeYtdlpFileMissing     MessageCode = "ytdlp_file_missing"
+	MessageCodeYtdlpMultipleFiles   MessageCode = "ytdlp_multiple_files"
+	MessageCodeYtdlpNoFile          MessageCode = "ytdlp_no_file"
+)
+
+// Valid indicates whether the value is a known member of the MessageCode enum.
+func (e MessageCode) Valid() bool {
+	switch e {
+	case MessageCodeAudioQualityFormat:
+		return true
+	case MessageCodeAudioQualityRange:
+		return true
+	case MessageCodeCategoriesEmpty:
+		return true
+	case MessageCodeCategoryRepeated:
+		return true
+	case MessageCodeCategoryUnknown:
+		return true
+	case MessageCodeCookiesBadLine:
+		return true
+	case MessageCodeCookiesEmpty:
+		return true
+	case MessageCodeCookiesInvalid:
+		return true
+	case MessageCodeCookiesLost:
+		return true
+	case MessageCodeCookiesNotEnabled:
+		return true
+	case MessageCodeCookiesNotSent:
+		return true
+	case MessageCodeCookiesNotText:
+		return true
+	case MessageCodeCookiesTooLarge:
+		return true
+	case MessageCodeCrossOrigin:
+		return true
+	case MessageCodeDeliveryMissing:
+		return true
+	case MessageCodeFileOutsideStage:
+		return true
+	case MessageCodeFileTooLarge:
+		return true
+	case MessageCodeHostNotAllowed:
+		return true
+	case MessageCodeInternalError:
+		return true
+	case MessageCodeInterruptedSaving:
+		return true
+	case MessageCodeInterruptedTooMany:
+		return true
+	case MessageCodeInvalidFields:
+		return true
+	case MessageCodeLiveSocks:
+		return true
+	case MessageCodeLowDisk:
+		return true
+	case MessageCodeMustBeBool:
+		return true
+	case MessageCodeMustBeList:
+		return true
+	case MessageCodeMustBeObject:
+		return true
+	case MessageCodeMustBeOneOf:
+		return true
+	case MessageCodeMustBeString:
+		return true
+	case MessageCodeMustBeWhole:
+		return true
+	case MessageCodeNoEndpoint:
+		return true
+	case MessageCodeNoFile:
+		return true
+	case MessageCodeNoJob:
+		return true
+	case MessageCodeNoSuchCheck:
+		return true
+	case MessageCodeNotCancellable:
+		return true
+	case MessageCodeNotDeletable:
+		return true
+	case MessageCodeNotReady:
+		return true
+	case MessageCodeQueueFull:
+		return true
+	case MessageCodeRequestNotJson:
+		return true
+	case MessageCodeRequestNotObject:
+		return true
+	case MessageCodeRequestTooLarge:
+		return true
+	case MessageCodeSaveFolderMissing:
+		return true
+	case MessageCodeSaveShutdown:
+		return true
+	case MessageCodeSavedFileMissing:
+		return true
+	case MessageCodeStalled:
+		return true
+	case MessageCodeStorageFailed:
+		return true
+	case MessageCodeStoredInvalid:
+		return true
+	case MessageCodeSubtitleLangsInvalid:
+		return true
+	case MessageCodeThumbnailUnsupported:
+		return true
+	case MessageCodeTimedOut:
+		return true
+	case MessageCodeTooManyDownloads:
+		return true
+	case MessageCodeTooManyJobs:
+		return true
+	case MessageCodeTooManyStreams:
+		return true
+	case MessageCodeUiNotBuilt:
+		return true
+	case MessageCodeUnknownField:
+		return true
+	case MessageCodeUrlEmpty:
+		return true
+	case MessageCodeUrlInvalidCharacters:
+		return true
+	case MessageCodeUrlNotHttp:
+		return true
+	case MessageCodeUrlPlaylist:
+		return true
+	case MessageCodeUrlTooLong:
+		return true
+	case MessageCodeUrlUserInfo:
+		return true
+	case MessageCodeYtdlpCouldntRun:
+		return true
+	case MessageCodeYtdlpError:
+		return true
+	case MessageCodeYtdlpExitCode:
+		return true
+	case MessageCodeYtdlpFileMissing:
+		return true
+	case MessageCodeYtdlpMultipleFiles:
+		return true
+	case MessageCodeYtdlpNoFile:
 		return true
 	default:
 		return false
@@ -368,7 +582,10 @@ type Job struct {
 
 	// ErrorCode Null unless failed; clients key hints on it, never on `error`.
 	ErrorCode *ErrorCode `json:"errorCode"`
-	ExpiresAt *time.Time `json:"expiresAt"`
+
+	// ErrorMessage Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp's text.
+	ErrorMessage *UserMessage `json:"errorMessage"`
+	ExpiresAt    *time.Time   `json:"expiresAt"`
 
 	// Files Empty until the job completes; the main file comes first.
 	Files      []JobFile          `json:"files"`
@@ -436,6 +653,20 @@ type Limits struct {
 	MaxQueued   int     `json:"maxQueued"`
 }
 
+// MessageCode defines model for MessageCode.
+type MessageCode string
+
+// MessageParam defines model for MessageParam.
+type MessageParam struct {
+	union json.RawMessage
+}
+
+// MessageParam0 defines model for MessageParam.0.
+type MessageParam0 = string
+
+// MessageParam1 defines model for MessageParam.1.
+type MessageParam1 = int
+
 // Options Mirrored field for field by the web form; a job's `options` have the defaults applied.
 type Options struct {
 	// AudioFormat `best` keeps the source codec.
@@ -476,7 +707,11 @@ type Options struct {
 
 // Problem `type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text.
 type Problem struct {
-	Detail string `json:"detail"`
+	Code   MessageCode `json:"code"`
+	Detail string      `json:"detail"`
+
+	// Params Values for the template's named placeholders; never cookies, paths or URLs.
+	Params map[string]MessageParam `json:"params"`
 
 	// RequestId The response's `X-Request-Id`, which the server's log lines for this request carry.
 	RequestId *openapi_types.UUID `json:"requestId,omitempty"`
@@ -545,10 +780,24 @@ type Tools struct {
 	YtDlp  string `json:"ytDlp"`
 }
 
-// ValidationProblem `fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object.
+// UserMessage `detail` is the English text, rendered from the code's template and `params`; clients translate by `code` and fall back to `detail`.
+type UserMessage struct {
+	Code   MessageCode `json:"code"`
+	Detail string      `json:"detail"`
+
+	// Params Values for the template's named placeholders; never cookies, paths or URLs.
+	Params map[string]MessageParam `json:"params"`
+}
+
+// ValidationProblem Each invalid field, keyed by JSON name, in `fields` as text and in `fieldMessages` with its code; absent when the body isn't a JSON object.
 type ValidationProblem struct {
-	Detail string             `json:"detail"`
-	Fields *map[string]string `json:"fields,omitempty"`
+	Code          MessageCode             `json:"code"`
+	Detail        string                  `json:"detail"`
+	FieldMessages *map[string]UserMessage `json:"fieldMessages,omitempty"`
+	Fields        *map[string]string      `json:"fields,omitempty"`
+
+	// Params Values for the template's named placeholders; never cookies, paths or URLs.
+	Params map[string]MessageParam `json:"params"`
 
 	// RequestId The response's `X-Request-Id`, which the server's log lines for this request carry.
 	RequestId *openapi_types.UUID `json:"requestId,omitempty"`
@@ -592,6 +841,96 @@ type ReadyzCheckParams struct {
 
 // CreateJobJSONRequestBody defines body for CreateJob for application/json ContentType.
 type CreateJobJSONRequestBody = CreateJobRequest
+
+// AsMessageParam0 returns the union data inside the MessageParam as a MessageParam0
+func (t MessageParam) AsMessageParam0() (MessageParam0, error) {
+	var body MessageParam0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMessageParam0 overwrites any union data inside the MessageParam as the provided MessageParam0
+func (t *MessageParam) FromMessageParam0(v MessageParam0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMessageParam0 performs a merge with any union data inside the MessageParam, using the provided MessageParam0
+func (t *MessageParam) MergeMessageParam0(v MessageParam0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsMessageParam1 returns the union data inside the MessageParam as a MessageParam1
+func (t MessageParam) AsMessageParam1() (MessageParam1, error) {
+	var body MessageParam1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMessageParam1 overwrites any union data inside the MessageParam as the provided MessageParam1
+func (t *MessageParam) FromMessageParam1(v MessageParam1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMessageParam1 performs a merge with any union data inside the MessageParam, using the provided MessageParam1
+func (t *MessageParam) MergeMessageParam1(v MessageParam1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// Text that is exactly a JSON integer, with nothing around it, is taken as one; anything else is a string.
+func (t *MessageParam) UnmarshalText(text []byte) error {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	if len(bytes.TrimSpace(text)) == len(text) && json.Valid(text) && decoder.Decode(&value) == nil {
+		if number, ok := value.(json.Number); ok {
+			if _, err := number.Int64(); err == nil {
+				t.union = json.RawMessage(number.String())
+				return nil
+			}
+		}
+	}
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *MessageParam) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t MessageParam) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *MessageParam) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {

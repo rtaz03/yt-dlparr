@@ -15,18 +15,18 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const (
-	errUnknownField   ytdlp.UserError = "Unknown field."
-	errMustBeString   ytdlp.UserError = "Must be a string."
-	errMustBeBool     ytdlp.UserError = "Must be true or false."
-	errMustBeWhole    ytdlp.UserError = "Must be a whole number."
-	errMustBeList     ytdlp.UserError = "Must be a list."
-	errMustBeObject   ytdlp.UserError = "Must be an object."
-	errQueueFull      ytdlp.UserError = "The queue is full. Try again when some downloads have finished."
-	errTooManyJobs    ytdlp.UserError = "The server is holding too many active jobs. Try again when some have finished."
-	errLowDisk        ytdlp.UserError = "The server is low on disk space. Free some space, then try again."
-	errNotCancellable ytdlp.UserError = "Only a queued or running job can be cancelled."
-	errNotDeletable   ytdlp.UserError = "Only a finished job can be deleted. Cancel it first."
+var (
+	errUnknownField   = ytdlp.UserError{Code: ytdlp.CodeUnknownField}
+	errMustBeString   = ytdlp.UserError{Code: ytdlp.CodeMustBeString}
+	errMustBeBool     = ytdlp.UserError{Code: ytdlp.CodeMustBeBool}
+	errMustBeWhole    = ytdlp.UserError{Code: ytdlp.CodeMustBeWhole}
+	errMustBeList     = ytdlp.UserError{Code: ytdlp.CodeMustBeList}
+	errMustBeObject   = ytdlp.UserError{Code: ytdlp.CodeMustBeObject}
+	errQueueFull      = ytdlp.UserError{Code: ytdlp.CodeQueueFull}
+	errTooManyJobs    = ytdlp.UserError{Code: ytdlp.CodeTooManyJobs}
+	errLowDisk        = ytdlp.UserError{Code: ytdlp.CodeLowDisk}
+	errNotCancellable = ytdlp.UserError{Code: ytdlp.CodeNotCancellable}
+	errNotDeletable   = ytdlp.UserError{Code: ytdlp.CodeNotDeletable}
 )
 
 var errNotServedByStrict = errors.New("httpapi: served by a plain (w, r) method on server")
@@ -102,13 +102,11 @@ func (s *strictServer) cookieFields(url string, o ytdlp.Options, cookieErr error
 		fields = ytdlp.FieldErrors{}
 	}
 	if _, err := ytdlp.ValidateURL(url); err != nil {
-		fields["url"] = err.Error()
+		if ue, ok := errors.AsType[ytdlp.UserError](err); ok {
+			fields["url"] = ue
+		}
 	}
-	msg := string(errInvalidFields)
-	if uerr, ok := errors.AsType[cookies.UserError](cookieErr); ok {
-		msg = string(uerr)
-	}
-	fields["cookies"] = msg
+	fields["cookies"] = jobs.CookieMessage(cookieErr)
 	return fields
 }
 
@@ -201,17 +199,17 @@ func (s *server) CreateJob(w http.ResponseWriter, r *http.Request) {
 	s.ServerInterface.CreateJob(w, r)
 }
 
-func checkBody(raw []byte, t reflect.Type) (map[string]string, bool) {
+func checkBody(raw []byte, t reflect.Type) (ytdlp.FieldErrors, bool) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &members); err != nil || members == nil {
 		return nil, false
 	}
-	fields := map[string]string{}
+	fields := ytdlp.FieldErrors{}
 	checkMembers(members, t, fields)
 	return fields, true
 }
 
-func checkMembers(members map[string]json.RawMessage, t reflect.Type, fields map[string]string) {
+func checkMembers(members map[string]json.RawMessage, t reflect.Type, fields ytdlp.FieldErrors) {
 	byName := map[string]reflect.Type{}
 	for f := range t.Fields() {
 		byName[jsonName(f)] = f.Type
@@ -219,7 +217,7 @@ func checkMembers(members map[string]json.RawMessage, t reflect.Type, fields map
 	for name, raw := range members {
 		ft, ok := byName[name]
 		if !ok {
-			fields[name] = string(errUnknownField)
+			fields[name] = errUnknownField
 			continue
 		}
 		elem := ft
@@ -229,14 +227,14 @@ func checkMembers(members map[string]json.RawMessage, t reflect.Type, fields map
 		if elem.Kind() == reflect.Struct {
 			var nested map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &nested); err != nil || nested == nil {
-				fields[name] = string(errMustBeObject)
+				fields[name] = errMustBeObject
 				continue
 			}
 			checkMembers(nested, elem, fields)
 			continue
 		}
 		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || json.Unmarshal(raw, reflect.New(ft).Interface()) != nil {
-			fields[name] = string(typeMessage(elem))
+			fields[name] = typeMessage(elem)
 		}
 	}
 }

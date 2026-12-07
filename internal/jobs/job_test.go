@@ -23,7 +23,8 @@ func TestRecordCloneSharesNothing(t *testing.T) {
 			SponsorblockCategories: []string{"sponsor"}, SaveToServer: &yes, DownloadToBrowser: &yes,
 		},
 		Phase: &phase, StartedAt: &now, FinishedAt: &now, ExpiresAt: &now,
-		Files: []File{{ID: "f", SavedPath: &saved}},
+		Files:        []File{{ID: "f", SavedPath: &saved}},
+		ErrorMessage: ytdlp.UserError{Code: ytdlp.CodeYtdlpExitCode, Params: ytdlp.Params{"exitCode": ytdlp.Number(1)}},
 	}
 	c := r.Clone()
 	assert.Equal(t, r, c)
@@ -64,6 +65,12 @@ func assertNoSharing(t *testing.T, path string, a, b reflect.Value) {
 		return
 	}
 	if a.Kind() == reflect.Map {
-		assert.Failf(t, "map field", "%s: maps need a deep-copy rule in Clone and here", path)
+		if a.IsNil() || a.Len() == 0 {
+			return
+		}
+		assert.NotEqual(t, a.Pointer(), b.Pointer(), "%s is shared", path)
+		for _, k := range a.MapKeys() {
+			assertNoSharing(t, path+"[]", a.MapIndex(k), b.MapIndex(k))
+		}
 	}
 }

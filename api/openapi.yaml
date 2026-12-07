@@ -254,21 +254,109 @@ components:
         text/plain:
           schema: { type: string }
   schemas:
-    Problem:
+    MessageCode:
+      type: string
+      enum:
+        [
+          url_playlist,
+          url_empty,
+          url_too_long,
+          url_invalid_characters,
+          url_not_http,
+          url_user_info,
+          must_be_one_of,
+          audio_quality_range,
+          audio_quality_format,
+          thumbnail_unsupported,
+          subtitle_langs_invalid,
+          category_unknown,
+          category_repeated,
+          categories_empty,
+          cookies_not_sent,
+          cookies_not_enabled,
+          save_folder_missing,
+          delivery_missing,
+          cookies_too_large,
+          cookies_not_text,
+          cookies_empty,
+          cookies_bad_line,
+          cookies_invalid,
+          invalid_fields,
+          request_not_object,
+          request_too_large,
+          request_not_json,
+          cross_origin,
+          host_not_allowed,
+          not_ready,
+          too_many_streams,
+          too_many_downloads,
+          no_endpoint,
+          no_job,
+          no_file,
+          saved_file_missing,
+          internal_error,
+          ui_not_built,
+          no_such_check,
+          unknown_field,
+          must_be_string,
+          must_be_bool,
+          must_be_whole,
+          must_be_list,
+          must_be_object,
+          queue_full,
+          too_many_jobs,
+          low_disk,
+          not_cancellable,
+          not_deletable,
+          interrupted_saving,
+          interrupted_too_many,
+          cookies_lost,
+          stored_invalid,
+          storage_failed,
+          file_outside_stage,
+          ytdlp_file_missing,
+          ytdlp_multiple_files,
+          ytdlp_couldnt_run,
+          ytdlp_no_file,
+          live_socks,
+          timed_out,
+          stalled,
+          save_shutdown,
+          file_too_large,
+          ytdlp_exit_code,
+          ytdlp_error,
+        ]
+    UserMessage:
       type: object
-      description: "`type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text."
-      required: [type, title, status, detail]
+      description: "`detail` is the English text, rendered from the code's template and `params`; clients translate by `code` and fall back to `detail`."
+      required: [code, params, detail]
       properties:
-        type: { type: string, format: uri-reference }
-        title: { type: string, minLength: 1 }
-        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { $ref: "#/components/schemas/MessageCode" }
+        params:
+          type: object
+          description: Values for the template's named placeholders; never cookies, paths or URLs.
+          additionalProperties: { $ref: "#/components/schemas/MessageParam" }
         detail: { type: string, minLength: 1 }
-        requestId:
-          type: string
-          format: uuid
-          description: The response's `X-Request-Id`, which the server's log lines for this request carry.
+    MessageParam:
+      oneOf:
+        - type: string
+        - type: integer
+    Problem:
+      description: "`type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text."
+      allOf:
+        - $ref: "#/components/schemas/UserMessage"
+        - type: object
+          required: [type, title, status]
+          properties:
+            type: { type: string, format: uri-reference }
+            title: { type: string, minLength: 1 }
+            status: { type: integer, minimum: 400, maximum: 599 }
+            requestId:
+              type: string
+              format: uuid
+              description: The response's `X-Request-Id`, which the server's log lines for this request carry.
     ValidationProblem:
-      description: "`fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object."
+      description: "Each invalid field, keyed by JSON name, in `fields` as text and in `fieldMessages` with its code; absent when the body isn't a JSON object."
       allOf:
         - $ref: "#/components/schemas/Problem"
         - type: object
@@ -277,6 +365,10 @@ components:
               type: object
               minProperties: 1
               additionalProperties: { type: string, minLength: 1 }
+            fieldMessages:
+              type: object
+              minProperties: 1
+              additionalProperties: { $ref: "#/components/schemas/UserMessage" }
     Info:
       type: object
       required:
@@ -564,6 +656,7 @@ components:
           progress,
           error,
           errorCode,
+          errorMessage,
           createdAt,
           startedAt,
           finishedAt,
@@ -594,6 +687,11 @@ components:
           description: Null unless failed; clients key hints on it, never on `error`.
           oneOf:
             - $ref: "#/components/schemas/ErrorCode"
+            - type: "null"
+        errorMessage:
+          description: Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp's text.
+          oneOf:
+            - $ref: "#/components/schemas/UserMessage"
             - type: "null"
         createdAt: { type: string, format: date-time }
         startedAt: { type: [string, "null"], format: date-time }

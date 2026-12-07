@@ -12,7 +12,8 @@
       "!package-lock.json",
       "!test-results",
       "!playwright-report",
-      "!src/api/gen"
+      "!src/api/gen",
+      "!src/**/*.gen.ts"
     ]
   },
   "formatter": {

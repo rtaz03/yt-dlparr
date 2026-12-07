@@ -56,6 +56,8 @@ export const listJobsResponseProgressOneDoneBytesMin = 0;
 
 export const listJobsResponseErrorMin = 1;
 
+export const listJobsResponseErrorMessageOneDetailMin = 1;
+
 export const listJobsResponseFilesItemNameMin = 1;
 
 export const listJobsResponseFilesItemSizeMin = 0;
@@ -125,6 +127,11 @@ export const ListJobsResponseItem = zod.object({
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(listJobsResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorMessage": zod.union([zod.object({
+  "code": zod.enum(['url_playlist', 'url_empty', 'url_too_long', 'url_invalid_characters', 'url_not_http', 'url_user_info', 'must_be_one_of', 'audio_quality_range', 'audio_quality_format', 'thumbnail_unsupported', 'subtitle_langs_invalid', 'category_unknown', 'category_repeated', 'categories_empty', 'cookies_not_sent', 'cookies_not_enabled', 'save_folder_missing', 'delivery_missing', 'cookies_too_large', 'cookies_not_text', 'cookies_empty', 'cookies_bad_line', 'cookies_invalid', 'invalid_fields', 'request_not_object', 'request_too_large', 'request_not_json', 'cross_origin', 'host_not_allowed', 'not_ready', 'too_many_streams', 'too_many_downloads', 'no_endpoint', 'no_job', 'no_file', 'saved_file_missing', 'internal_error', 'ui_not_built', 'no_such_check', 'unknown_field', 'must_be_string', 'must_be_bool', 'must_be_whole', 'must_be_list', 'must_be_object', 'queue_full', 'too_many_jobs', 'low_disk', 'not_cancellable', 'not_deletable', 'interrupted_saving', 'interrupted_too_many', 'cookies_lost', 'stored_invalid', 'storage_failed', 'file_outside_stage', 'ytdlp_file_missing', 'ytdlp_multiple_files', 'ytdlp_couldnt_run', 'ytdlp_no_file', 'live_socks', 'timed_out', 'stalled', 'save_shutdown', 'file_too_large', 'ytdlp_exit_code', 'ytdlp_error']),
+  "params": zod.record(zod.string(), zod.union([zod.string(),zod.int()])).describe('Values for the template\'s named placeholders; never cookies, paths or URLs.'),
+  "detail": zod.string().min(listJobsResponseErrorMessageOneDetailMin)
+}).describe('`detail` is the English text, rendered from the code\'s template and `params`; clients translate by `code` and fall back to `detail`.'),zod.null()]).describe('Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp\'s text.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -244,6 +251,8 @@ export const createJobResponseProgressOneDoneBytesMin = 0;
 
 export const createJobResponseErrorMin = 1;
 
+export const createJobResponseErrorMessageOneDetailMin = 1;
+
 export const createJobResponseFilesItemNameMin = 1;
 
 export const createJobResponseFilesItemSizeMin = 0;
@@ -313,6 +322,11 @@ export const CreateJobResponse = zod.object({
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(createJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorMessage": zod.union([zod.object({
+  "code": zod.enum(['url_playlist', 'url_empty', 'url_too_long', 'url_invalid_characters', 'url_not_http', 'url_user_info', 'must_be_one_of', 'audio_quality_range', 'audio_quality_format', 'thumbnail_unsupported', 'subtitle_langs_invalid', 'category_unknown', 'category_repeated', 'categories_empty', 'cookies_not_sent', 'cookies_not_enabled', 'save_folder_missing', 'delivery_missing', 'cookies_too_large', 'cookies_not_text', 'cookies_empty', 'cookies_bad_line', 'cookies_invalid', 'invalid_fields', 'request_not_object', 'request_too_large', 'request_not_json', 'cross_origin', 'host_not_allowed', 'not_ready', 'too_many_streams', 'too_many_downloads', 'no_endpoint', 'no_job', 'no_file', 'saved_file_missing', 'internal_error', 'ui_not_built', 'no_such_check', 'unknown_field', 'must_be_string', 'must_be_bool', 'must_be_whole', 'must_be_list', 'must_be_object', 'queue_full', 'too_many_jobs', 'low_disk', 'not_cancellable', 'not_deletable', 'interrupted_saving', 'interrupted_too_many', 'cookies_lost', 'stored_invalid', 'storage_failed', 'file_outside_stage', 'ytdlp_file_missing', 'ytdlp_multiple_files', 'ytdlp_couldnt_run', 'ytdlp_no_file', 'live_socks', 'timed_out', 'stalled', 'save_shutdown', 'file_too_large', 'ytdlp_exit_code', 'ytdlp_error']),
+  "params": zod.record(zod.string(), zod.union([zod.string(),zod.int()])).describe('Values for the template\'s named placeholders; never cookies, paths or URLs.'),
+  "detail": zod.string().min(createJobResponseErrorMessageOneDetailMin)
+}).describe('`detail` is the English text, rendered from the code\'s template and `params`; clients translate by `code` and fall back to `detail`.'),zod.null()]).describe('Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp\'s text.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -386,6 +400,8 @@ export const getJobResponseProgressOneDoneBytesMin = 0;
 
 export const getJobResponseErrorMin = 1;
 
+export const getJobResponseErrorMessageOneDetailMin = 1;
+
 export const getJobResponseFilesItemNameMin = 1;
 
 export const getJobResponseFilesItemSizeMin = 0;
@@ -455,6 +471,11 @@ export const GetJobResponse = zod.object({
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(getJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorMessage": zod.union([zod.object({
+  "code": zod.enum(['url_playlist', 'url_empty', 'url_too_long', 'url_invalid_characters', 'url_not_http', 'url_user_info', 'must_be_one_of', 'audio_quality_range', 'audio_quality_format', 'thumbnail_unsupported', 'subtitle_langs_invalid', 'category_unknown', 'category_repeated', 'categories_empty', 'cookies_not_sent', 'cookies_not_enabled', 'save_folder_missing', 'delivery_missing', 'cookies_too_large', 'cookies_not_text', 'cookies_empty', 'cookies_bad_line', 'cookies_invalid', 'invalid_fields', 'request_not_object', 'request_too_large', 'request_not_json', 'cross_origin', 'host_not_allowed', 'not_ready', 'too_many_streams', 'too_many_downloads', 'no_endpoint', 'no_job', 'no_file', 'saved_file_missing', 'internal_error', 'ui_not_built', 'no_such_check', 'unknown_field', 'must_be_string', 'must_be_bool', 'must_be_whole', 'must_be_list', 'must_be_object', 'queue_full', 'too_many_jobs', 'low_disk', 'not_cancellable', 'not_deletable', 'interrupted_saving', 'interrupted_too_many', 'cookies_lost', 'stored_invalid', 'storage_failed', 'file_outside_stage', 'ytdlp_file_missing', 'ytdlp_multiple_files', 'ytdlp_couldnt_run', 'ytdlp_no_file', 'live_socks', 'timed_out', 'stalled', 'save_shutdown', 'file_too_large', 'ytdlp_exit_code', 'ytdlp_error']),
+  "params": zod.record(zod.string(), zod.union([zod.string(),zod.int()])).describe('Values for the template\'s named placeholders; never cookies, paths or URLs.'),
+  "detail": zod.string().min(getJobResponseErrorMessageOneDetailMin)
+}).describe('`detail` is the English text, rendered from the code\'s template and `params`; clients translate by `code` and fall back to `detail`.'),zod.null()]).describe('Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp\'s text.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -538,6 +559,8 @@ export const cancelJobResponseProgressOneDoneBytesMin = 0;
 
 export const cancelJobResponseErrorMin = 1;
 
+export const cancelJobResponseErrorMessageOneDetailMin = 1;
+
 export const cancelJobResponseFilesItemNameMin = 1;
 
 export const cancelJobResponseFilesItemSizeMin = 0;
@@ -607,6 +630,11 @@ export const CancelJobResponse = zod.object({
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(cancelJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorMessage": zod.union([zod.object({
+  "code": zod.enum(['url_playlist', 'url_empty', 'url_too_long', 'url_invalid_characters', 'url_not_http', 'url_user_info', 'must_be_one_of', 'audio_quality_range', 'audio_quality_format', 'thumbnail_unsupported', 'subtitle_langs_invalid', 'category_unknown', 'category_repeated', 'categories_empty', 'cookies_not_sent', 'cookies_not_enabled', 'save_folder_missing', 'delivery_missing', 'cookies_too_large', 'cookies_not_text', 'cookies_empty', 'cookies_bad_line', 'cookies_invalid', 'invalid_fields', 'request_not_object', 'request_too_large', 'request_not_json', 'cross_origin', 'host_not_allowed', 'not_ready', 'too_many_streams', 'too_many_downloads', 'no_endpoint', 'no_job', 'no_file', 'saved_file_missing', 'internal_error', 'ui_not_built', 'no_such_check', 'unknown_field', 'must_be_string', 'must_be_bool', 'must_be_whole', 'must_be_list', 'must_be_object', 'queue_full', 'too_many_jobs', 'low_disk', 'not_cancellable', 'not_deletable', 'interrupted_saving', 'interrupted_too_many', 'cookies_lost', 'stored_invalid', 'storage_failed', 'file_outside_stage', 'ytdlp_file_missing', 'ytdlp_multiple_files', 'ytdlp_couldnt_run', 'ytdlp_no_file', 'live_socks', 'timed_out', 'stalled', 'save_shutdown', 'file_too_large', 'ytdlp_exit_code', 'ytdlp_error']),
+  "params": zod.record(zod.string(), zod.union([zod.string(),zod.int()])).describe('Values for the template\'s named placeholders; never cookies, paths or URLs.'),
+  "detail": zod.string().min(cancelJobResponseErrorMessageOneDetailMin)
+}).describe('`detail` is the English text, rendered from the code\'s template and `params`; clients translate by `code` and fall back to `detail`.'),zod.null()]).describe('Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp\'s text.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),

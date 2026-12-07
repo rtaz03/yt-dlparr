@@ -87,6 +87,10 @@ Every flag that reaches yt-dlp comes from one typed allowlist; there is no raw "
 3. Add it to `api/openapi.yaml` and run `just generate`.
 4. Write the validation, argv and web form tests, then the Go type field in `internal/ytdlp`, its argv mapping and validation, and the form field in `web/src`. The Go options type and the web form stay in sync, field for field.
 
+## Adding a user message
+
+A message the server sends a user is a code with an English template. Add the code and its template to `internal/ytdlp/messages.go` and the code to the `MessageCode` enum in `api/openapi.yaml`, then run `just generate`. Templates are one or two sentences, at most 25 words, ending with a period; their `{name}` params never hold cookies, paths or URLs. See the design's [User messages](.agents/plans/2026-12-06-yt-dlparr-design.md#user-messages).
+
 ## Fixtures
 
 The fake yt-dlp replays `internal/ytdlp/ytdlptest/testdata/fixtures/`: recorded scenarios (`audio`, `video`, `failure`) and hand-written `synthetic-*.jsonl` ones. Its [README](internal/ytdlp/ytdlptest/testdata/fixtures/README.md) describes the format and each scenario.

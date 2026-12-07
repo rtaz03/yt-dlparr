@@ -207,6 +207,39 @@ func TestEventStreamDropsAClientPastTheWriteDeadline(t *testing.T) {
 	}
 }
 
+func TestInvalidCookiesAreRefusedWithACodeThatCarriesNoCookieText(t *testing.T) {
+	e := startServer(t)
+
+	for name, cookieText := range map[string]string{
+		"bad line":   "# Netscape HTTP Cookie File\n" + cookieSentinel + "\n",
+		"no entries": "# " + cookieSentinel + "\n",
+	} {
+		body, err := json.Marshal(map[string]any{
+			"url":     "https://fixtures.invalid/audio",
+			"options": map[string]any{"audioOnly": true, "useCookies": true},
+			"cookies": cookieText,
+		})
+		require.NoError(t, err)
+		r := e.do(t, http.MethodPost, "/api/jobs", string(body), nil)
+		require.Equal(t, http.StatusBadRequest, r.status, string(r.body))
+		var p struct {
+			Code          string `json:"code"`
+			FieldMessages map[string]struct {
+				Code   string         `json:"code"`
+				Params map[string]any `json:"params"`
+			} `json:"fieldMessages"`
+		}
+		require.NoError(t, json.Unmarshal(r.body, &p), name)
+		assert.Equal(t, "invalid_fields", p.Code, name)
+		assert.Contains(t, []string{"cookies_bad_line", "cookies_empty"}, p.FieldMessages["cookies"].Code, name)
+		assert.NotContains(t, string(r.body), cookieSentinel, name)
+		for _, v := range p.FieldMessages["cookies"].Params {
+			assert.IsType(t, float64(0), v, "%s: a cookie message's params are only line numbers", name)
+		}
+	}
+	assert.NotContains(t, e.logs.String(), cookieSentinel)
+}
+
 func TestEmptyCookiesCountAsAbsent(t *testing.T) {
 	e := startServer(t)
 

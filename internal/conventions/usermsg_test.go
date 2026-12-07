@@ -32,7 +32,11 @@ var (
 
 func isUserError(t types.Type) bool {
 	n, ok := t.(*types.Named)
-	return ok && n.Obj().Name() == userErrorType
+	if !ok || n.Obj().Name() != userErrorType {
+		return false
+	}
+	b, ok := n.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsString != 0
 }
 
 func typeCheckDir(t *testing.T, dir string) (*token.FileSet, []*ast.File, *types.Info) {
@@ -178,14 +182,27 @@ func packagesUsingUserError(t *testing.T, root string) []string {
 func TestUserMessagesAreShortSentences(t *testing.T) {
 	dirs := packagesUsingUserError(t, repoRoot(t))
 	require.NotEmpty(t, dirs)
+	all := map[string]string{}
 	for _, dir := range dirs {
 		msgs := userMessages(t, dir)
-		assert.NotEmpty(t, msgs, dir)
+		maps.Copy(all, msgs)
 		assert.Empty(t, messageViolations(msgs), dir)
 	}
+	assert.NotEmpty(t, all, "the string-typed UserError check found no messages")
+}
+
+func TestMessageTemplatesAreShortSentences(t *testing.T) {
+	reg := loadRegistry(t, repoRoot(t), registryFile)
+	require.NotEmpty(t, reg.templates)
+	assert.Empty(t, messageViolations(reg.renderedTemplates()))
 }
 
 func TestUserMessageCheckCatchesFixture(t *testing.T) {
 	bad := messageViolations(userMessages(t, filepath.Join("testdata", "usermsg")))
 	assert.Len(t, bad, 5, strings.Join(bad, "\n"))
+}
+
+func TestMessageTemplateCheckCatchesFixture(t *testing.T) {
+	reg := loadRegistry(t, filepath.Join("testdata", "msgcodes"), registryFile)
+	assert.Equal(t, []string{`long: "No period here": 0 sentences, no final period`}, messageViolations(reg.renderedTemplates()))
 }

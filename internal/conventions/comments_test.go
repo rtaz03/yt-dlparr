@@ -50,7 +50,11 @@ func commentsIn(t *testing.T, root, rel string) []foundComment {
 	t.Helper()
 	kind := commentKindOf(rel)
 	if kind != kindGo {
-		return scanComments(kind, string(readFile(t, root, rel)))
+		text := readFile(t, root, rel)
+		if strings.HasSuffix(rel, genTSSuffix) && goStyleHeader.Match(firstLine(text)) {
+			return nil
+		}
+		return scanComments(kind, string(text))
 	}
 	fset, f := parseGo(t, root, rel)
 	if ast.IsGenerated(f) {
@@ -151,6 +155,7 @@ func TestCommentsCheckCatchesFixture(t *testing.T) {
 		"fixture.go:4: /* A block comment the check must catch. */",
 		"fixture.go:13: // a trailing comment the check must catch",
 		"justfile:1: # a justfile comment the check must catch",
+		"notgen.gen.ts:1: // a comment in a file without the generated header",
 		"page.html:2: <!-- an HTML comment the check must catch -->",
 		"shell.sh:3: # a header the check must catch",
 		"shell.sh:5: # a trailing comment the check must catch",

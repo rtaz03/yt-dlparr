@@ -6,6 +6,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Added
 
+- Every message the server sends a user now has a stable `code` and named `params` beside its English `detail`, ready for translation. Problem responses carry them, validation problems add `fieldMessages`, and jobs add `errorMessage`; existing fields are unchanged.
 - With Embed metadata on, each video now gets an `.nfo` file beside it, with the same name and the same `(2)` suffix, so Jellyfin shows its title, description, upload date and channel. An existing `.nfo` is never replaced. Jobs list it in `files` after the video, and each file now has a `role` (`main` or `nfo`).
 - A done card with two files has a Download all button and a Files list that links each one. [Show yt-dlparr videos in Jellyfin](docs/how-to/jellyfin.md) sets up the library.
 - `YTDLPARR_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`). At `debug` the log carries yt-dlp's output for each job, never cookies.

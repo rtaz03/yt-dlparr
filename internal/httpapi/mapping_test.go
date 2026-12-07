@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
@@ -91,7 +92,8 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 		ID: jobID, URL: "https://fixtures.invalid/audio", Kind: ytdlp.KindAudio, Options: o,
 		State: jobs.StateRunning, Phase: new(jobs.PhaseDownloading),
 		Error: "ERROR: gone", ErrorCode: jobs.ErrorCodeYtdlp,
-		CreatedAt: at, StartedAt: &at, FinishedAt: &at, ExpiresAt: &at,
+		ErrorMessage: ytdlp.UserError{Code: ytdlp.CodeYtdlpExitCode, Params: ytdlp.Params{"exitCode": ytdlp.Number(2)}},
+		CreatedAt:    at, StartedAt: &at, FinishedAt: &at, ExpiresAt: &at,
 		Files:    []jobs.File{{ID: fileID, Name: "Title [id].mp3", Size: 42, SavedPath: &saved, StagedPath: "x", Role: jobs.FileRoleMain}},
 		Attempts: 1,
 		Meta: ytdlp.Meta{
@@ -110,7 +112,10 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 	require.NoError(t, err)
 	requireNoZeroFields(t, got, "api.Job")
 	assert.Equal(t, fromOptions(o), got.Options)
-	assert.Equal(t, api.Ytdlp, *got.ErrorCode)
+	assert.Equal(t, api.ErrorCodeYtdlp, *got.ErrorCode)
+	raw, err := json.Marshal(got.ErrorMessage)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"code":"ytdlp_exit_code","params":{"exitCode":2},"detail":"yt-dlp exited with code 2."}`, string(raw))
 	assert.InDelta(t, 3.0, *got.Progress.Speed, 0)
 	assert.Equal(t, 4, *got.Progress.Eta)
 	assert.Equal(t, &api.ProgressRetry{Attempt: 2, Max: 3}, got.Progress.Retry)
@@ -170,6 +175,7 @@ func TestJobNullsAndEmptyFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Error)
 	assert.Nil(t, got.ErrorCode)
+	assert.Nil(t, got.ErrorMessage)
 	assert.Nil(t, got.Phase)
 	assert.Nil(t, got.Progress)
 	assert.Nil(t, got.Meta)
@@ -200,8 +206,32 @@ func TestValidationProblemWithoutFieldsSaysTheBodyIsNotAnObject(t *testing.T) {
 	p := validationProblem(t.Context(), nil)
 
 	assert.Nil(t, p.Fields)
-	assert.Equal(t, string(errNotObject), p.Detail)
-	named := validationProblem(t.Context(), map[string]string{"url": "x"})
-	assert.Equal(t, map[string]string{"url": "x"}, *named.Fields)
-	assert.Equal(t, string(errInvalidFields), named.Detail)
+	assert.Nil(t, p.FieldMessages)
+	assert.Equal(t, errNotObject.Detail(), p.Detail)
+	assert.Equal(t, api.MessageCodeRequestNotObject, p.Code)
+	named := validationProblem(t.Context(), ytdlp.FieldErrors{"url": {Code: ytdlp.CodeURLEmpty}})
+	assert.Equal(t, map[string]string{"url": "Enter a video URL."}, *named.Fields)
+	assert.Equal(t, map[string]api.UserMessage{"url": {Code: api.MessageCodeUrlEmpty, Params: map[string]api.MessageParam{}, Detail: "Enter a video URL."}}, *named.FieldMessages)
+	assert.Equal(t, errInvalidFields.Detail(), named.Detail)
+	assert.Equal(t, api.MessageCodeInvalidFields, named.Code)
+}
+
+func TestProblemCarriesTheCodeAndParams(t *testing.T) {
+	p := problem(t.Context(), http.StatusNotFound, errNoJob)
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"about:blank","title":"Not Found","status":404,"code":"no_job","params":{},"detail":"There is no such job. It may have expired."}`, string(raw))
+}
+
+func TestUserMessageKeepsTextAndNumberParams(t *testing.T) {
+	m := userMessage(ytdlp.UserError{Code: ytdlp.CodeCookiesBadLine, Params: ytdlp.Params{"line": ytdlp.Number(3), "x": ytdlp.Text("y")}})
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"code":"cookies_bad_line","params":{"line":3,"x":"y"},"detail":"Line 3 isn't a cookies.txt entry. Export the file again in Netscape format."}`, string(raw))
+}
+
+func TestEveryMessageCodeIsInTheSpec(t *testing.T) {
+	for _, c := range ytdlp.Codes() {
+		assert.True(t, api.MessageCode(c).Valid(), "%s", c)
+	}
 }

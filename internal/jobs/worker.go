@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,18 +22,35 @@ const (
 	cookiesPlaceholder = "<cookies>"
 )
 
-const (
-	errStorage       ytdlp.UserError = "Couldn't save the file. Check the server log for details."
-	errOutsideStage  ytdlp.UserError = "The file landed outside its download folder and was deleted. Check the server's filename templates."
-	errFileMissing   ytdlp.UserError = "yt-dlp's file is missing."
-	errMultipleFiles ytdlp.UserError = "yt-dlp reported more than one file."
-	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
-	errNoFile        ytdlp.UserError = "yt-dlp finished without a file."
-	errLiveSOCKS     ytdlp.UserError = "Live streams can't go through a SOCKS proxy."
-	errTimedOut      ytdlp.UserError = "The download timed out."
-	errStalled       ytdlp.UserError = "The download stopped making progress."
-	errSaveShutdown  ytdlp.UserError = "Shutdown interrupted saving the file. Retry the download."
+var (
+	errStorage       = ytdlp.UserError{Code: ytdlp.CodeStorageFailed}
+	errOutsideStage  = ytdlp.UserError{Code: ytdlp.CodeFileOutsideStage}
+	errFileMissing   = ytdlp.UserError{Code: ytdlp.CodeYtdlpFileMissing}
+	errMultipleFiles = ytdlp.UserError{Code: ytdlp.CodeYtdlpMultipleFiles}
+	errCouldntRun    = ytdlp.UserError{Code: ytdlp.CodeYtdlpCouldntRun}
+	errNoFile        = ytdlp.UserError{Code: ytdlp.CodeYtdlpNoFile}
+	errLiveSOCKS     = ytdlp.UserError{Code: ytdlp.CodeLiveSOCKS}
+	errTimedOut      = ytdlp.UserError{Code: ytdlp.CodeTimedOut}
+	errStalled       = ytdlp.UserError{Code: ytdlp.CodeStalled}
+	errSaveShutdown  = ytdlp.UserError{Code: ytdlp.CodeSaveShutdown}
+	errYtdlpText     = ytdlp.UserError{Code: ytdlp.CodeYtdlpError}
 )
+
+type failure struct {
+	code ErrorCode
+	msg  ytdlp.UserError
+	text string
+}
+
+func (f failure) errorText() string {
+	if f.text != "" {
+		return f.text
+	}
+	if f.msg.IsZero() {
+		return ""
+	}
+	return f.msg.Detail()
+}
 
 func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event)) ytdlp.Result) {
 	defer func() {
@@ -55,7 +71,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		p, err := m.d.Cookies.Path(id)
 		if err != nil {
 			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-			m.fail(id, ErrorCodeStorage, string(errStorage))
+			m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 			return
 		}
 		cookiesFile = p
@@ -64,7 +80,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-		m.fail(id, ErrorCodeStorage, string(errStorage))
+		m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 		return
 	}
 
@@ -107,7 +123,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	case res.Succeeded():
 	case cancelled:
 		m.removeStaging(id)
-		m.finish(id, StateCancelled, "", "")
+		m.finish(id, StateCancelled, failure{})
 		return
 	case m.ctx.Err() != nil:
 		m.removeStaging(id)
@@ -115,26 +131,27 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		return
 	case timedOut:
 		m.removeStaging(id)
-		m.fail(id, ErrorCodeTimeout, string(errTimedOut))
+		m.fail(id, failure{code: ErrorCodeTimeout, msg: errTimedOut})
 		return
 	case stalled:
 		m.removeStaging(id)
-		m.fail(id, ErrorCodeStalled, string(errStalled))
+		m.fail(id, failure{code: ErrorCodeStalled, msg: errStalled})
 		return
 	default:
-		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{home: stagingPlaceholder, dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
+		f := runFailure(res, m.d.MaxFilesize)
+		f.text = hidePaths(f.text, map[string]string{home: stagingPlaceholder, dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
 		m.removeStaging(id)
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logattr.JobID, id), slog.Int(logattr.ExitCode, res.ExitCode), slog.Any(logattr.Err, res.Err))
 		}
-		m.fail(id, ErrorCodeYtdlp, msg, slog.Int(logattr.ExitCode, res.ExitCode))
+		m.fail(id, f, slog.Int(logattr.ExitCode, res.ExitCode))
 		return
 	}
 
 	out := m.collect(id, rec, dir, home, res.Files[0], meta)
 	if out.cancelled || !m.settle(id, out) {
 		m.removeStaging(id)
-		m.finish(id, StateCancelled, "", "")
+		m.finish(id, StateCancelled, failure{})
 	}
 }
 
@@ -166,14 +183,13 @@ func (m *Manager) stalled(e *entry) {
 
 type outcome struct {
 	files     []File
-	code      ErrorCode
-	msg       ytdlp.UserError
+	failure   failure
 	cancelled bool
 	publish   string
 }
 
 func failed(code ErrorCode, msg ytdlp.UserError) outcome {
-	return outcome{code: code, msg: msg}
+	return outcome{failure: failure{code: code, msg: msg}}
 }
 
 func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta *ytdlp.MetaEvent) outcome {
@@ -375,8 +391,8 @@ func (m *Manager) settle(id string, out outcome) bool {
 	if e.cancelAsked && !saving {
 		return false
 	}
-	if out.msg != "" {
-		m.finishLocked(e, StateFailed, out.code, string(out.msg))
+	if !out.failure.msg.IsZero() {
+		m.finishLocked(e, StateFailed, out.failure)
 		return true
 	}
 	for i := range out.files {
@@ -384,26 +400,27 @@ func (m *Manager) settle(id string, out outcome) bool {
 	}
 	e.rec.Files = out.files
 	e.publish = out.publish
-	m.finishLocked(e, StateCompleted, "", "")
+	m.finishLocked(e, StateCompleted, failure{})
 	return true
 }
 
-func (m *Manager) fail(id string, code ErrorCode, msg string, attrs ...any) {
-	m.finish(id, StateFailed, code, msg, attrs...)
+func (m *Manager) fail(id string, f failure, attrs ...any) {
+	m.finish(id, StateFailed, f, attrs...)
 }
 
-func (m *Manager) finish(id string, s State, code ErrorCode, msg string, attrs ...any) {
+func (m *Manager) finish(id string, s State, f failure, attrs ...any) {
 	m.mu.Lock()
 	defer m.unlock(m.ctx)
-	m.finishLocked(m.jobs[id], s, code, msg, attrs...)
+	m.finishLocked(m.jobs[id], s, f, attrs...)
 }
 
-func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string, attrs ...any) {
+func (m *Manager) finishLocked(e *entry, s State, f failure, attrs ...any) {
 	now := m.d.Now()
 	expires := now.Add(m.d.StagingTTL)
 	e.rec.State = s
-	e.rec.ErrorCode = code
-	e.rec.Error = msg
+	e.rec.ErrorCode = f.code
+	e.rec.Error = f.errorText()
+	e.rec.ErrorMessage = f.msg
 	e.rec.Phase = nil
 	e.rec.FinishedAt = &now
 	e.rec.ExpiresAt = &expires
@@ -490,23 +507,25 @@ func resolveDir(p string) (string, error) {
 	return filepath.Join(dir, filepath.Base(p)), nil
 }
 
-func failureText(res ytdlp.Result, maxFilesize string) string {
+func runFailure(res ytdlp.Result, maxFilesize string) failure {
 	noFile := errors.Is(res.Err, ytdlp.ErrNoFile) ||
 		(res.Err == nil && len(res.Files) == 0 && (res.ExitCode == 0 || res.ExitCode == 101))
+	f := failure{code: ErrorCodeYtdlp}
 	switch {
 	case errors.Is(res.Err, ytdlp.ErrMultipleFiles):
-		return string(errMultipleFiles)
+		f.msg = errMultipleFiles
 	case noFile && res.LiveSkipped:
-		return string(errLiveSOCKS)
+		f.msg = errLiveSOCKS
 	case noFile && maxFilesize != "":
-		return string(ytdlp.UserError(fmt.Sprintf("Nothing was downloaded. The file is probably larger than the server's limit (%s).", maxFilesize)))
+		f.msg = ytdlp.UserError{Code: ytdlp.CodeFileTooLarge, Params: ytdlp.Params{"limit": ytdlp.Text(maxFilesize)}}
 	case noFile:
-		return string(errNoFile)
+		f.msg = errNoFile
 	case res.ErrorText != "":
-		return res.ErrorText
+		f.msg, f.text = errYtdlpText, res.ErrorText
 	case res.Err != nil:
-		return string(errCouldntRun)
+		f.msg = errCouldntRun
 	default:
-		return string(ytdlp.UserError(fmt.Sprintf("yt-dlp exited with code %d.", res.ExitCode)))
+		f.msg = ytdlp.UserError{Code: ytdlp.CodeYtdlpExitCode, Params: ytdlp.Params{"exitCode": ytdlp.Number(res.ExitCode)}}
 	}
+	return f
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/testutil"
@@ -270,12 +271,21 @@ func (h *harness) postJob(body string) *httptest.ResponseRecorder {
 	return h.do(r)
 }
 
+type messageBody struct {
+	Code   string         `json:"code"`
+	Params map[string]any `json:"params"`
+	Detail string         `json:"detail"`
+}
+
 type problemBody struct {
-	Type   string            `json:"type"`
-	Title  string            `json:"title"`
-	Status int               `json:"status"`
-	Detail string            `json:"detail"`
-	Fields map[string]string `json:"fields"`
+	Type          string                 `json:"type"`
+	Title         string                 `json:"title"`
+	Status        int                    `json:"status"`
+	Code          string                 `json:"code"`
+	Params        map[string]any         `json:"params"`
+	Detail        string                 `json:"detail"`
+	Fields        map[string]string      `json:"fields"`
+	FieldMessages map[string]messageBody `json:"fieldMessages"`
 }
 
 func requireProblem(t *testing.T, w *httptest.ResponseRecorder, status int) problemBody {
@@ -288,5 +298,13 @@ func requireProblem(t *testing.T, w *httptest.ResponseRecorder, status int) prob
 	assert.NotEmpty(t, p.Type)
 	assert.NotEmpty(t, p.Title)
 	assert.NotEmpty(t, p.Detail)
+	assert.True(t, api.MessageCode(p.Code).Valid(), "code %q", p.Code)
+	assert.NotNil(t, p.Params, "params is always an object")
+	assert.Equal(t, p.Detail, ytdlp.UserError{Code: ytdlp.Code(p.Code)}.Detail(), "a problem's detail is its code's template")
+	assert.Len(t, p.FieldMessages, len(p.Fields))
+	for name, m := range p.FieldMessages {
+		assert.True(t, api.MessageCode(m.Code).Valid(), "field %s code %q", name, m.Code)
+		assert.Equal(t, p.Fields[name], m.Detail, name)
+	}
 	return p
 }

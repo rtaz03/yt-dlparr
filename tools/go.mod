@@ -10,6 +10,7 @@ tool (
 	github.com/go-gremlins/gremlins/cmd/gremlins
 	github.com/google/go-licenses/v2
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+	github.com/rtaz03/yt-dlparr/tools/cmd/msggen
 	github.com/rtaz03/yt-dlparr/tools/cmd/policygen
 	github.com/zricethezav/gitleaks/v8
 	golang.org/x/vuln/cmd/govulncheck

@@ -189,6 +189,7 @@ func TestShutdownStopsACopyAndFailsTheJob(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State, "a requeue would download again, so the job fails as a crash while saving would")
 	assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode)
 	assert.Equal(t, "Shutdown interrupted saving the file. Retry the download.", j.Error)
+	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeSaveShutdown}, j.ErrorMessage)
 	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "running/saving", "failed"}, h.store.of(id))
 	assert.FileExists(t, filepath.Join(h.stagingDir, id, stagedName), "the staged file stays until the job expires")
 }
@@ -285,6 +286,7 @@ func TestTimeoutFailsTheJob(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
 	assert.Equal(t, "The download timed out.", j.Error)
+	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeTimedOut}, j.ErrorMessage)
 	assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 }
 
@@ -320,6 +322,7 @@ func TestTimerFiringAfterTheProcessExitedKeepsTheRealFailure(t *testing.T) {
 			j := h.waitTerminal(t, id)
 			assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 			assert.Equal(t, "ERROR: the site said no.", j.Error)
+			assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeYtdlpError}, j.ErrorMessage)
 		})
 	}
 }
@@ -515,8 +518,12 @@ func TestCookiesValidation(t *testing.T) {
 	_, err := h.m.Create(ctx, testURL, cookiesOptions(), invalidCookies)
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
-	assert.Equal(t, "Line 1 isn't a cookies.txt entry. Export the file again in Netscape format.", verr.Fields["cookies"])
+	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeCookiesBadLine, Params: ytdlp.Params{"line": ytdlp.Number(1)}}, verr.Fields["cookies"])
+	assert.Equal(t, "Line 1 isn't a cookies.txt entry. Export the file again in Netscape format.", verr.Fields["cookies"].Detail())
 	assert.NotContains(t, err.Error(), cookieSentinel)
+	fields, err := json.Marshal(verr.Fields)
+	require.NoError(t, err)
+	assert.NotContains(t, string(fields), cookieSentinel)
 
 	_, err = h.m.Create(ctx, testURL, audioOptions(), validCookies)
 	require.ErrorAs(t, err, &verr)

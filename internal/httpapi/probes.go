@@ -8,7 +8,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const errNoSuchCheck ytdlp.UserError = "No check has this name."
+var errNoSuchCheck = ytdlp.UserError{Code: ytdlp.CodeNoSuchCheck}
 
 type checkResult struct {
 	name string
@@ -70,7 +70,7 @@ func (s *strictServer) ReadyzCheck(ctx context.Context, req api.ReadyzCheckReque
 			return api.ReadyzCheck200TextResponse("ok"), nil
 		}
 	}
-	return api.ReadyzCheck404TextResponse(string(errNoSuchCheck)), nil
+	return api.ReadyzCheck404TextResponse(errNoSuchCheck.Detail()), nil
 }
 
 func (s *strictServer) notReady(body string) api.ProbeNotReadyTextResponse {

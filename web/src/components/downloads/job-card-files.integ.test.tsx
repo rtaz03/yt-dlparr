@@ -36,6 +36,7 @@ function doneJob(patch: Partial<Job> = {}): Job {
     progress: null,
     error: null,
     errorCode: null,
+    errorMessage: null,
     createdAt: "2026-12-06T10:03:00Z",
     files: [mainFile, nfoFile],
     ...patch,

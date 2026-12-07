@@ -99,18 +99,20 @@ func TestStartupRecovery(t *testing.T) {
 	assert.Zero(t, get("q1").Attempts)
 
 	for id, want := range map[string]struct {
-		code jobs.ErrorCode
-		msg  string
+		code    jobs.ErrorCode
+		msgCode ytdlp.Code
+		msg     string
 	}{
-		"crash3":          {jobs.ErrorCodeInterrupted, "Interrupted too many times."},
-		"saving":          {jobs.ErrorCodeInterrupted, "Interrupted while saving. Check the save folder."},
-		"cookies-queued":  {jobs.ErrorCodeCookiesLost, "Cookies aren't kept across restarts. Retry from the browser."},
-		"cookies-running": {jobs.ErrorCodeCookiesLost, "Cookies aren't kept across restarts. Retry from the browser."},
+		"crash3":          {jobs.ErrorCodeInterrupted, ytdlp.CodeInterruptedTooMany, "Interrupted too many times."},
+		"saving":          {jobs.ErrorCodeInterrupted, ytdlp.CodeInterruptedSaving, "Interrupted while saving. Check the save folder."},
+		"cookies-queued":  {jobs.ErrorCodeCookiesLost, ytdlp.CodeCookiesLost, "Cookies aren't kept across restarts. Retry from the browser."},
+		"cookies-running": {jobs.ErrorCodeCookiesLost, ytdlp.CodeCookiesLost, "Cookies aren't kept across restarts. Retry from the browser."},
 	} {
 		j := get(id)
 		assert.Equal(t, jobs.StateFailed, j.State, id)
 		assert.Equal(t, want.code, j.ErrorCode, id)
 		assert.Equal(t, want.msg, j.Error, id)
+		assert.Equal(t, ytdlp.UserError{Code: want.msgCode}, j.ErrorMessage, id)
 		assert.Nil(t, j.Phase, id)
 		require.NotNil(t, j.FinishedAt, id)
 		require.NotNil(t, j.ExpiresAt, id)
@@ -140,6 +142,32 @@ func TestStartupRecovery(t *testing.T) {
 	defer mu.Unlock()
 	assert.Equal(t, []string{"crash", "q1", "q2"}, order, "requeued in createdAt order")
 	assert.False(t, leftover, "a requeued job's staging folder is deleted")
+}
+
+func TestStartupRecoveryGivesAStoredFailureWithoutAMessageOne(t *testing.T) {
+	base := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	fixed := finished(seed("fixed", base, jobs.StateFailed), base.Add(time.Minute), 24*time.Hour)
+	fixed.Error, fixed.ErrorCode = "Interrupted too many times.", jobs.ErrorCodeInterrupted
+	text := finished(seed("text", base.Add(time.Second), jobs.StateFailed), base.Add(time.Minute), 24*time.Hour)
+	text.Error, text.ErrorCode = "ERROR: gone", jobs.ErrorCodeYtdlp
+	coded := finished(seed("coded", base.Add(2*time.Second), jobs.StateFailed), base.Add(time.Minute), 24*time.Hour)
+	coded.Error, coded.ErrorCode = "yt-dlp exited with code 3.", jobs.ErrorCodeYtdlp
+	coded.ErrorMessage = ytdlp.UserError{Code: ytdlp.CodeYtdlpExitCode, Params: ytdlp.Params{"exitCode": ytdlp.Number(3)}}
+	mem := jobstore.NewMemory()
+	for _, r := range []jobs.Record{fixed, text, coded} {
+		require.NoError(t, mem.Put(t.Context(), r))
+	}
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Store = mem })
+
+	for id, want := range map[string]ytdlp.UserError{
+		"fixed": {Code: ytdlp.CodeInterruptedTooMany},
+		"text":  {Code: ytdlp.CodeYtdlpError},
+		"coded": coded.ErrorMessage,
+	} {
+		j, err := h.m.Get(t.Context(), id)
+		require.NoError(t, err, id)
+		assert.Equal(t, want, j.ErrorMessage, id)
+	}
 }
 
 func TestStartupRecoveryKeepsAttemptsAcrossRestarts(t *testing.T) {
@@ -207,6 +235,7 @@ func TestStartupRecoveryFailsJobsWhoseStoredRequestIsInvalid(t *testing.T) {
 		assert.Equal(t, jobs.StateFailed, j.State, id)
 		assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode, id)
 		assert.Equal(t, "The saved job was invalid, so it didn't run. Retry from the browser.", j.Error, id)
+		assert.Equal(t, ytdlp.CodeStoredInvalid, j.ErrorMessage.Code, id)
 	}
 	mu.Lock()
 	defer mu.Unlock()

@@ -70,7 +70,7 @@ func TestGetJob(t *testing.T) {
 			"sponsorblockCategories": ["sponsor", "selfpromo"], "useCookies": false,
 			"saveToServer": true, "downloadToBrowser": true
 		},
-		"state": "queued", "phase": null, "progress": null, "error": null, "errorCode": null,
+		"state": "queued", "phase": null, "progress": null, "error": null, "errorCode": null, "errorMessage": null,
 		"createdAt": "2026-12-06T10:00:00Z", "startedAt": null, "finishedAt": null, "expiresAt": null,
 		"files": []
 	}`, w.Body.String())
@@ -113,10 +113,10 @@ func TestCreateJobProblems(t *testing.T) {
 	}{
 		{
 			name:      "validation error from the job service",
-			createErr: &jobs.ValidationError{Fields: ytdlp.FieldErrors{"url": "Enter a video URL.", "audioOnly": "Not supported yet."}},
+			createErr: &jobs.ValidationError{Fields: ytdlp.FieldErrors{"url": {Code: ytdlp.CodeURLEmpty}, "audioOnly": {Code: ytdlp.CodeMustBeBool}}},
 			body:      `{"url": ""}`,
 			status:    http.StatusBadRequest,
-			fields:    map[string]string{"url": "Enter a video URL.", "audioOnly": "Not supported yet."},
+			fields:    map[string]string{"url": "Enter a video URL.", "audioOnly": "Must be true or false."},
 		},
 		{
 			name:       "shutting down",

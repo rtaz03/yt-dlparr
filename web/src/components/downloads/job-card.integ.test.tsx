@@ -20,6 +20,7 @@ const running = job({
   progress: null,
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:05:00Z",
   files: [],
 });
@@ -34,6 +35,7 @@ const done = job({
   progress: null,
   error: null,
   errorCode: null,
+  errorMessage: null,
   createdAt: "2026-12-06T10:03:00Z",
   files: [
     {

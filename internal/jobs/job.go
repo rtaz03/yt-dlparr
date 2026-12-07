@@ -61,21 +61,22 @@ type File struct {
 }
 
 type Record struct {
-	ID         string        `json:"id"`
-	URL        string        `json:"url"`
-	Kind       ytdlp.Kind    `json:"kind"`
-	Options    ytdlp.Options `json:"options"`
-	State      State         `json:"state"`
-	Phase      *Phase        `json:"phase"`
-	Error      string        `json:"error"`
-	ErrorCode  ErrorCode     `json:"errorCode"`
-	CreatedAt  time.Time     `json:"createdAt"`
-	StartedAt  *time.Time    `json:"startedAt"`
-	FinishedAt *time.Time    `json:"finishedAt"`
-	ExpiresAt  *time.Time    `json:"expiresAt"`
-	Files      []File        `json:"files"`
-	Attempts   int           `json:"attempts"`
-	Meta       ytdlp.Meta    `json:"meta,omitzero"`
+	ID           string          `json:"id"`
+	URL          string          `json:"url"`
+	Kind         ytdlp.Kind      `json:"kind"`
+	Options      ytdlp.Options   `json:"options"`
+	State        State           `json:"state"`
+	Phase        *Phase          `json:"phase"`
+	Error        string          `json:"error"`
+	ErrorCode    ErrorCode       `json:"errorCode"`
+	ErrorMessage ytdlp.UserError `json:"errorMessage,omitzero"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	StartedAt    *time.Time      `json:"startedAt"`
+	FinishedAt   *time.Time      `json:"finishedAt"`
+	ExpiresAt    *time.Time      `json:"expiresAt"`
+	Files        []File          `json:"files"`
+	Attempts     int             `json:"attempts"`
+	Meta         ytdlp.Meta      `json:"meta,omitzero"`
 }
 
 type Job struct {
@@ -91,6 +92,7 @@ func (r Record) Clone() Record {
 	c.FinishedAt = clonePtr(r.FinishedAt)
 	c.ExpiresAt = clonePtr(r.ExpiresAt)
 	c.Meta = r.Meta.Clone()
+	c.ErrorMessage = r.ErrorMessage.Clone()
 	if r.Files != nil {
 		c.Files = make([]File, len(r.Files))
 		for i, f := range r.Files {

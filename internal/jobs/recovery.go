@@ -7,18 +7,19 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
-const (
-	errInterruptedSaving  ytdlp.UserError = "Interrupted while saving. Check the save folder."
-	errInterruptedTooMany ytdlp.UserError = "Interrupted too many times."
-	errCookiesLost        ytdlp.UserError = "Cookies aren't kept across restarts. Retry from the browser."
-	errCookiesInvalid     ytdlp.UserError = "These cookies aren't a valid cookies.txt file."
-	errStoredInvalid      ytdlp.UserError = "The saved job was invalid, so it didn't run. Retry from the browser."
+var (
+	errInterruptedSaving  = ytdlp.UserError{Code: ytdlp.CodeInterruptedSaving}
+	errInterruptedTooMany = ytdlp.UserError{Code: ytdlp.CodeInterruptedTooMany}
+	errCookiesLost        = ytdlp.UserError{Code: ytdlp.CodeCookiesLost}
+	errCookiesInvalid     = ytdlp.UserError{Code: ytdlp.CodeCookiesInvalid}
+	errStoredInvalid      = ytdlp.UserError{Code: ytdlp.CodeStoredInvalid}
 )
 
 func (m *Manager) recover(ctx context.Context) error {
@@ -39,6 +40,9 @@ func (m *Manager) recover(ctx context.Context) error {
 			continue
 		}
 		e := &entry{rec: r.Clone()}
+		if e.rec.State == StateFailed && e.rec.ErrorMessage.IsZero() {
+			e.rec.ErrorMessage = legacyMessage(e.rec.Error)
+		}
 		m.jobs[r.ID] = e
 		if !r.State.Terminal() {
 			m.log.InfoContext(ctx, "job recovered", m.jobAttrs(e, slog.String(logattr.State, string(r.State)), slog.Int(logattr.Attempt, r.Attempts+1))...)
@@ -64,18 +68,18 @@ func (m *Manager) recover(ctx context.Context) error {
 
 func (m *Manager) recoverLocked(e *entry) bool {
 	if !e.rec.State.Terminal() && !m.validStored(e.rec) {
-		m.finishLocked(e, StateFailed, ErrorCodeInterrupted, string(errStoredInvalid))
+		m.finishLocked(e, StateFailed, failure{code: ErrorCodeInterrupted, msg: errStoredInvalid})
 		return true
 	}
 	crashed := e.rec.State == StateRunning
 	if crashed {
 		if e.rec.Phase != nil && *e.rec.Phase == PhaseSaving {
-			m.finishLocked(e, StateFailed, ErrorCodeInterrupted, string(errInterruptedSaving))
+			m.finishLocked(e, StateFailed, failure{code: ErrorCodeInterrupted, msg: errInterruptedSaving})
 			return false
 		}
 		e.rec.Attempts++
 		if e.rec.Attempts >= m.d.CrashAttempts {
-			m.finishLocked(e, StateFailed, ErrorCodeInterrupted, string(errInterruptedTooMany))
+			m.finishLocked(e, StateFailed, failure{code: ErrorCodeInterrupted, msg: errInterruptedTooMany})
 			return true
 		}
 		e.rec.State = StateQueued
@@ -87,11 +91,21 @@ func (m *Manager) recoverLocked(e *entry) bool {
 		return false
 	}
 	if e.rec.Options.UseCookies {
-		m.finishLocked(e, StateFailed, ErrorCodeCookiesLost, string(errCookiesLost))
+		m.finishLocked(e, StateFailed, failure{code: ErrorCodeCookiesLost, msg: errCookiesLost})
 		return true
 	}
 	m.queue = append(m.queue, e.rec.ID)
 	return crashed
+}
+
+func legacyMessage(text string) ytdlp.UserError {
+	for _, c := range ytdlp.Codes() {
+		msg := ytdlp.UserError{Code: c}
+		if d := msg.Detail(); d == text && !strings.Contains(d, "{") {
+			return msg
+		}
+	}
+	return ytdlp.UserError{Code: ytdlp.CodeYtdlpError}
 }
 
 func (m *Manager) validStored(r Record) bool {

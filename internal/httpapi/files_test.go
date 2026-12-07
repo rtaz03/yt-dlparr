@@ -191,7 +191,8 @@ func TestGetJobFileCapsOpenDownloads(t *testing.T) {
 
 	w := h.get(fileURL)
 	p := requireProblem(t, w, http.StatusServiceUnavailable)
-	assert.Equal(t, string(errTooManyDownloads), p.Detail)
+	assert.Equal(t, errTooManyDownloads.Detail(), p.Detail)
+	assert.Equal(t, "too_many_downloads", p.Code)
 	assert.Equal(t, "5", w.Header().Get("Retry-After"))
 
 	_, err := io.Copy(io.Discard, open[0].r)

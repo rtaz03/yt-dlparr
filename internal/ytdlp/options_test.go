@@ -146,7 +146,7 @@ func TestOptionsValidate(t *testing.T) {
 		name string
 		in   Options
 		env  Env
-		want FieldErrors
+		want map[string]string
 	}{
 		{name: "default audio", in: Options{AudioOnly: true}, env: both},
 		{name: "default video", in: Options{}, env: both},
@@ -182,108 +182,108 @@ func TestOptionsValidate(t *testing.T) {
 
 		{
 			name: "save without folder", in: Options{AudioOnly: true, SaveToServer: new(true)}, env: Env{VideoDir: true},
-			want: FieldErrors{"saveToServer": "No save folder is configured for audio."},
+			want: map[string]string{"saveToServer": "No save folder is configured for audio."},
 		},
 		{
 			name: "video save without folder", in: Options{SaveToServer: new(true)}, env: Env{AudioDir: true},
-			want: FieldErrors{"saveToServer": "No save folder is configured for video."},
+			want: map[string]string{"saveToServer": "No save folder is configured for video."},
 		},
 		{
 			name: "both toggles off", in: Options{AudioOnly: true, SaveToServer: new(false), DownloadToBrowser: new(false)}, env: both,
-			want: FieldErrors{"downloadToBrowser": "Turn on Save to server or Download to browser."},
+			want: map[string]string{"downloadToBrowser": "Turn on Save to server or Download to browser."},
 		},
 		{
 			name: "no folder and no browser", in: Options{AudioOnly: true, DownloadToBrowser: new(false)},
-			want: FieldErrors{"downloadToBrowser": "Turn on Save to server or Download to browser."},
+			want: map[string]string{"downloadToBrowser": "Turn on Save to server or Download to browser."},
 		},
 
 		{
 			name: "bad audio format", in: Options{AudioOnly: true, AudioFormat: "aac"}, env: both,
-			want: FieldErrors{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
+			want: map[string]string{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
 		},
 		{
 			name: "bad audio format on a video job", in: Options{AudioFormat: "aac"}, env: both,
-			want: FieldErrors{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
+			want: map[string]string{"audioFormat": "Must be one of mp3, m4a, opus, flac, wav, best."},
 		},
 		{
 			name: "bad video quality", in: Options{AudioOnly: true, VideoQuality: "-1"}, env: both,
-			want: FieldErrors{"videoQuality": "Must be one of best, 2160, 1440, 1080, 720, 480."},
+			want: map[string]string{"videoQuality": "Must be one of best, 2160, 1440, 1080, 720, 480."},
 		},
 		{
 			name: "bad container", in: Options{AudioOnly: true, VideoContainer: "--exec"}, env: both,
-			want: FieldErrors{"videoContainer": "Must be one of mp4, mkv, webm."},
+			want: map[string]string{"videoContainer": "Must be one of mp4, mkv, webm."},
 		},
 		{
 			name: "audio quality out of range", in: Options{AudioOnly: true, AudioQuality: new(11)}, env: both,
-			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
+			want: map[string]string{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
 			name: "audio quality negative", in: Options{AudioOnly: true, AudioQuality: new(-1)}, env: both,
-			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
+			want: map[string]string{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
 			name: "audio quality out of range on a video job", in: Options{AudioQuality: new(11)}, env: both,
-			want: FieldErrors{"audioQuality": "Must be a whole number from 0 to 10."},
+			want: map[string]string{"audioQuality": "Must be a whole number from 0 to 10."},
 		},
 		{
 			name: "audio quality with flac", in: Options{AudioOnly: true, AudioFormat: "flac", AudioQuality: new(2)}, env: both,
-			want: FieldErrors{"audioQuality": quality},
+			want: map[string]string{"audioQuality": quality},
 		},
 		{
 			name: "audio quality with opus", in: Options{AudioOnly: true, AudioFormat: "opus", AudioQuality: new(0)}, env: both,
-			want: FieldErrors{"audioQuality": quality},
+			want: map[string]string{"audioQuality": quality},
 		},
 		{
 			name: "audio quality with wav", in: Options{AudioOnly: true, AudioFormat: "wav", AudioQuality: new(5)}, env: both,
-			want: FieldErrors{"audioQuality": quality},
+			want: map[string]string{"audioQuality": quality},
 		},
 		{
 			name: "audio quality with best", in: Options{AudioOnly: true, AudioFormat: "best", AudioQuality: new(5)}, env: both,
-			want: FieldErrors{"audioQuality": quality},
+			want: map[string]string{"audioQuality": quality},
 		},
 		{
 			name: "thumbnail with wav", in: Options{AudioOnly: true, AudioFormat: "wav", EmbedThumbnail: new(true)}, env: both,
-			want: FieldErrors{"embedThumbnail": "Can't embed a thumbnail in wav."},
+			want: map[string]string{"embedThumbnail": "Can't embed a thumbnail in wav."},
 		},
 		{
 			name: "thumbnail with webm", in: Options{VideoContainer: "webm", EmbedThumbnail: new(true)}, env: both,
-			want: FieldErrors{"embedThumbnail": "Can't embed a thumbnail in webm."},
+			want: map[string]string{"embedThumbnail": "Can't embed a thumbnail in webm."},
 		},
 		{
 			name: "bad subtitle lang", in: Options{AudioOnly: true, SubtitleLangs: "en,-live_chat"}, env: both,
-			want: FieldErrors{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
+			want: map[string]string{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
 		},
 		{
 			name: "too many subtitle langs", in: Options{AudioOnly: true, SubtitleLangs: "en,fr,de,es,it,pt,nl,sv,da,fi,no"}, env: both,
-			want: FieldErrors{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
+			want: map[string]string{"subtitleLangs": "Use all, or up to 10 comma-separated language codes such as en or pt-BR."},
 		},
 		{
 			name: "bad sponsorblock mode", in: Options{AudioOnly: true, SponsorblockMode: "skip"}, env: both,
-			want: FieldErrors{"sponsorblockMode": "Must be one of off, cut, mark."},
+			want: map[string]string{"sponsorblockMode": "Must be one of off, cut, mark."},
 		},
 		{
 			name: "unknown category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "all"}}, env: both,
-			want: FieldErrors{"sponsorblockCategories": "Unknown category \"all\"."},
+			want: map[string]string{"sponsorblockCategories": "Unknown category \"all\"."},
 		},
 		{
 			name: "duplicate category", in: Options{AudioOnly: true, SponsorblockCategories: []string{"sponsor", "sponsor"}}, env: both,
-			want: FieldErrors{"sponsorblockCategories": "Category \"sponsor\" is listed twice."},
+			want: map[string]string{"sponsorblockCategories": "Category \"sponsor\" is listed twice."},
 		},
 		{
 			name: "empty categories with cut", in: Options{AudioOnly: true, SponsorblockMode: "cut", SponsorblockCategories: []string{}}, env: both,
-			want: FieldErrors{"sponsorblockCategories": "Pick at least one category."},
+			want: map[string]string{"sponsorblockCategories": "Pick at least one category."},
 		},
 		{
 			name: "empty categories with mark", in: Options{SponsorblockMode: "mark", SponsorblockCategories: []string{}}, env: both,
-			want: FieldErrors{"sponsorblockCategories": "Pick at least one category."},
+			want: map[string]string{"sponsorblockCategories": "Pick at least one category."},
 		},
 		{
 			name: "cookies flag without cookies", in: Options{AudioOnly: true, UseCookies: true}, env: both,
-			want: FieldErrors{"useCookies": "No cookies were sent with this job."},
+			want: map[string]string{"useCookies": "No cookies were sent with this job."},
 		},
 		{
 			name: "cookies sent without flag", in: Options{AudioOnly: true}, env: cookies,
-			want: FieldErrors{"useCookies": "Cookies were sent but useCookies is off."},
+			want: map[string]string{"useCookies": "Cookies were sent but useCookies is off."},
 		},
 	}
 	for _, tc := range cases {
@@ -292,9 +292,18 @@ func TestOptionsValidate(t *testing.T) {
 			if len(got) == 0 && len(tc.want) == 0 {
 				return
 			}
-			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.want, got.Details())
 		})
 	}
+}
+
+func TestOptionsValidateGivesEachMessageItsCode(t *testing.T) {
+	got := Options{AudioOnly: true, AudioFormat: "wav", EmbedThumbnail: new(true), SponsorblockMode: "cut", SponsorblockCategories: []string{"x"}, SaveToServer: new(true)}.Validate(Env{})
+	assert.Equal(t, FieldErrors{
+		"embedThumbnail":         {Code: CodeThumbnailUnsupported, Params: Params{"container": Text("wav")}},
+		"sponsorblockCategories": {Code: CodeCategoryUnknown, Params: Params{"category": Text(`"x"`)}},
+		"saveToServer":           {Code: CodeSaveFolderMissing, Params: Params{"kind": Text("audio")}},
+	}, got)
 }
 
 func TestOptionsValidateEveryCombination(t *testing.T) {

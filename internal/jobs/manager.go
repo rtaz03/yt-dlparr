@@ -176,11 +176,11 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 	fields := o.Validate(env)
 	url, err := ytdlp.ValidateURL(rawURL)
 	if err != nil {
-		fields = setField(fields, "url", err.Error())
+		fields = setField(fields, "url", urlMessage(err))
 	}
 	if cookieText != "" {
 		if err := cookies.Validate(cookieText); err != nil {
-			fields = setField(fields, "cookies", cookieMessage(err))
+			fields = setField(fields, "cookies", CookieMessage(err))
 		}
 	}
 	if fields != nil {
@@ -240,7 +240,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 	return job, nil
 }
 
-func setField(fields ytdlp.FieldErrors, name, msg string) ytdlp.FieldErrors {
+func setField(fields ytdlp.FieldErrors, name string, msg ytdlp.UserError) ytdlp.FieldErrors {
 	if fields == nil {
 		fields = ytdlp.FieldErrors{}
 	}
@@ -248,11 +248,30 @@ func setField(fields ytdlp.FieldErrors, name, msg string) ytdlp.FieldErrors {
 	return fields
 }
 
-func cookieMessage(err error) string {
-	if ue, ok := errors.AsType[cookies.UserError](err); ok {
-		return string(ue)
+func urlMessage(err error) ytdlp.UserError {
+	if ue, ok := errors.AsType[ytdlp.UserError](err); ok {
+		return ue
 	}
-	return string(errCookiesInvalid)
+	return ytdlp.UserError{Code: ytdlp.CodeURLNotHTTP}
+}
+
+func CookieMessage(err error) ytdlp.UserError {
+	ie, ok := errors.AsType[*cookies.InvalidError](err)
+	if !ok {
+		return errCookiesInvalid
+	}
+	switch ie.Reason {
+	case cookies.ReasonTooLarge:
+		return ytdlp.UserError{Code: ytdlp.CodeCookiesTooLarge}
+	case cookies.ReasonNotText:
+		return ytdlp.UserError{Code: ytdlp.CodeCookiesNotText}
+	case cookies.ReasonNoEntries:
+		return ytdlp.UserError{Code: ytdlp.CodeCookiesEmpty}
+	case cookies.ReasonBadLine:
+		return ytdlp.UserError{Code: ytdlp.CodeCookiesBadLine, Params: ytdlp.Params{"line": ytdlp.Number(ie.Line)}}
+	default:
+		return errCookiesInvalid
+	}
 }
 
 func (m *Manager) admitLocked() error {
@@ -352,7 +371,7 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 	case StateQueued:
 		m.queue = slices.DeleteFunc(m.queue, func(q string) bool { return q == id })
 		m.queueChangedLocked()
-		m.finishLocked(e, StateCancelled, "", "")
+		m.finishLocked(e, StateCancelled, failure{})
 		job, useCookies := e.job(), e.rec.Options.UseCookies
 		m.unlock(ctx)
 		m.removeCookies(id, useCookies)

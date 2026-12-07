@@ -291,6 +291,97 @@ export const ErrorCode = {
   stalled: 'stalled',
 } as const;
 
+export type MessageCode = typeof MessageCode[keyof typeof MessageCode];
+
+
+export const MessageCode = {
+  url_playlist: 'url_playlist',
+  url_empty: 'url_empty',
+  url_too_long: 'url_too_long',
+  url_invalid_characters: 'url_invalid_characters',
+  url_not_http: 'url_not_http',
+  url_user_info: 'url_user_info',
+  must_be_one_of: 'must_be_one_of',
+  audio_quality_range: 'audio_quality_range',
+  audio_quality_format: 'audio_quality_format',
+  thumbnail_unsupported: 'thumbnail_unsupported',
+  subtitle_langs_invalid: 'subtitle_langs_invalid',
+  category_unknown: 'category_unknown',
+  category_repeated: 'category_repeated',
+  categories_empty: 'categories_empty',
+  cookies_not_sent: 'cookies_not_sent',
+  cookies_not_enabled: 'cookies_not_enabled',
+  save_folder_missing: 'save_folder_missing',
+  delivery_missing: 'delivery_missing',
+  cookies_too_large: 'cookies_too_large',
+  cookies_not_text: 'cookies_not_text',
+  cookies_empty: 'cookies_empty',
+  cookies_bad_line: 'cookies_bad_line',
+  cookies_invalid: 'cookies_invalid',
+  invalid_fields: 'invalid_fields',
+  request_not_object: 'request_not_object',
+  request_too_large: 'request_too_large',
+  request_not_json: 'request_not_json',
+  cross_origin: 'cross_origin',
+  host_not_allowed: 'host_not_allowed',
+  not_ready: 'not_ready',
+  too_many_streams: 'too_many_streams',
+  too_many_downloads: 'too_many_downloads',
+  no_endpoint: 'no_endpoint',
+  no_job: 'no_job',
+  no_file: 'no_file',
+  saved_file_missing: 'saved_file_missing',
+  internal_error: 'internal_error',
+  ui_not_built: 'ui_not_built',
+  no_such_check: 'no_such_check',
+  unknown_field: 'unknown_field',
+  must_be_string: 'must_be_string',
+  must_be_bool: 'must_be_bool',
+  must_be_whole: 'must_be_whole',
+  must_be_list: 'must_be_list',
+  must_be_object: 'must_be_object',
+  queue_full: 'queue_full',
+  too_many_jobs: 'too_many_jobs',
+  low_disk: 'low_disk',
+  not_cancellable: 'not_cancellable',
+  not_deletable: 'not_deletable',
+  interrupted_saving: 'interrupted_saving',
+  interrupted_too_many: 'interrupted_too_many',
+  cookies_lost: 'cookies_lost',
+  stored_invalid: 'stored_invalid',
+  storage_failed: 'storage_failed',
+  file_outside_stage: 'file_outside_stage',
+  ytdlp_file_missing: 'ytdlp_file_missing',
+  ytdlp_multiple_files: 'ytdlp_multiple_files',
+  ytdlp_couldnt_run: 'ytdlp_couldnt_run',
+  ytdlp_no_file: 'ytdlp_no_file',
+  live_socks: 'live_socks',
+  timed_out: 'timed_out',
+  stalled: 'stalled',
+  save_shutdown: 'save_shutdown',
+  file_too_large: 'file_too_large',
+  ytdlp_exit_code: 'ytdlp_exit_code',
+  ytdlp_error: 'ytdlp_error',
+} as const;
+
+export type MessageParam = string | number;
+
+/**
+ * Values for the template's named placeholders; never cookies, paths or URLs.
+ */
+export type UserMessageParams = {[key: string]: MessageParam};
+
+/**
+ * `detail` is the English text, rendered from the code's template and `params`; clients translate by `code` and fall back to `detail`.
+ */
+export interface UserMessage {
+  code: MessageCode;
+  /** Values for the template's named placeholders; never cookies, paths or URLs. */
+  params: UserMessageParams;
+  /** @minLength 1 */
+  detail: string;
+}
+
 export type FileRole = typeof FileRole[keyof typeof FileRole];
 
 
@@ -366,6 +457,8 @@ export interface Job {
   error: string | null;
   /** Null unless failed; clients key hints on it, never on `error`. */
   errorCode: ErrorCode | null;
+  /** Null unless failed; with code `ytdlp_error`, `error` holds yt-dlp's text. */
+  errorMessage: UserMessage | null;
   createdAt: string;
   /** @nullable */
   startedAt: string | null;
@@ -396,7 +489,7 @@ export interface CreateJobRequest {
 /**
  * `type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text.
  */
-export interface Problem {
+export type Problem = UserMessage & {
   type: string;
   /** @minLength 1 */
   title: string;
@@ -405,19 +498,20 @@ export interface Problem {
      * @maximum 599
      */
   status: number;
-  /** @minLength 1 */
-  detail: string;
   /** The response's `X-Request-Id`, which the server's log lines for this request carry. */
   requestId?: string;
-}
+};
 
 export type ValidationProblemFields = {[key: string]: string};
 
+export type ValidationProblemFieldMessages = {[key: string]: UserMessage};
+
 /**
- * `fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object.
+ * Each invalid field, keyed by JSON name, in `fields` as text and in `fieldMessages` with its code; absent when the body isn't a JSON object.
  */
 export type ValidationProblem = Problem & {
   fields?: ValidationProblemFields;
+  fieldMessages?: ValidationProblemFieldMessages;
 };
 
 /**
