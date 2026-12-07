@@ -82,7 +82,8 @@ func TestReplayWritesFile(t *testing.T) {
 	want := filepath.Join(staging, "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3")
 	require.Contains(t, r.stdout, `YTDLPARR_F "`+want+`"`)
 	require.NotContains(t, r.stdout+r.stderr, "{{STAGING}}")
-	require.Contains(t, r.stderr, `YTDLPARR_PP {"status":"started","pp":"ExtractAudio"}`)
+	require.Contains(t, r.stdout, `YTDLPARR_PP {"status":"started","pp":"ExtractAudio"}`, "with --no-quiet, post-processing lines go to stdout")
+	require.Empty(t, r.stderr)
 	b, err := os.ReadFile(want) //nolint:gosec // test temp folder.
 	require.NoError(t, err)
 	require.NotEmpty(t, b)
@@ -112,11 +113,12 @@ func TestSlowLastsSeveralSeconds(t *testing.T) {
 	assert.FileExists(t, filepath.Join(staging, "Slow Download [sssssssssss].mp3"))
 }
 
-func TestNoFileIsSilent(t *testing.T) {
+func TestNoFilePrintsMetadataButNoFile(t *testing.T) {
 	staging := t.TempDir()
 	r := run(t, "yt-dlp", "--paths="+staging, "--", "https://fixtures.invalid/no-file")
 	require.Equal(t, 101, r.code)
-	assert.Empty(t, r.stdout)
+	assert.Equal(t, "YTDLPARR_M {\"title\": \"Too Big\"}\n", r.stdout, "a size-limit skip comes after the metadata line")
+	assert.NotContains(t, r.stdout, "YTDLPARR_F ")
 	assert.Empty(t, r.stderr)
 	entries, err := os.ReadDir(staging)
 	require.NoError(t, err)
