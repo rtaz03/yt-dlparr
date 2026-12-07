@@ -1,3 +1,6 @@
 - path: web/src/components/form/download-form.tsx
   text: https://www.youtube.com/watch?v=…
   reason: an example URL, the same in every language
+- path: web/src/test-fakes.ts
+  text: Error
+  reason: the title of a fake problem response, never shown

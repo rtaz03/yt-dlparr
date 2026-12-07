@@ -15,3 +15,21 @@ export function notify(name: string, onClick: () => void) {
   toast(i18n._(msg`Saved ${name}.`));
   toast(name, { action: { label: i18n._(msg`Undo`), onClick } });
 }
+
+export function Calm({ open, name }: { open: boolean; name: string }) {
+  return (
+    <div>
+      <button
+        type="button"
+        aria-label={
+          open ? t`Hide it` : t`Show it`
+        }
+      />
+      <button title={name ? name : t`Unnamed`} />
+      <button aria-label={labelFor("x")} />
+    </div>
+  );
+}
+
+export const labels = [{ title: t`Object title`, description: name }];
+const placeholder = "CSP_NONCE";

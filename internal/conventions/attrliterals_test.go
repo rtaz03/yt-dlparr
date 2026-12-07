@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,13 +28,63 @@ func loadAttrAllowlist(t *testing.T, path string) []allowedLiteral {
 
 const quotedLiteral = "(?:\"([^\"]*)\"|'([^']*)'|`([^`]*)`)"
 
+const attrNames = "aria-label|aria-valuetext|aria-description|aria-roledescription|title|placeholder|alt"
+
 var (
-	attrLiteral   = regexp.MustCompile(`(?:^|\s)(aria-label|aria-valuetext|aria-description|aria-roledescription|title|placeholder|alt)=(?:"([^"]*)"|'([^']*)'|\{\s*` + quotedLiteral + `\s*\})`)
+	attrLiteral   = regexp.MustCompile(`(?:^|\s)(` + attrNames + `)=\s*(?:"([^"]*)"|'([^']*)'|\{\s*` + quotedLiteral + `\s*\})`)
+	attrExpr      = regexp.MustCompile(`(?:^|\s)(` + attrNames + `)=\s*\{`)
+	branchLiteral = regexp.MustCompile(`(?:\?\?|&&|\|\||\?|:)\s*` + quotedLiteral)
 	toastLiteral  = regexp.MustCompile(`\b(toast)(?:\.\w+)?\(\s*` + quotedLiteral)
-	labelLiteral  = regexp.MustCompile(`\b(label):\s*` + quotedLiteral)
+	fieldLiteral  = regexp.MustCompile(`\b(label|title|description):\s*` + quotedLiteral)
 	interpolation = regexp.MustCompile(`\$\{[^}]*\}`)
 	anyLetter     = regexp.MustCompile(`\pL`)
 )
+
+type literalHit struct {
+	kind   string
+	text   string
+	offset int
+}
+
+func braceBody(src string, open int) string {
+	depth := 0
+	for i := open; i < len(src); i++ {
+		switch src[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return src[open+1 : i]
+			}
+		}
+	}
+	return src[open+1:]
+}
+
+func literalHits(src string) []literalHit {
+	var hits []literalHit
+	for _, re := range []*regexp.Regexp{attrLiteral, toastLiteral, fieldLiteral} {
+		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
+			var groups []string
+			for g := 2; g*2 < len(m); g++ {
+				if m[g*2] >= 0 {
+					groups = append(groups, src[m[g*2]:m[g*2+1]])
+				}
+			}
+			hits = append(hits, literalHit{kind: src[m[2]:m[3]], text: literalText(groups), offset: m[2]})
+		}
+	}
+	for _, m := range attrExpr.FindAllStringSubmatchIndex(src, -1) {
+		open := m[1] - 1
+		body := braceBody(src, open)
+		for _, b := range branchLiteral.FindAllStringSubmatch(body, -1) {
+			hits = append(hits, literalHit{kind: src[m[2]:m[3]], text: literalText(b[1:]), offset: m[2]})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b literalHit) int { return a.offset - b.offset })
+	return hits
+}
 
 func literalText(groups []string) string {
 	for _, g := range groups {
@@ -63,16 +114,12 @@ func attrLiteralViolations(t *testing.T, root string, allow []allowedLiteral) (b
 		return false
 	}
 	for _, rel := range walkFiles(t, root, isWebSource) {
-		for i, line := range strings.Split(string(readFile(t, root, rel)), "\n") {
-			for _, re := range []*regexp.Regexp{attrLiteral, toastLiteral, labelLiteral} {
-				for _, m := range re.FindAllStringSubmatch(line, -1) {
-					text := literalText(m[2:])
-					if !anyLetter.MatchString(interpolation.ReplaceAllString(text, "")) || allowed(rel, text) {
-						continue
-					}
-					bad = append(bad, fmt.Sprintf("%s:%d: %s %q", rel, i+1, m[1], text))
-				}
+		src := string(readFile(t, root, rel))
+		for _, h := range literalHits(src) {
+			if !anyLetter.MatchString(interpolation.ReplaceAllString(h.text, "")) || allowed(rel, h.text) {
+				continue
 			}
+			bad = append(bad, fmt.Sprintf("%s:%d: %s %q", rel, 1+strings.Count(src[:h.offset], "\n"), h.kind, h.text))
 		}
 	}
 	for i, a := range allow {
@@ -102,6 +149,15 @@ func TestAttrLiteralCheckCatchesFixture(t *testing.T) {
 		`web/src/bad.tsx:15: toast "Saved the file."`,
 		`web/src/bad.tsx:16: toast "Couldn't save ${name}."`,
 		`web/src/bad.tsx:17: label "Undo"`,
+		`web/src/bad.tsx:25: aria-label "Split across lines"`,
+		`web/src/bad.tsx:30: title "Template on its own line"`,
+		`web/src/bad.tsx:34: aria-label "Wraps\n        inside the value"`,
+		`web/src/bad.tsx:36: aria-label "Hide it"`,
+		`web/src/bad.tsx:36: aria-label "Show it"`,
+		`web/src/bad.tsx:37: title "Named only"`,
+		`web/src/bad.tsx:38: title "Fallback"`,
+		`web/src/bad.tsx:44: title "Object title"`,
+		`web/src/bad.tsx:45: description "Object description"`,
 	}, bad)
 	assert.Equal(t, []string{"web/src/gone.tsx: Gone"}, stale)
 }
