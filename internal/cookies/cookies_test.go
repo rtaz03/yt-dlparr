@@ -157,3 +157,26 @@ func TestJarSweep(t *testing.T) {
 func TestJarSweepMissingFolder(t *testing.T) {
 	assert.NoError(t, cookies.Jar{Dir: filepath.Join(t.TempDir(), "absent")}.Sweep())
 }
+
+func TestJarErrorsNameNoPath(t *testing.T) {
+	base := t.TempDir()
+	jar := cookies.Jar{Dir: filepath.Join(base, "cookies")}
+	require.NoError(t, jar.Write("job-1", "first"))
+	writeErr := jar.Write("job-1", "second")
+	require.ErrorIs(t, writeErr, os.ErrExist)
+
+	require.NoError(t, os.Mkdir(filepath.Join(jar.Dir, "job-2.txt"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(jar.Dir, "job-2.txt", "inside"), []byte("x"), 0o600))
+	removeErr := jar.Remove("job-2")
+	require.Error(t, removeErr)
+
+	blocked := cookies.Jar{Dir: filepath.Join(base, "file", "cookies")}
+	require.NoError(t, os.WriteFile(filepath.Join(base, "file"), []byte("x"), 0o600))
+	folderErr := blocked.Write("job-3", "x")
+	require.Error(t, folderErr)
+
+	for _, err := range []error{writeErr, removeErr, folderErr} {
+		assert.NotContains(t, err.Error(), base)
+		assert.Contains(t, err.Error(), "<cookies>")
+	}
+}

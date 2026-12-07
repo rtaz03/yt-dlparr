@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
@@ -12,6 +13,8 @@ import (
 const (
 	dirMode  = 0o700
 	fileMode = 0o600
+
+	placeholder = "<cookies>"
 )
 
 type Jar struct {
@@ -29,7 +32,60 @@ func (j Jar) safePath(jobID string) (string, error) {
 	return pathsafe.Join(j.Dir, jobID+".txt")
 }
 
+type pathlessError struct {
+	msg   string
+	cause error
+}
+
+func (e pathlessError) Error() string { return e.msg }
+
+func (e pathlessError) Unwrap() error { return e.cause }
+
+func (j Jar) hidePaths(err error) error {
+	if err == nil {
+		return nil
+	}
+	var paths []string
+	causes := collectPaths(err, &paths)
+	msg := err.Error()
+	if j.Dir != "" {
+		msg = strings.ReplaceAll(msg, j.Dir, placeholder)
+	}
+	for _, p := range paths {
+		if p != "" {
+			msg = strings.ReplaceAll(msg, p, placeholder)
+		}
+	}
+	return pathlessError{msg: msg, cause: errors.Join(causes...)}
+}
+
+func collectPaths(err error, paths *[]string) []error {
+	if pe, ok := err.(*fs.PathError); ok { //nolint:errorlint // walks the tree itself to reach every path
+		*paths = append(*paths, pe.Path)
+		return []error{pe.Err}
+	}
+	if le, ok := err.(*os.LinkError); ok { //nolint:errorlint // walks the tree itself to reach every path
+		*paths = append(*paths, le.Old, le.New)
+		return []error{le.Err}
+	}
+	switch u := err.(type) { //nolint:errorlint // walks the tree itself to reach every path
+	case interface{ Unwrap() []error }:
+		var out []error
+		for _, e := range u.Unwrap() {
+			out = append(out, collectPaths(e, paths)...)
+		}
+		return out
+	case interface{ Unwrap() error }:
+		return collectPaths(u.Unwrap(), paths)
+	}
+	return []error{err}
+}
+
 func (j Jar) Write(jobID, text string) error {
+	return j.hidePaths(j.write(jobID, text))
+}
+
+func (j Jar) write(jobID, text string) error {
 	path, err := j.safePath(jobID)
 	if err != nil {
 		return err
@@ -56,6 +112,10 @@ func (j Jar) Write(jobID, text string) error {
 }
 
 func (j Jar) Remove(jobID string) error {
+	return j.hidePaths(j.remove(jobID))
+}
+
+func (j Jar) remove(jobID string) error {
 	path, err := j.safePath(jobID)
 	if err != nil {
 		return err
@@ -67,6 +127,10 @@ func (j Jar) Remove(jobID string) error {
 }
 
 func (j Jar) Sweep() error {
+	return j.hidePaths(j.sweep())
+}
+
+func (j Jar) sweep() error {
 	if err := os.RemoveAll(j.Dir); err != nil {
 		return fmt.Errorf("sweep cookies folder: %w", err)
 	}
