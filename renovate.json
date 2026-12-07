@@ -25,6 +25,26 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+YTDLP_VERSION=(?<currentValue>\\S+)\\s+YTDLP_SHA256_MACOS=\\S+\\s+(?<replaceString>YTDLP_SHA256_LINUX=(?<currentDigest>[a-f0-9]{64}))",
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+YTDLP_VERSION=(?<currentValue>\\S+)\\s+YTDLP_SHA256_MACOS=\\S+\\s+YTDLP_SHA256_LINUX=\\S+\\s+(?<replaceString>YTDLP_SHA256_LINUX_AARCH64=(?<currentDigest>[a-f0-9]{64}))"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The QEMU binfmt image setup-qemu-action installs, pinned by tag and digest",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "image: (?<depName>tonistiigi/binfmt):(?<currentValue>qemu-v[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The BuildKit image setup-buildx-action runs, pinned by tag and digest",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "image=(?<depName>moby/buildkit):(?<currentValue>v[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ],
   "packageRules": [
@@ -44,13 +64,15 @@
       "description": "yt-dlp in its own PR, Dockerfile and fixture recorder together",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["yt-dlp/yt-dlp"],
-      "groupName": "yt-dlp"
+      "groupName": "yt-dlp",
+      "minimumReleaseAge": "3 days"
     },
     {
       "description": "Deno in its own PR",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["denoland/deno"],
-      "groupName": "Deno"
+      "groupName": "Deno",
+      "minimumReleaseAge": "3 days"
     }
   ]
 }

@@ -13,16 +13,28 @@ concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# One metadata configuration for every job, so the version baked into the
+# image and the tags published for it come from the same rules.
+# latest=auto adds latest on v* tags only.
 env:
   IMAGE: ghcr.io/rtaz03/yt-dlparr
   PLATFORMS: linux/amd64,linux/arm64
+  META_TAGS: |
+    type=semver,pattern={{version}}
+    type=semver,pattern={{major}}.{{minor}}
+    type=edge,branch=main
+    type=sha
+  META_FLAVOR: |
+    latest=auto
 
-# smoke builds both platforms without pushing and smoke-tests amd64: the probes
-# on every run, plus real downloads on tags and manual runs, so a network
-# failure blocks a release but never a merge. publish pushes edge and
-# sha-<short> from main, and the semver tags plus latest from v* tags.
+# PRs and manual runs: test builds both platforms without pushing, smoke-tests
+# amd64 (with downloads on manual runs) and starts arm64 under QEMU.
+# Pushes promote one build: build pushes it by digest only, smoke pulls that
+# digest and tests it (with downloads on tags, so a network failure blocks a
+# release but never a merge), and publish tags and attests the same digest.
 jobs:
-  smoke:
+  test:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -33,13 +45,19 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          tags: ${{ env.META_TAGS }}
+          flavor: ${{ env.META_FLAVOR }}
 
       - name: Check the Dockerfile
         run: docker buildx build --check .
@@ -50,6 +68,7 @@ jobs:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: false
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ github.sha }}
@@ -64,37 +83,81 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: yt-dlparr:smoke
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha
 
       - name: Smoke test the probes
-        if: github.ref_type != 'tag' && github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         run: scripts/smoke.sh yt-dlparr:smoke
 
       - name: Smoke test the probes and downloads
-        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         run: scripts/smoke.sh --full yt-dlparr:smoke
 
-  publish:
-    needs: smoke
+      - name: Load arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: yt-dlparr:smoke-arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+
+      # Under QEMU only start-up is checked; the amd64 smoke covers the rest.
+      - name: Start arm64 under QEMU
+        timeout-minutes: 5
+        run: |
+          docker run --pull never --detach --name arm64 --platform linux/arm64 \
+            --read-only --tmpfs /tmp:exec,mode=1777 --cap-drop ALL \
+            --security-opt no-new-privileges --publish 127.0.0.1:8080:8080 \
+            --tmpfs /data:uid=1000,gid=1000 \
+            --tmpfs /media/video:uid=1000,gid=1000 \
+            --tmpfs /media/audio:uid=1000,gid=1000 \
+            --env YTDLPARR_VIDEO_DIR=/media/video \
+            --env YTDLPARR_AUDIO_DIR=/media/audio \
+            yt-dlparr:smoke-arm64
+          for _ in $(seq 1 120); do
+            if curl -fsS --max-time 10 --connect-timeout 5 http://127.0.0.1:8080/livez; then
+              echo; echo "ok: arm64 answers /livez after ${SECONDS}s"
+              exit 0
+            fi
+            if [[ "$(docker inspect --format '{{.State.Running}}' arm64)" != true ]]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "FAIL: arm64 answers /livez" >&2
+          docker logs --tail 40 arm64 >&2
+          exit 1
+
+  build:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -102,27 +165,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # latest=auto adds latest on v* tags only.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=edge,branch=main
-            type=sha
-          flavor: |
-            latest=auto
+          tags: ${{ env.META_TAGS }}
+          flavor: ${{ env.META_FLAVOR }}
 
+      - name: Check the Dockerfile
+        run: docker buildx build --check .
+
+      # No tags: the digest is published only after smoke passes.
       - id: build
-        name: Build and push
+        name: Build and push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ env.PLATFORMS }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           build-args: |
@@ -131,9 +191,82 @@ jobs:
           provenance: mode=max
           sbom: true
           cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the amd64 image by digest
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          docker pull --platform linux/amd64 "${IMAGE}@${DIGEST}"
+          docker tag "${IMAGE}@${DIGEST}" yt-dlparr:smoke
+
+      - name: Smoke test the probes
+        if: github.ref_type != 'tag'
+        run: scripts/smoke.sh yt-dlparr:smoke
+
+      - name: Smoke test the probes and downloads
+        if: github.ref_type == 'tag'
+        run: scripts/smoke.sh --full yt-dlparr:smoke
+
+  # Tag publishes wait for the release environment's reviewers; main publishes use edge, which GitHub creates unprotected on first use.
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref_type == 'tag' && 'release' || 'edge' }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: ${{ env.META_TAGS }}
+          flavor: ${{ env.META_FLAVOR }}
+
+      # One source and no annotations, so the tags point at the smoked digest
+      # unchanged.
+      - name: Tag the smoked digest
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          mapfile -t tags < <(jq -r '.tags[] | "--tag=" + .' <<<"$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools create "${tags[@]}" "${IMAGE}@${DIGEST}"
+          docker buildx imagetools inspect "${IMAGE}@${DIGEST}"
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ needs.build.outputs.digest }}
           push-to-registry: true
