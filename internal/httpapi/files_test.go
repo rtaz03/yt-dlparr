@@ -200,3 +200,8 @@ func TestGetJobFileCapsOpenDownloads(t *testing.T) {
 		return h.get(fileURL).Code == http.StatusOK
 	}, 5*time.Second, 10*time.Millisecond)
 }
+
+func TestContentDispositionEncodesOnlyNonAttributeCharacters(t *testing.T) {
+	assert.Contains(t, contentDisposition("azAZ09"), "filename*=UTF-8''azAZ09")
+	assert.Contains(t, contentDisposition("@[`{/:"), "filename*=UTF-8''%40%5B`%7B%2F%3A")
+}

@@ -174,3 +174,13 @@ func TestEveryJobErrorCodeIsInTheSpec(t *testing.T) {
 		assert.True(t, api.ErrorCode(c).Valid(), "%s", c)
 	}
 }
+
+func TestValidationProblemWithoutFieldsSaysTheBodyIsNotAnObject(t *testing.T) {
+	p := validationProblem(t.Context(), nil)
+
+	assert.Nil(t, p.Fields)
+	assert.Equal(t, string(errNotObject), p.Detail)
+	named := validationProblem(t.Context(), map[string]string{"url": "x"})
+	assert.Equal(t, map[string]string{"url": "x"}, *named.Fields)
+	assert.Equal(t, string(errInvalidFields), named.Detail)
+}

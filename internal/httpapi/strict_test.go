@@ -437,3 +437,16 @@ func TestDeleteJobProblems(t *testing.T) {
 		})
 	}
 }
+
+func TestCookieFieldsKnowWhichSaveFoldersExist(t *testing.T) {
+	save := true
+	audioOnly := &strictServer{d: Deps{Info: Info{AudioDir: "/media/audio"}}}
+	videoOnly := &strictServer{d: Deps{Info: Info{VideoDir: "/media/video"}}}
+	video := ytdlp.Options{SaveToServer: &save}
+	audio := ytdlp.Options{AudioOnly: true, SaveToServer: &save}
+
+	assert.Contains(t, audioOnly.cookieFields("https://fixtures.invalid/video", video, nil), "saveToServer")
+	assert.NotContains(t, audioOnly.cookieFields("https://fixtures.invalid/audio", audio, nil), "saveToServer")
+	assert.NotContains(t, videoOnly.cookieFields("https://fixtures.invalid/video", video, nil), "saveToServer")
+	assert.Contains(t, videoOnly.cookieFields("https://fixtures.invalid/audio", audio, nil), "saveToServer")
+}

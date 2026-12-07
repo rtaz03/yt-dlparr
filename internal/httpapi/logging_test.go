@@ -163,3 +163,22 @@ func TestEventStreamsLogOpenAndCloseAtDebug(t *testing.T) {
 	assert.Equal(t, "0", closed[0].Attrs[logattr.Streams])
 	assert.True(t, strings.HasPrefix(accessLines(h.logs)[0].Attrs[logattr.Route], "GET /api/events"))
 }
+
+func TestAccessLogIsInfoFromStatus400AndDebugBelow(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		level  slog.Level
+	}{
+		{http.StatusNotModified, slog.LevelDebug},
+		{399, slog.LevelDebug},
+		{http.StatusBadRequest, slog.LevelInfo},
+	} {
+		logs := &testutil.LogCapture{}
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/jobs", nil)
+		logAccess(slog.New(logs), r, "GET /api/jobs", &recorder{status: tc.status}, time.Millisecond)
+
+		lines := accessLines(logs)
+		require.Len(t, lines, 1)
+		assert.Equal(t, tc.level, lines[0].Level, tc.status)
+	}
+}
