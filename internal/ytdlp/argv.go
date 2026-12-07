@@ -3,6 +3,7 @@ package ytdlp
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 type ArgvConfig struct {
@@ -13,7 +14,27 @@ type ArgvConfig struct {
 	RestrictFilenames bool
 	MaxFilesize       string
 	CookiesFile       string
+	Network           Network
 }
+
+type Network struct {
+	SocketTimeout       time.Duration
+	Retries             int
+	ExtractorRetries    int
+	FileAccessRetries   int
+	RetrySleepStart     time.Duration
+	RetrySleepMax       time.Duration
+	ConcurrentFragments int
+	LimitRate           string
+	Proxy               string
+}
+
+const (
+	proxyFlag = "--proxy="
+	redacted  = "<redacted>"
+)
+
+var retrySleepKinds = []string{"http", "fragment", "extractor"}
 
 const (
 	argDownloadTemplate    = `download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}`
@@ -32,6 +53,7 @@ func BuildArgv(c ArgvConfig, o Options, url string) []string {
 		"--paths=" + c.StagingDir,
 		"--output=" + c.Template,
 	}
+	a = append(a, networkFlags(c.Network)...)
 	if c.RestrictFilenames {
 		a = append(a, "--restrict-filenames")
 	}
@@ -48,6 +70,56 @@ func BuildArgv(c ArgvConfig, o Options, url string) []string {
 		a = append(a, "--cookies="+c.CookiesFile)
 	}
 	return append(a, "--", url)
+}
+
+func networkFlags(n Network) []string {
+	a := []string{
+		"--socket-timeout=" + seconds(n.SocketTimeout),
+		"--retries=" + strconv.Itoa(n.Retries),
+		"--fragment-retries=" + strconv.Itoa(n.Retries),
+		"--extractor-retries=" + strconv.Itoa(n.ExtractorRetries),
+		"--file-access-retries=" + strconv.Itoa(n.FileAccessRetries),
+	}
+	if n.RetrySleepStart > 0 {
+		for _, kind := range retrySleepKinds {
+			a = append(a, "--retry-sleep="+kind+":exp="+seconds(n.RetrySleepStart)+":"+seconds(n.RetrySleepMax))
+		}
+	}
+	a = append(a, "--concurrent-fragments="+strconv.Itoa(n.ConcurrentFragments), "--abort-on-unavailable-fragments")
+	if n.LimitRate != "" {
+		a = append(a, "--limit-rate="+n.LimitRate)
+	}
+	if n.Proxy != "" {
+		a = append(a, proxyFlag+n.Proxy)
+	}
+	return a
+}
+
+func seconds(d time.Duration) string {
+	return strconv.FormatFloat(d.Seconds(), 'f', -1, 64)
+}
+
+func RedactArgv(argv []string) []string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		if strings.HasPrefix(a, proxyFlag) {
+			a = proxyFlag + redacted
+		}
+		out[i] = a
+	}
+	return out
+}
+
+func proxyOf(argv []string) string {
+	for _, a := range argv {
+		if a == "--" {
+			break
+		}
+		if p, ok := strings.CutPrefix(a, proxyFlag); ok {
+			return p
+		}
+	}
+	return ""
 }
 
 func optionFlags(o Options) []string {

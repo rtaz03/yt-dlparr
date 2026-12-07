@@ -124,3 +124,12 @@ func TestJobWithABadIDIsAnError(t *testing.T) {
 	_, err := toJob(j)
 	require.Error(t, err)
 }
+
+func TestEveryJobErrorCodeIsInTheSpec(t *testing.T) {
+	for _, c := range []jobs.ErrorCode{
+		jobs.ErrorCodeYtdlp, jobs.ErrorCodeTimeout, jobs.ErrorCodeStorage,
+		jobs.ErrorCodeInterrupted, jobs.ErrorCodeCookiesLost, jobs.ErrorCodeStalled,
+	} {
+		assert.True(t, api.ErrorCode(c).Valid(), "%s", c)
+	}
+}

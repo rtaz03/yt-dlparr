@@ -88,25 +88,27 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 	}
 	staging := filepath.Join(e.dataDir, "staging")
 	m, err := jobs.New(t.Context(), jobs.Deps{
-		Runner:        ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
-		Stager:        files.Staging{Root: staging},
-		Publisher:     files.Publisher{DataDir: e.dataDir},
-		Store:         jobstore.NewMemory(),
-		Cookies:       cookies.Jar{Dir: filepath.Join(e.dataDir, "cookies")},
-		FreeSpace:     files.FreeSpace,
-		MaxQueued:     50,
-		JobTimeout:    time.Hour,
-		StagingTTL:    24 * time.Hour,
-		Logger:        logger,
-		DataDir:       e.dataDir,
-		VideoDir:      e.videoDir,
-		AudioDir:      e.audioDir,
-		VideoTemplate: "%(title)s [%(id)s].%(ext)s",
-		AudioTemplate: audioTemplate,
-		DenoPath:      filepath.Join(fakeDir, "deno"),
-		MaxConcurrent: 2,
-		Now:           ticks(),
-		NewID:         uuids(),
+		Runner:         ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
+		Stager:         files.Staging{Root: staging},
+		Publisher:      files.Publisher{DataDir: e.dataDir},
+		Store:          jobstore.NewMemory(),
+		Cookies:        cookies.Jar{Dir: filepath.Join(e.dataDir, "cookies")},
+		FreeSpace:      files.FreeSpace,
+		MaxQueued:      50,
+		JobTimeout:     time.Hour,
+		StagingTTL:     24 * time.Hour,
+		Logger:         logger,
+		DataDir:        e.dataDir,
+		VideoDir:       e.videoDir,
+		AudioDir:       e.audioDir,
+		VideoTemplate:  "%(title)s [%(id)s].%(ext)s",
+		AudioTemplate:  audioTemplate,
+		DenoPath:       filepath.Join(fakeDir, "deno"),
+		MaxConcurrent:  2,
+		ExpiryInterval: time.Minute,
+		CrashAttempts:  3,
+		Now:            ticks(),
+		NewID:          uuids(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
@@ -120,6 +122,8 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 		Ready:        httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
 		Logger:       logger,
 		Now:          o.now,
+		Ping:         15 * time.Second,
+		RetryAfter:   5 * time.Second,
 	}))
 	srv.Config.ReadTimeout = o.readTimeout
 	srv.Start()

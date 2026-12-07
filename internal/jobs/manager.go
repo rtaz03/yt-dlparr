@@ -30,11 +30,8 @@ var (
 	errNoCookieJar  = errors.New("no cookie jar configured")
 
 	errPendingAtRelease = errors.New("jobs: store writes pending at a plain unlock")
-)
-
-const (
-	expiryInterval = time.Minute
-	maxAttempts    = 3
+	errNoExpiryInterval = errors.New("jobs: Deps.ExpiryInterval must be more than zero")
+	errNoCrashAttempts  = errors.New("jobs: Deps.CrashAttempts must be at least 1")
 )
 
 type ValidationError struct {
@@ -61,9 +58,14 @@ type Deps struct {
 	MaxConcurrent                int
 	MaxQueued                    int
 	JobTimeout                   time.Duration
+	StallTimeout                 time.Duration
 	StagingTTL                   time.Duration
 	MinFreeSpace                 uint64
 	MaxFilesize                  string
+	Network                      ytdlp.Network
+	ProgressThrottle             time.Duration
+	ExpiryInterval               time.Duration
+	CrashAttempts                int
 
 	Now       func() time.Time
 	NewID     func() string
@@ -80,6 +82,7 @@ type entry struct {
 	cancelRun    context.CancelFunc
 	cancelAsked  bool
 	timedOut     bool
+	stalled      bool
 	staged       uint64
 
 	writeMu sync.Mutex
@@ -110,6 +113,12 @@ type Manager struct {
 }
 
 func New(ctx context.Context, d Deps) (*Manager, error) {
+	if d.ExpiryInterval <= 0 {
+		return nil, errNoExpiryInterval
+	}
+	if d.CrashAttempts < 1 {
+		return nil, errNoCrashAttempts
+	}
 	if d.MaxConcurrent < 1 {
 		d.MaxConcurrent = 1
 	}
@@ -135,7 +144,7 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 	m.mu.Lock()
 	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context
 	m.unlock(ctx)
-	ticks, stop := d.Tick(expiryInterval)
+	ticks, stop := d.Tick(d.ExpiryInterval)
 	m.wg.Go(func() {
 		defer stop()
 		m.expireLoop(ctx, ticks)
@@ -433,7 +442,7 @@ func (m *Manager) dispatchLocked() {
 		e.rec.Phase = new(PhaseDownloading)
 		e.tracker = ytdlp.ProgressTracker{}
 		e.lastProgress = time.Time{}
-		e.cancelAsked, e.timedOut = false, false
+		e.cancelAsked, e.timedOut, e.stalled = false, false, false
 		runYtdlp, cancel := m.newRun(id)
 		e.cancelRun = cancel
 		m.putLocked(e)

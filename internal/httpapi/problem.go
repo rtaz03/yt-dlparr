@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
@@ -14,8 +16,6 @@ import (
 const (
 	typeBlank   = "about:blank"
 	typeMissing = "/problems/missing"
-
-	retryAfterSeconds = 5
 
 	logKeyErr    = "err"
 	logKeyMethod = "method"
@@ -42,6 +42,15 @@ func writeProblem(w http.ResponseWriter, status int, detail ytdlp.UserError) {
 	writeJSONProblem(w, status, problem(status, detail))
 }
 
+func writeUnavailable(w http.ResponseWriter, retryAfter time.Duration, detail ytdlp.UserError) {
+	w.Header().Set("Retry-After", strconv.Itoa(seconds(retryAfter)))
+	writeProblem(w, http.StatusServiceUnavailable, detail)
+}
+
+func seconds(d time.Duration) int {
+	return int(math.Ceil(d.Seconds()))
+}
+
 func writeJSONProblem(w http.ResponseWriter, status int, body any) {
 	b, err := json.Marshal(body)
 	if err != nil {
@@ -49,9 +58,6 @@ func writeJSONProblem(w http.ResponseWriter, status int, body any) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if status == http.StatusServiceUnavailable {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
-	}
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
 }

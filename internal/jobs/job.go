@@ -37,6 +37,7 @@ const (
 	ErrorCodeStorage     ErrorCode = "storage"
 	ErrorCodeInterrupted ErrorCode = "interrupted"
 	ErrorCodeCookiesLost ErrorCode = "cookies-lost"
+	ErrorCodeStalled     ErrorCode = "stalled"
 )
 
 type File struct {

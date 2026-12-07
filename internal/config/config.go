@@ -62,10 +62,11 @@ type Config struct {
 	MaxConcurrent     int
 	AllowedHosts      []string
 	MaxQueued         int
-	JobTimeout        time.Duration
-	StagingTTL        time.Duration
+	Timings           Timings
 	MinFreeSpace      uint64
 	MaxFilesize       string
+	LimitRate         string
+	Proxy             Secret
 	LogLevel          slog.Level
 }
 
@@ -156,16 +157,40 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_JOB_TIMEOUT", def: "6h", usage: "running time after which a job is killed",
+		env: "YTDLPARR_JOB_TIMEOUT", def: durationText(DefaultJobTimeout), usage: "running time after which a job is killed",
 		apply: func(c *Config, v string) (err error) {
-			c.JobTimeout, err = parseDuration(v)
+			c.Timings.JobTimeout, err = parseDuration(v)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_STAGING_TTL", def: "24h", usage: "how long a finished job and its unsaved file stay on the server",
+		env: "YTDLPARR_STALL_TIMEOUT", def: durationText(DefaultStallTimeout),
+		usage: "time without any yt-dlp output after which a job is killed (1m to the job timeout)",
 		apply: func(c *Config, v string) (err error) {
-			c.StagingTTL, err = parseDuration(v)
+			c.Timings.StallTimeout, err = parseDurationIn(v, minStallTimeout, 0)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_SOCKET_TIMEOUT", def: durationText(DefaultSocketTimeout),
+		usage: "passed to yt-dlp as --socket-timeout (1s to 10m)",
+		apply: func(c *Config, v string) (err error) {
+			c.Timings.SocketTimeout, err = parseDurationIn(v, minSocketTimeout, maxSocketTimeout)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_RETRIES", def: strconv.Itoa(DefaultRetries),
+		usage: "passed to yt-dlp as --retries and --fragment-retries (0 to 100)",
+		apply: func(c *Config, v string) (err error) {
+			c.Timings.Retries, err = parseIntIn(v, 0, maxRetries)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_STAGING_TTL", def: durationText(DefaultStagingTTL), usage: "how long a finished job and its unsaved file stay on the server",
+		apply: func(c *Config, v string) (err error) {
+			c.Timings.StagingTTL, err = parseDuration(v)
 			return err
 		},
 	},
@@ -185,6 +210,23 @@ var settings = []setting{
 			}
 			c.MaxFilesize = v
 			return nil
+		},
+	},
+	{
+		env: "YTDLPARR_LIMIT_RATE", usage: "passed to yt-dlp as --limit-rate in bytes per second, such as 500K or 5M; empty sets no limit",
+		apply: func(c *Config, v string) error {
+			if v != "" && !maxFilesizeRE.MatchString(v) {
+				return fmt.Errorf("%q %w", v, errNotMaxFilesize)
+			}
+			c.LimitRate = v
+			return nil
+		},
+	},
+	{
+		env: "YTDLPARR_PROXY", usage: "passed to yt-dlp as --proxy, such as socks5://host:1080; never logged; empty uses none",
+		apply: func(c *Config, v string) (err error) {
+			c.Proxy, err = parseProxy(v)
+			return err
 		},
 	},
 	{
@@ -284,7 +326,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%w %q", errUnexpectedArg, fs.Arg(0))
 	}
 
-	var c Config
+	c := Config{Timings: DefaultTimings()}
 	var errs []error
 	for i, s := range settings {
 		v := s.def
@@ -302,6 +344,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
+		return Config{}, err
+	}
+	if err := c.Timings.validate(); err != nil {
 		return Config{}, err
 	}
 	return c, nil

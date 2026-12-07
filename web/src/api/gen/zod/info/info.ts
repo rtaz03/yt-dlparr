@@ -30,6 +30,8 @@ export const getInfoResponseSaveFoldersAudioMin = 1;
 export const getInfoResponseLimitsMaxFilesizeRegExp = new RegExp('^\\d+[KMG]?$');
 export const getInfoResponseLimitsMaxQueuedMin = 1;
 
+export const getInfoResponseEventsRetryMsMin = 1;
+
 
 
 export const GetInfoResponse = zod.object({
@@ -48,6 +50,7 @@ export const GetInfoResponse = zod.object({
   "limits": zod.object({
   "maxFilesize": zod.string().regex(getInfoResponseLimitsMaxFilesizeRegExp).nullable().describe('yt-dlp\'s `--max-filesize`, or null for no limit.'),
   "maxQueued": zod.int().min(getInfoResponseLimitsMaxQueuedMin)
-})
+}),
+  "eventsRetryMs": zod.int().min(getInfoResponseEventsRetryMsMin).describe('How long a client waits before reopening an event stream the browser gave up on.')
 })
 

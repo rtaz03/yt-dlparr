@@ -91,7 +91,7 @@ export const ListJobsResponseItem = zod.object({
   "pass": zod.int().min(listJobsResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(listJobsResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
-  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -237,7 +237,7 @@ export const CreateJobResponse = zod.object({
   "pass": zod.int().min(createJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(createJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
-  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -337,7 +337,7 @@ export const GetJobResponse = zod.object({
   "pass": zod.int().min(getJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(getJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
-  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),
@@ -446,7 +446,7 @@ export const CancelJobResponse = zod.object({
   "pass": zod.int().min(cancelJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(cancelJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
-  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
+  "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "startedAt": zod.iso.datetime({"offset":true}).nullable(),
   "finishedAt": zod.iso.datetime({"offset":true}).nullable(),

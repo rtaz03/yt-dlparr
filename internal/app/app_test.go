@@ -14,6 +14,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/config"
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
 type runResult struct {
@@ -140,9 +143,11 @@ func TestChildEnvKeepsOnlyTheMinimalVariables(t *testing.T) {
 }
 
 func TestHTTPServerTimeouts(t *testing.T) {
-	srv := newHTTPServer(t.Context(), http.NotFoundHandler(), slog.New(slog.DiscardHandler))
+	timings := config.DefaultTimings()
+	timings.ReadTimeout = 31 * time.Second
+	srv := newHTTPServer(t.Context(), http.NotFoundHandler(), slog.New(slog.DiscardHandler), timings)
 	assert.Equal(t, 10*time.Second, srv.ReadHeaderTimeout)
-	assert.Equal(t, 30*time.Second, srv.ReadTimeout)
+	assert.Equal(t, 31*time.Second, srv.ReadTimeout)
 	assert.Equal(t, 60*time.Second, srv.WriteTimeout)
 	assert.Equal(t, 120*time.Second, srv.IdleTimeout)
 	assert.NotNil(t, srv.Handler)
@@ -154,4 +159,37 @@ func TestHTTPServerTimeouts(t *testing.T) {
 func TestCommitPrefersTheLinkerValue(t *testing.T) {
 	assert.Equal(t, "abc123", commitOf("abc123"))
 	assert.Equal(t, vcsRevision(), commitOf(""))
+}
+
+func TestNetworkComesFromConfig(t *testing.T) {
+	cfg, err := config.Load(nil, func(k string) string {
+		return map[string]string{
+			"YTDLPARR_ALLOWED_HOSTS": "*",
+			"YTDLPARR_PROXY":         "socks5://user:pw@proxy.lan:1080",
+			"YTDLPARR_LIMIT_RATE":    "5M",
+		}[k]
+	})
+	require.NoError(t, err)
+	assert.Equal(t, ytdlp.Network{
+		SocketTimeout: 20 * time.Second, Retries: 10, ExtractorRetries: 3, FileAccessRetries: 3,
+		RetrySleepStart: time.Second, RetrySleepMax: 30 * time.Second, ConcurrentFragments: 1,
+		LimitRate: "5M", Proxy: "socks5://user:pw@proxy.lan:1080",
+	}, network(cfg), "the defaults match internal/ytdlp/integration/argv_recorder_test.go and scripts/record-fixtures.sh")
+}
+
+func TestStartupNeverLogsTheProxy(t *testing.T) {
+	const sentinel = "SENTINEL-proxy-pw-51b0"
+	for _, proxy := range []string{
+		"http://user:" + sentinel + "@proxy.lan:3128",
+		"ftp://user:" + sentinel + "@proxy.lan",
+	} {
+		r := runWith(t, []string{"--log-level=debug"}, map[string]string{
+			"YTDLPARR_ALLOWED_HOSTS": "*",
+			"YTDLPARR_DATA_DIR":      t.TempDir(),
+			"YTDLPARR_PROXY":         proxy,
+		}, nil)
+		assert.NotZero(t, r.code)
+		assert.NotEmpty(t, r.logs)
+		assert.NotContains(t, r.logs, sentinel)
+	}
 }

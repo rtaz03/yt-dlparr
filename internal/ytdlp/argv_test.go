@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,13 +17,33 @@ const (
 	testURL             = "https://www.youtube.com/watch?v=almHxrDJeuE"
 )
 
+func testNetwork() Network {
+	return Network{
+		SocketTimeout:       20 * time.Second,
+		Retries:             10,
+		ExtractorRetries:    3,
+		FileAccessRetries:   3,
+		RetrySleepStart:     time.Second,
+		RetrySleepMax:       30 * time.Second,
+		ConcurrentFragments: 1,
+	}
+}
+
 func testArgvConfig() ArgvConfig {
 	return ArgvConfig{
 		StagingDir: "/data/staging/JOB",
 		CacheDir:   "/data/cache/yt-dlp",
 		DenoPath:   "/usr/local/bin/deno",
 		Template:   "%(title)s [%(id)s].%(ext)s",
+		Network:    testNetwork(),
 	}
+}
+
+var defaultNetworkFlags = []string{
+	"--socket-timeout=20", "--retries=10", "--fragment-retries=10",
+	"--extractor-retries=3", "--file-access-retries=3",
+	"--retry-sleep=http:exp=1:30", "--retry-sleep=fragment:exp=1:30", "--retry-sleep=extractor:exp=1:30",
+	"--concurrent-fragments=1", "--abort-on-unavailable-fragments",
 }
 
 var commonHead = []string{
@@ -33,6 +54,10 @@ var commonHead = []string{
 	"--js-runtimes=deno:/usr/local/bin/deno",
 	"--paths=/data/staging/JOB",
 	"--output=%(title)s [%(id)s].%(ext)s",
+	"--socket-timeout=20", "--retries=10", "--fragment-retries=10",
+	"--extractor-retries=3", "--file-access-retries=3",
+	"--retry-sleep=http:exp=1:30", "--retry-sleep=fragment:exp=1:30", "--retry-sleep=extractor:exp=1:30",
+	"--concurrent-fragments=1", "--abort-on-unavailable-fragments",
 }
 
 var commonTail = []string{progressTemplate, postprocessTemplate, printFile}
@@ -55,6 +80,71 @@ func TestArgvGoldenDefaultAudio(t *testing.T) {
 		"--", testURL,
 	})
 	assertArgv(t, got, want)
+}
+
+func TestArgvNetwork(t *testing.T) {
+	head := slices.Clone(commonHead[:len(commonHead)-len(defaultNetworkFlags)])
+	tail := joinArgv(commonTail, []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--", testURL})
+	cases := []struct {
+		name string
+		net  func(*Network)
+		want []string
+	}{
+		{name: "defaults", want: defaultNetworkFlags},
+		{
+			name: "fractional seconds and no retries",
+			net: func(n *Network) {
+				n.SocketTimeout = 1500 * time.Millisecond
+				n.Retries = 0
+				n.RetrySleepStart = 500 * time.Millisecond
+				n.RetrySleepMax = 10 * time.Minute
+			},
+			want: []string{
+				"--socket-timeout=1.5", "--retries=0", "--fragment-retries=0",
+				"--extractor-retries=3", "--file-access-retries=3",
+				"--retry-sleep=http:exp=0.5:600", "--retry-sleep=fragment:exp=0.5:600", "--retry-sleep=extractor:exp=0.5:600",
+				"--concurrent-fragments=1", "--abort-on-unavailable-fragments",
+			},
+		},
+		{
+			name: "no retry sleep",
+			net:  func(n *Network) { n.RetrySleepStart = 0 },
+			want: []string{
+				"--socket-timeout=20", "--retries=10", "--fragment-retries=10",
+				"--extractor-retries=3", "--file-access-retries=3",
+				"--concurrent-fragments=1", "--abort-on-unavailable-fragments",
+			},
+		},
+		{
+			name: "rate limit and proxy",
+			net: func(n *Network) {
+				n.LimitRate = "5M"
+				n.Proxy = "socks5://user:pw@proxy.lan:1080"
+			},
+			want: append(slices.Clone(defaultNetworkFlags), "--limit-rate=5M", "--proxy=socks5://user:pw@proxy.lan:1080"),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := testArgvConfig()
+			if tc.net != nil {
+				tc.net(&c.Network)
+			}
+			got := BuildArgv(c, Options{AudioOnly: true}, testURL)
+			assertArgv(t, got, joinArgv(head, tc.want, tail))
+		})
+	}
+}
+
+func TestRedactArgv(t *testing.T) {
+	c := testArgvConfig()
+	c.Network.Proxy = "http://user:SENTINEL-pw@proxy.lan:3128"
+	argv := BuildArgv(c, Options{AudioOnly: true}, testURL)
+	got := RedactArgv(argv)
+	assert.Contains(t, got, "--proxy=<redacted>")
+	assert.NotContains(t, strings.Join(got, " "), "SENTINEL-pw")
+	assert.Contains(t, strings.Join(argv, " "), "SENTINEL-pw", "the argv itself is unchanged")
+	assert.Len(t, got, len(argv))
 }
 
 func TestArgvOptions(t *testing.T) {

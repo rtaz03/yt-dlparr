@@ -46,7 +46,7 @@ func (s *strictServer) Readyz(ctx context.Context, req api.ReadyzRequestObject) 
 	}
 	if !ok {
 		b.WriteString("readyz check failed\n")
-		return api.Readyz503TextResponse{ProbeNotReadyTextResponse: notReady(b.String())}, nil
+		return api.Readyz503TextResponse{ProbeNotReadyTextResponse: s.notReady(b.String())}, nil
 	}
 	if req.Params.Verbose == nil {
 		return api.Readyz200TextResponse("ok"), nil
@@ -63,7 +63,7 @@ func (s *strictServer) ReadyzCheck(ctx context.Context, req api.ReadyzCheckReque
 		r := checkResult{name: rc.Name, err: rc.Check(ctx)}
 		switch {
 		case r.failed():
-			return api.ReadyzCheck503TextResponse{ProbeNotReadyTextResponse: notReady(r.line())}, nil
+			return api.ReadyzCheck503TextResponse{ProbeNotReadyTextResponse: s.notReady(r.line())}, nil
 		case req.Params.Verbose != nil:
 			return api.ReadyzCheck200TextResponse(r.line()), nil
 		default:
@@ -73,6 +73,6 @@ func (s *strictServer) ReadyzCheck(ctx context.Context, req api.ReadyzCheckReque
 	return api.ReadyzCheck404TextResponse(string(errNoSuchCheck)), nil
 }
 
-func notReady(body string) api.ProbeNotReadyTextResponse {
-	return api.ProbeNotReadyTextResponse{Body: body, Headers: api.ProbeNotReadyResponseHeaders{RetryAfter: new(retryAfterSeconds)}}
+func (s *strictServer) notReady(body string) api.ProbeNotReadyTextResponse {
+	return api.ProbeNotReadyTextResponse{Body: body, Headers: api.ProbeNotReadyResponseHeaders{RetryAfter: new(seconds(s.d.RetryAfter))}}
 }

@@ -25,8 +25,6 @@ type Tools struct {
 	YtDlpVersion, FfmpegVersion, DenoVersion string
 }
 
-var versionTimeout = 30 * time.Second
-
 func Check(
 	ctx context.Context,
 	c Config,
@@ -69,7 +67,7 @@ func Check(
 		{"ffmpeg", []string{"-version"}, &t.Ffmpeg, &t.FfmpegVersion},
 		{"deno", []string{"--version"}, &t.Deno, &t.DenoVersion},
 	} {
-		path, v, err := checkTool(ctx, b.name, b.args, lookPath, version)
+		path, v, err := checkTool(ctx, b.name, b.args, c.Timings.VersionCheck, lookPath, version)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -135,6 +133,7 @@ func checkTool(
 	ctx context.Context,
 	name string,
 	args []string,
+	timeout time.Duration,
 	lookPath func(string) (string, error),
 	version func(ctx context.Context, bin string, args ...string) (string, error),
 ) (path, firstLine string, err error) {
@@ -145,7 +144,7 @@ func checkTool(
 	if p, err = filepath.Abs(p); err != nil {
 		return "", "", fmt.Errorf("%s: %w", name, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out, err := version(ctx, p, args...)
 	if err != nil {

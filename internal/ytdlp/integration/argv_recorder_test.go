@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -34,6 +35,10 @@ func TestArgvMatchesRecorder(t *testing.T) {
 				CacheDir:   "S/cache/yt-dlp",
 				DenoPath:   "DENO",
 				Template:   "%(title)s [%(id)s].%(ext)s",
+				Network: ytdlp.Network{
+					SocketTimeout: 20 * time.Second, Retries: 10, ExtractorRetries: 3, FileAccessRetries: 3,
+					RetrySleepStart: time.Second, RetrySleepMax: 30 * time.Second, ConcurrentFragments: 1,
+				},
 			}, o, testURL)
 			require.Equal(t, []string{"--", testURL}, want[len(want)-2:])
 			require.Equal(t, want[:len(want)-2], got)

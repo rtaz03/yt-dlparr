@@ -28,10 +28,13 @@ export type EventHandlers = {
 
 export type ConnectOptions = {
   create?: (url: string) => EventSourceLike;
-  retryMs?: number;
+  /** The wait before a new stream, read each time one drops. */
+  retryMs?: () => number;
 };
 
 const eventsURL = "/api/events";
+/** The wait until /api/info's `eventsRetryMs` arrives. */
+export const defaultRetryMs = 3000;
 const closed = 2;
 
 function parse(data: unknown): unknown {
@@ -69,7 +72,7 @@ export function connectEvents(
   const create =
     options.create ??
     ((url: string) => new EventSource(url) as EventSourceLike);
-  const retryMs = options.retryMs ?? 3000;
+  const retryMs = options.retryMs ?? (() => defaultRetryMs);
   let source: EventSourceLike | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -81,7 +84,7 @@ export function connectEvents(
     es.onerror = () => {
       if (es.readyState !== closed || stopped) return;
       es.close();
-      timer = setTimeout(open, retryMs);
+      timer = setTimeout(open, retryMs());
     };
     for (const type of ["job", "progress", "job-removed"]) {
       es.addEventListener(type, (e) => {

@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useDocumentTitle } from "usehooks-ts";
-import { getInfo } from "@/api/client.ts";
+import { getInfo, type Info } from "@/api/client.ts";
 import { DownloadsPanel } from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { Header, type Versions } from "@/components/header.tsx";
@@ -31,16 +31,16 @@ import { useLoadOnce } from "@/lib/use-load-once.ts";
 const appName = "yt-dlparr";
 
 export default function App() {
+  const [info] = useLoadOnce(getInfo);
   return (
-    <JobsProvider>
-      <Shell />
+    <JobsProvider eventsRetryMs={info?.eventsRetryMs}>
+      <Shell info={info} />
     </JobsProvider>
   );
 }
 
-function Shell() {
+function Shell({ info }: { info: Info | undefined }) {
   const panelId = useId();
-  const [info] = useLoadOnce(getInfo);
   const [today] = useState(() => new Date());
   const [panelOpen, setPanelOpen] = useState(false);
   const downloadsButton = useRef<HTMLButtonElement>(null);

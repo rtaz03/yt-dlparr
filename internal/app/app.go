@@ -27,13 +27,6 @@ import (
 )
 
 const (
-	readHeaderTimeout = 10 * time.Second
-	readTimeout       = 30 * time.Second
-	writeTimeout      = 60 * time.Second
-	idleTimeout       = 120 * time.Second
-	shutdownTimeout   = 9 * time.Second
-	folderCheckEvery  = 30 * time.Second
-
 	logKeyErr     = "err"
 	logKeySetting = "setting"
 	logKeyAddr    = "addr"
@@ -150,8 +143,9 @@ func jarFor(cfg config.Config) cookies.Jar {
 func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, store *jobstore.JSONL) int {
 	var started, stopping atomic.Bool
 	staging := filepath.Join(cfg.DataDir, "staging")
+	t := cfg.Timings
 	manager, err := jobs.New(ctx, jobs.Deps{
-		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv), Log: e.Log},
+		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv), KillGrace: t.KillGrace, Log: e.Log},
 		Stager:            files.Staging{Root: staging},
 		Publisher:         files.Publisher{DataDir: cfg.DataDir},
 		Store:             store,
@@ -166,10 +160,15 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		DenoPath:          tools.Deno,
 		MaxConcurrent:     cfg.MaxConcurrent,
 		MaxQueued:         cfg.MaxQueued,
-		JobTimeout:        cfg.JobTimeout,
-		StagingTTL:        cfg.StagingTTL,
+		JobTimeout:        t.JobTimeout,
+		StallTimeout:      t.StallTimeout,
+		StagingTTL:        t.StagingTTL,
 		MinFreeSpace:      cfg.MinFreeSpace,
 		MaxFilesize:       cfg.MaxFilesize,
+		Network:           network(cfg),
+		ProgressThrottle:  t.ProgressThrottle,
+		ExpiryInterval:    t.ExpiryInterval,
+		CrashAttempts:     t.CrashAttempts,
 		Now:               time.Now,
 		NewID:             newUUID,
 		Logger:            e.Log,
@@ -186,7 +185,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		},
 		probe: config.CheckFolder,
 		now:   time.Now,
-		every: folderCheckEvery,
+		every: t.FolderCheck,
 		log:   e.Log,
 	}
 	handler := httpapi.New(httpapi.Deps{
@@ -196,6 +195,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 			YtDlp: tools.YtDlpVersion, Ffmpeg: tools.FfmpegVersion, Deno: tools.DenoVersion,
 			VideoDir: cfg.VideoDir, AudioDir: cfg.AudioDir,
 			MaxQueued: cfg.MaxQueued, MaxFilesize: cfg.MaxFilesize,
+			EventsRetry: t.EventsRetry,
 		},
 		UI:           web.FS(),
 		AllowedHosts: cfg.AllowedHosts,
@@ -207,15 +207,17 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 			{Name: "folders", Check: folders.check},
 			{Name: "job-store", Check: store.CheckWrites},
 		},
-		Logger: e.Log,
-		Now:    time.Now,
+		Logger:     e.Log,
+		Now:        time.Now,
+		Ping:       t.Ping,
+		RetryAfter: t.RetryAfter,
 	})
 
-	srv := newHTTPServer(ctx, handler, e.Log)
+	srv := newHTTPServer(ctx, handler, e.Log, t)
 	ln, err := e.Listen(ctx, ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
 		e.Log.ErrorContext(ctx, "listen failed", slog.Any(logKeyErr, err))
-		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), t.Shutdown)
 		defer cancel()
 		if err := manager.Shutdown(shutdownCtx); err != nil {
 			e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
@@ -237,7 +239,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	}
 	stopping.Store(true)
 
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), t.Shutdown)
 	defer cancel()
 	if err := manager.Shutdown(shutdownCtx); err != nil {
 		e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
@@ -255,15 +257,30 @@ func listenTCP(ctx context.Context, address string) (net.Listener, error) {
 	return (&net.ListenConfig{}).Listen(ctx, "tcp", address)
 }
 
-func newHTTPServer(ctx context.Context, handler http.Handler, log *slog.Logger) *http.Server {
+func newHTTPServer(ctx context.Context, handler http.Handler, log *slog.Logger, t config.Timings) *http.Server {
 	return &http.Server{
 		Handler:           handler,
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
+		ReadHeaderTimeout: t.ReadHeaderTimeout,
+		ReadTimeout:       t.ReadTimeout,
+		WriteTimeout:      t.WriteTimeout,
+		IdleTimeout:       t.IdleTimeout,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
+	}
+}
+
+func network(cfg config.Config) ytdlp.Network {
+	t := cfg.Timings
+	return ytdlp.Network{
+		SocketTimeout:       t.SocketTimeout,
+		Retries:             t.Retries,
+		ExtractorRetries:    t.ExtractorRetries,
+		FileAccessRetries:   t.FileAccessRetries,
+		RetrySleepStart:     t.RetrySleepStart,
+		RetrySleepMax:       t.RetrySleepMax,
+		ConcurrentFragments: t.ConcurrentFragments,
+		LimitRate:           cfg.LimitRate,
+		Proxy:               cfg.Proxy.Reveal(),
 	}
 }
 

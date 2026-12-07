@@ -162,6 +162,16 @@ func (listFailingStore) List(context.Context) ([]jobs.Record, error) {
 }
 
 func TestNewFailsWhenTheStoreCannotList(t *testing.T) {
-	_, err := jobs.New(t.Context(), jobs.Deps{Store: listFailingStore{}, Now: newClock().Now})
+	_, err := jobs.New(t.Context(), jobs.Deps{Store: listFailingStore{}, Now: newClock().Now, ExpiryInterval: time.Minute, CrashAttempts: 3})
 	require.ErrorContains(t, err, "disk on fire")
+}
+
+func TestNewNeedsTheExpiryIntervalAndCrashAttempts(t *testing.T) {
+	for name, d := range map[string]jobs.Deps{
+		"no expiry interval": {Store: jobstore.NewMemory(), Now: newClock().Now, CrashAttempts: 3},
+		"no crash attempts":  {Store: jobstore.NewMemory(), Now: newClock().Now, ExpiryInterval: time.Minute},
+	} {
+		_, err := jobs.New(t.Context(), d)
+		assert.Error(t, err, name)
+	}
 }

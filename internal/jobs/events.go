@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"sync"
-	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
@@ -22,10 +21,7 @@ type Event struct {
 	RemovedID string
 }
 
-const (
-	subscriberBuffer = 64
-	progressInterval = 500 * time.Millisecond
-)
+const subscriberBuffer = 64
 
 type subscriber struct {
 	ch chan Event

@@ -58,18 +58,20 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	require.NoError(t, os.MkdirAll(audioDir, 0o750))
 	store := jobstore.NewMemory()
 	m, err := jobs.New(t.Context(), jobs.Deps{
-		Runner:        ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
-		Stager:        files.Staging{Root: filepath.Join(dataDir, "staging")},
-		Publisher:     files.Publisher{},
-		Store:         store,
-		DataDir:       dataDir,
-		AudioDir:      audioDir,
-		VideoTemplate: audioTemplate,
-		AudioTemplate: "Music/%(title)s [%(id)s].%(ext)s",
-		DenoPath:      filepath.Join(bin, "deno"),
-		MaxConcurrent: 2,
-		Now:           (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
-		NewID:         sequentialIDs(),
+		Runner:         ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
+		Stager:         files.Staging{Root: filepath.Join(dataDir, "staging")},
+		Publisher:      files.Publisher{},
+		Store:          store,
+		DataDir:        dataDir,
+		AudioDir:       audioDir,
+		VideoTemplate:  audioTemplate,
+		AudioTemplate:  "Music/%(title)s [%(id)s].%(ext)s",
+		DenoPath:       filepath.Join(bin, "deno"),
+		MaxConcurrent:  2,
+		ExpiryInterval: time.Minute,
+		CrashAttempts:  3,
+		Now:            (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
+		NewID:          sequentialIDs(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })

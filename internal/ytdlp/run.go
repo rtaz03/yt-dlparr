@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	DefaultKillGrace = 5 * time.Second
-
 	ringLines      = 200
 	errorTailLines = 5
 	maxLineBytes   = 64 * 1024
@@ -26,6 +24,7 @@ const (
 
 	logKeyPID  = "pid"
 	logKeyLine = "line"
+	logKeyArgv = "argv"
 	logKeyJob  = "job"
 )
 
@@ -63,9 +62,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		return Result{ExitCode: -1, Err: err}
 	}
 	grace := r.KillGrace
-	if grace <= 0 {
-		grace = DefaultKillGrace
-	}
+	hide := redactor(proxyOf(argv))
 
 	outR, outW, err := os.Pipe()
 	if err != nil {
@@ -92,6 +89,9 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		return Result{ExitCode: -1, Err: startErr}
 	}
 	pgid := cmd.Process.Pid
+	if r.Log != nil {
+		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, RedactArgv(argv)))...)
+	}
 
 	lines := make(chan string, 64)
 	var readers sync.WaitGroup
@@ -156,9 +156,14 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			ev, tagged := ParseLine(line)
 			if !tagged {
 				if !strings.HasPrefix(line, cookieWarningPrefix) {
-					line = strings.TrimSuffix(line, "\r")
+					line = hide(strings.TrimSuffix(line, "\r"))
 					ring.push(line)
-					r.logLine(ctx, pgid, line)
+					if r.Log != nil {
+						r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pgid), slog.String(logKeyLine, line))...)
+					}
+				}
+				if on != nil {
+					on(OutputEvent{})
 				}
 				continue
 			}
@@ -197,15 +202,18 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	return res
 }
 
-func (r Runner) logLine(ctx context.Context, pid int, line string) {
-	if r.Log == nil {
-		return
-	}
+func withJob(ctx context.Context, attrs ...any) []any {
 	if id, ok := ctx.Value(jobIDKey{}).(string); ok {
-		r.Log.DebugContext(ctx, "yt-dlp output", slog.String(logKeyJob, id), slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
-		return
+		return append([]any{slog.String(logKeyJob, id)}, attrs...)
 	}
-	r.Log.DebugContext(ctx, "yt-dlp output", slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
+	return attrs
+}
+
+func redactor(secret string) func(string) string {
+	if secret == "" {
+		return func(s string) string { return s }
+	}
+	return func(s string) string { return strings.ReplaceAll(s, secret, redacted) }
 }
 
 func readLines(f *os.File, out chan<- string) {

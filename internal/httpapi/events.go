@@ -16,9 +16,8 @@ import (
 )
 
 const (
-	pingInterval      = 15 * time.Second
-	frameWriteTimeout = 2 * pingInterval
-	maxEventStreams   = 64
+	maxEventStreams = 64
+	framePings      = 2
 )
 
 const (
@@ -44,7 +43,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	case s.streams <- struct{}{}:
 		defer func() { <-s.streams }()
 	default:
-		writeProblem(w, http.StatusServiceUnavailable, errTooManyStreams)
+		writeUnavailable(w, s.retryAfter, errTooManyStreams)
 		return
 	}
 	ctx := r.Context()
@@ -54,7 +53,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	events, unsubscribe := s.jobs.Subscribe()
 	defer unsubscribe()
-	ticks, stop := s.ticker(pingInterval)
+	ticks, stop := s.ticker(s.ping)
 	defer stop()
 
 	h := w.Header()
@@ -90,7 +89,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) send(ctx context.Context, w http.ResponseWriter, rc *http.ResponseController, frame []byte) bool {
-	if err := rc.SetWriteDeadline(s.now().Add(frameWriteTimeout)); err != nil {
+	if err := rc.SetWriteDeadline(s.now().Add(framePings * s.ping)); err != nil {
 		s.log.WarnContext(ctx, "event stream ended", slog.Any(logKeyErr, err))
 		return false
 	}

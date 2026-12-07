@@ -47,8 +47,9 @@ func (s *strictServer) GetInfo(context.Context, api.GetInfoRequestObject) (api.G
 			Ffmpeg: orUnknown(i.Ffmpeg),
 			Deno:   orUnknown(i.Deno),
 		},
-		SaveFolders: api.SaveFolders{Video: orNull(i.VideoDir), Audio: orNull(i.AudioDir)},
-		Limits:      api.Limits{MaxFilesize: orNull(i.MaxFilesize), MaxQueued: i.MaxQueued},
+		SaveFolders:   api.SaveFolders{Video: orNull(i.VideoDir), Audio: orNull(i.AudioDir)},
+		Limits:        api.Limits{MaxFilesize: orNull(i.MaxFilesize), MaxQueued: i.MaxQueued},
+		EventsRetryMs: int(i.EventsRetry.Milliseconds()),
 	}, nil
 }
 
@@ -72,7 +73,7 @@ func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestOb
 	case errors.Is(err, jobs.ErrShuttingDown):
 		return api.CreateJob503ApplicationProblemPlusJSONResponse{
 			Body:    problem(http.StatusServiceUnavailable, errNotReady),
-			Headers: api.NotReadyProblemResponseHeaders{RetryAfter: new(retryAfterSeconds)},
+			Headers: api.NotReadyProblemResponseHeaders{RetryAfter: new(seconds(s.d.RetryAfter))},
 		}, nil
 	case errors.Is(err, jobs.ErrQueueFull):
 		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errQueueFull)), nil

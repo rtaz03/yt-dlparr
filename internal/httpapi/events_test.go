@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -171,6 +172,26 @@ func TestStreamEventsHeartbeat(t *testing.T) {
 	assert.Equal(t, ": ping\n\n", s.frame(t))
 	intervals, _ := h.ticker.state()
 	assert.Equal(t, []time.Duration{15 * time.Second}, intervals)
+}
+
+func TestStreamEventsTimingsComeFromDeps(t *testing.T) {
+	h := newHarness(t, func(d *Deps) { d.Ping = 7 * time.Second })
+	s := openStream(t, h)
+	h.ticker.ticks <- time.Time{}
+	s.frame(t)
+	intervals, _ := h.ticker.state()
+	assert.Equal(t, []time.Duration{7 * time.Second}, intervals)
+	write, _ := s.resp.deadlines()
+	assert.Equal(t, testNow.Add(14*time.Second), write[len(write)-1], "a frame may take two pings")
+}
+
+func TestRetryAfterComesFromDeps(t *testing.T) {
+	h := newHarness(t, func(d *Deps) {
+		d.RetryAfter = 7 * time.Second
+		d.Ready = ReadyChecks{{Name: "startup", Check: func(context.Context) error { return errors.New("starting") }}}
+	})
+	assert.Equal(t, "7", h.postJob(`{"url":"https://example.com/v"}`).Header().Get("Retry-After"))
+	assert.Equal(t, "7", h.get("/readyz").Header().Get("Retry-After"))
 }
 
 func TestStreamEventsUnsubscribesWhenTheClientLeaves(t *testing.T) {

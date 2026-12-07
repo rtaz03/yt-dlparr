@@ -33,18 +33,20 @@ func newLifecycle(t *testing.T, tweak func(*jobs.Deps)) *lifecycle {
 	audioDir := filepath.Join(base, "audio")
 	require.NoError(t, os.MkdirAll(audioDir, 0o750))
 	d := jobs.Deps{
-		Runner:        ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
-		Stager:        files.Staging{Root: filepath.Join(l.dataDir, "staging")},
-		Publisher:     files.Publisher{},
-		Store:         jobstore.NewMemory(),
-		Cookies:       cookies.Jar{Dir: filepath.Join(l.dataDir, "cookies")},
-		DataDir:       l.dataDir,
-		AudioDir:      audioDir,
-		VideoTemplate: audioTemplate,
-		AudioTemplate: audioTemplate,
-		DenoPath:      filepath.Join(bin, "deno"),
-		MaxConcurrent: 2,
-		StagingTTL:    24 * time.Hour,
+		Runner:         ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
+		Stager:         files.Staging{Root: filepath.Join(l.dataDir, "staging")},
+		Publisher:      files.Publisher{},
+		Store:          jobstore.NewMemory(),
+		Cookies:        cookies.Jar{Dir: filepath.Join(l.dataDir, "cookies")},
+		DataDir:        l.dataDir,
+		AudioDir:       audioDir,
+		VideoTemplate:  audioTemplate,
+		AudioTemplate:  audioTemplate,
+		DenoPath:       filepath.Join(bin, "deno"),
+		MaxConcurrent:  2,
+		StagingTTL:     24 * time.Hour,
+		ExpiryInterval: time.Minute,
+		CrashAttempts:  3,
 		AfterFunc: func(_ time.Duration, fn func()) func() bool {
 			l.timers <- fn
 			return func() bool { return true }
@@ -106,6 +108,34 @@ func TestTimeoutSlowDownload(t *testing.T) {
 	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
 	assert.Equal(t, "The download timed out.", j.Error)
 	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+}
+
+func realTimers(stall time.Duration) func(*jobs.Deps) {
+	return func(d *jobs.Deps) {
+		d.AfterFunc = nil
+		d.StallTimeout = stall
+	}
+}
+
+func TestStallKillsASilentDownload(t *testing.T) {
+	l := newLifecycle(t, realTimers(500*time.Millisecond))
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/hang", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeStalled, j.ErrorCode)
+	assert.Equal(t, "The download stopped making progress.", j.Error)
+	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+}
+
+func TestStallWaitsForSilentPostprocessing(t *testing.T) {
+	l := newLifecycle(t, realTimers(time.Second))
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow-pp", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
 }
 
 func TestCookiesReachYtDlpAndAreRemoved(t *testing.T) {

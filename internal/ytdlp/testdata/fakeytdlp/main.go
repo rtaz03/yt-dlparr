@@ -23,6 +23,7 @@ var fixturesDir string
 const (
 	timeScale = 10
 	maxGap    = 200 * time.Millisecond
+	ppSilence = 2 * time.Second
 
 	hangChildArg    = "--fake-hang-child"
 	hangPIDsFile    = "fake-hang.pids"
@@ -101,6 +102,8 @@ func ytdlp(args []string) int {
 		return hang(o)
 	case "orphan":
 		return orphan(o)
+	case "slow-pp":
+		return slowPostprocess(o)
 	case "cookies-warning":
 		return cookiesWarning(o)
 	case "cookies-check":
@@ -340,6 +343,25 @@ func orphan(o options) int {
 		}
 	}
 	return 0
+}
+
+func slowPostprocess(o options) int {
+	fmt.Println(`YTDLPARR_P {"status":"finished","downloaded":100,"total":100,"estimate":null,"speed":null,"eta":null,"frag":null,"frags":null,"format":"251"}`)
+	fmt.Fprintln(os.Stderr, `YTDLPARR_PP {"status":"started","pp":"ExtractAudio"}`)
+	time.Sleep(ppSilence)
+	fmt.Fprintln(os.Stderr, `YTDLPARR_PP {"status":"finished","pp":"ExtractAudio"}`)
+	b, err := json.Marshal(filepath.Join(o.paths, "Slow Postprocessing [slowpp].mp3"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o.output)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	fmt.Println(line)
+	return 101
 }
 
 func cookiesWarning(o options) int {

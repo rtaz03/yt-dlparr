@@ -125,6 +125,20 @@ describe("connectEvents", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it("waits the delay the caller gives at the time the stream drops", () => {
+    let delay = 5000;
+    connectEvents(
+      { onOpen: vi.fn(), onEvent: vi.fn() },
+      { create: (url) => new FakeEventSource(url), retryMs: () => delay },
+    );
+    delay = 7000;
+    FakeEventSource.instances[0]?.fail(true);
+    vi.advanceTimersByTime(6999);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
   it("closes the stream and stops reconnecting", () => {
     const { close } = connect();
     const es = FakeEventSource.instances[0];

@@ -37,9 +37,12 @@ type FileEvent struct {
 	Path string
 }
 
+type OutputEvent struct{}
+
 func (ProgressEvent) isEvent()    {}
 func (PostprocessEvent) isEvent() {}
 func (FileEvent) isEvent()        {}
+func (OutputEvent) isEvent()      {}
 
 func ParseLine(line string) (Event, bool) {
 	line = strings.TrimSuffix(line, "\r")

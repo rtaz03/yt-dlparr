@@ -189,7 +189,8 @@ rf_env() {
 
 # rf_argv <kind> <staging>: the argv for the default audio or video job.
 # Must match internal/ytdlp/argv.go (BuildArgv with the default Options of
-# that kind); internal/ytdlp/integration/argv_recorder_test.go checks both.
+# that kind and the default network settings from internal/config);
+# internal/ytdlp/integration/argv_recorder_test.go checks both.
 rf_argv() {
   RF_ARGV=(
     --ignore-config --no-plugin-dirs --no-exec
@@ -199,6 +200,10 @@ rf_argv() {
     "--js-runtimes=deno:$RF_DENO"
     "--paths=$2"
     "--output=%(title)s [%(id)s].%(ext)s"
+    --socket-timeout=20 --retries=10 --fragment-retries=10
+    --extractor-retries=3 --file-access-retries=3
+    --retry-sleep=http:exp=1:30 --retry-sleep=fragment:exp=1:30 --retry-sleep=extractor:exp=1:30
+    --concurrent-fragments=1 --abort-on-unavailable-fragments
     '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}'
     '--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}'
     '--print=after_move:YTDLPARR_F %(filepath)j'

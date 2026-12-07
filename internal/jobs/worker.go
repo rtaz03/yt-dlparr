@@ -27,6 +27,7 @@ const (
 	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
 	errNoFile        ytdlp.UserError = "yt-dlp finished without a file."
 	errTimedOut      ytdlp.UserError = "The download timed out."
+	errStalled       ytdlp.UserError = "The download stopped making progress."
 	errSaveShutdown  ytdlp.UserError = "Shutdown interrupted saving the file. Retry the download."
 )
 
@@ -71,17 +72,23 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		RestrictFilenames: m.d.RestrictFilenames,
 		MaxFilesize:       m.d.MaxFilesize,
 		CookiesFile:       cookiesFile,
+		Network:           m.d.Network,
 	}
 	stop := func() bool { return false }
 	if m.d.JobTimeout > 0 {
 		stop = m.d.AfterFunc(m.d.JobTimeout, func() { m.timeout(e) })
 	}
-	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) { m.onEvent(id, ev) })
+	stall := startStallTimer(m.d.AfterFunc, m.d.StallTimeout, func() { m.stalled(e) })
+	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) {
+		stall.observe(ev)
+		m.onEvent(id, ev)
+	})
+	stall.end()
 	stop()
 	m.removeCookies(id, useCookies)
 
 	m.mu.Lock()
-	cancelled, timedOut := e.cancelAsked, e.timedOut
+	cancelled, timedOut, stalled := e.cancelAsked, e.timedOut, e.stalled
 	m.release()
 	switch {
 	case res.Succeeded():
@@ -96,6 +103,10 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	case timedOut:
 		m.removeStaging(id)
 		m.fail(id, ErrorCodeTimeout, string(errTimedOut))
+		return
+	case stalled:
+		m.removeStaging(id)
+		m.fail(id, ErrorCodeStalled, string(errStalled))
 		return
 	default:
 		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
@@ -121,6 +132,18 @@ func (m *Manager) timeout(e *entry) {
 		return
 	}
 	e.timedOut = true
+	if e.cancelRun != nil {
+		e.cancelRun()
+	}
+}
+
+func (m *Manager) stalled(e *entry) {
+	m.mu.Lock()
+	defer m.release()
+	if m.closed || e.rec.State != StateRunning {
+		return
+	}
+	e.stalled = true
 	if e.cancelRun != nil {
 		e.cancelRun()
 	}
@@ -198,7 +221,7 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 		p.Phase = string(phase)
 		e.progress = &p
 		m.setPhaseLocked(e, phase)
-		if now := m.d.Now(); e.lastProgress.IsZero() || now.Sub(e.lastProgress) >= progressInterval {
+		if now := m.d.Now(); e.lastProgress.IsZero() || now.Sub(e.lastProgress) >= m.d.ProgressThrottle {
 			e.lastProgress = now
 			m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
 		}

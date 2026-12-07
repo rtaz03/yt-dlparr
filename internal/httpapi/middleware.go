@@ -26,7 +26,7 @@ func policyFor(pattern string) api.Policy {
 	return api.DefaultPolicy
 }
 
-func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChecks) http.Handler {
+func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChecks, retryAfter time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, pattern := mux.Handler(r)
@@ -47,7 +47,7 @@ func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChec
 		r.Body = http.MaxBytesReader(w, r.Body, p.MaxBodyBytes)
 		if p.RequiresReady {
 			if _, ok := ready.run(r.Context()); !ok {
-				writeProblem(w, http.StatusServiceUnavailable, errNotReady)
+				writeUnavailable(w, retryAfter, errNotReady)
 				return
 			}
 		}

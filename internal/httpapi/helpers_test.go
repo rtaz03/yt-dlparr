@@ -211,6 +211,7 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 			YtDlp: "2026.12.06", Ffmpeg: "9.1", Deno: "2.9.8",
 			AudioDir:  "/media/audio",
 			MaxQueued: 50, MaxFilesize: "500M",
+			EventsRetry: 3 * time.Second,
 		},
 		UI: fstest.MapFS{
 			"index.html":    {Data: []byte("<!doctype html><title>yt-dlparr</title>")},
@@ -220,9 +221,11 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 		Ready: ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return nil }},
 		},
-		Logger:    slog.New(slog.NewTextHandler(h.logs, nil)),
-		NewTicker: h.ticker.start,
-		Now:       func() time.Time { return testNow },
+		Logger:     slog.New(slog.NewTextHandler(h.logs, nil)),
+		NewTicker:  h.ticker.start,
+		Ping:       15 * time.Second,
+		RetryAfter: 5 * time.Second,
+		Now:        func() time.Time { return testNow },
 	}
 	for _, m := range mutate {
 		m(&h.deps)

@@ -54,6 +54,11 @@ export interface Info {
   tools: Tools;
   saveFolders: SaveFolders;
   limits: Limits;
+  /**
+     * How long a client waits before reopening an event stream the browser gave up on.
+     * @minimum 1
+     */
+  eventsRetryMs: number;
 }
 
 /**
@@ -241,6 +246,7 @@ export const ErrorCode = {
   storage: 'storage',
   interrupted: 'interrupted',
   'cookies-lost': 'cookies-lost',
+  stalled: 'stalled',
 } as const;
 
 export interface JobFile {

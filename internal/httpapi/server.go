@@ -28,6 +28,7 @@ type Info struct {
 	VideoDir, AudioDir         string
 	MaxQueued                  int
 	MaxFilesize                string
+	EventsRetry                time.Duration
 }
 
 type ReadyCheck struct {
@@ -48,18 +49,22 @@ type Deps struct {
 	Logger       *slog.Logger
 	NewTicker    func(d time.Duration) (<-chan time.Time, func())
 	Now          func() time.Time
+	Ping         time.Duration
+	RetryAfter   time.Duration
 }
 
 type server struct {
 	api.ServerInterface
-	jobs    JobService
-	roots   []string
-	dataDir string
-	hooks   errorHooks
-	ticker  func(d time.Duration) (<-chan time.Time, func())
-	now     func() time.Time
-	streams chan struct{}
-	log     *slog.Logger
+	jobs       JobService
+	roots      []string
+	dataDir    string
+	hooks      errorHooks
+	ticker     func(d time.Duration) (<-chan time.Time, func())
+	now        func() time.Time
+	ping       time.Duration
+	retryAfter time.Duration
+	streams    chan struct{}
+	log        *slog.Logger
 }
 
 func New(d Deps) http.Handler {
@@ -71,7 +76,7 @@ func New(d Deps) http.Handler {
 	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
-	return crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready))
+	return crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter))
 }
 
 func newMux(d Deps, hooks errorHooks) *http.ServeMux {
@@ -81,7 +86,7 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 	})
 	s := &server{
 		ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks,
-		ticker: d.NewTicker, now: d.Now, streams: make(chan struct{}, maxEventStreams), log: d.Logger,
+		ticker: d.NewTicker, now: d.Now, ping: d.Ping, retryAfter: d.RetryAfter, streams: make(chan struct{}, maxEventStreams), log: d.Logger,
 	}
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: hooks.paramError})

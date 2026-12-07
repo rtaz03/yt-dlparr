@@ -274,7 +274,8 @@ components:
               additionalProperties: { type: string, minLength: 1 }
     Info:
       type: object
-      required: [version, commit, goVersion, tools, saveFolders, limits]
+      required:
+        [version, commit, goVersion, tools, saveFolders, limits, eventsRetryMs]
       properties:
         version: { type: string, minLength: 1 }
         commit: { type: string, minLength: 1 }
@@ -282,6 +283,10 @@ components:
         tools: { $ref: "#/components/schemas/Tools" }
         saveFolders: { $ref: "#/components/schemas/SaveFolders" }
         limits: { $ref: "#/components/schemas/Limits" }
+        eventsRetryMs:
+          type: integer
+          minimum: 1
+          description: How long a client waits before reopening an event stream the browser gave up on.
     Tools:
       type: object
       description: Versions reported at startup.
@@ -425,7 +430,7 @@ components:
       enum: [downloading, postprocessing, saving]
     ErrorCode:
       type: string
-      enum: [ytdlp, timeout, storage, interrupted, cookies-lost]
+      enum: [ytdlp, timeout, storage, interrupted, cookies-lost, stalled]
     Progress:
       type: object
       description: The `progress` event's data, and a running job's `progress`.

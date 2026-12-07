@@ -39,5 +39,6 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 | --- | --- |
 | `hang` | Ignores SIGTERM and spawns a child that records SIGTERM in the staging folder |
 | `orphan` | Exits 0 while a child holds stdout |
+| `slow-pp` | One finished progress line, then a post-processor that prints nothing for 2 seconds between `started` and `finished`, then one MP3, exit 101 (for the stall timeout's pause) |
 | `cookies-check` | Fails (exit 1) unless `--cookies` names an existing file; otherwise appends a line to it, as yt-dlp writes the jar back, and replays `video` (or `audio` with `-x`). It never prints the file's contents |
 | `cookies-warning` | Prints yt-dlp's `WARNING: skipping cookie file entry` line, with the entry itself, for each cookie in `--cookies`, then one untagged line and exit 1 with no `ERROR:` line |

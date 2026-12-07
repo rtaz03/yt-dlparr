@@ -64,7 +64,7 @@ func (m *Manager) recoverLocked(e *entry) bool {
 			return false
 		}
 		e.rec.Attempts++
-		if e.rec.Attempts >= maxAttempts {
+		if e.rec.Attempts >= m.d.CrashAttempts {
 			m.finishLocked(e, StateFailed, ErrorCodeInterrupted, string(errInterruptedTooMany))
 			return true
 		}

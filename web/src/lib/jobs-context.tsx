@@ -30,7 +30,12 @@ import {
 import * as gen from "@/api/gen/jobs/jobs.ts";
 import { jobTitle } from "@/components/downloads/format.ts";
 import { loadCookies as loadSavedCookies } from "@/lib/cookies.ts";
-import { applyEvent, connectEvents, type JobEvent } from "@/lib/events.ts";
+import {
+  applyEvent,
+  connectEvents,
+  defaultRetryMs,
+  type JobEvent,
+} from "@/lib/events.ts";
 import {
   clearHistory as clearRecords,
   expiredRecords,
@@ -78,6 +83,8 @@ export type JobsProviderProps = {
   loadCookies?: () => Promise<{ text: string } | undefined>;
   /** Starts a browser download of the file URL. */
   startDownload?: (url: string) => void;
+  /** /api/info's `eventsRetryMs`, once it has answered. */
+  eventsRetryMs?: number;
 };
 
 const JobsStateContext = createContext<JobsState | undefined>(undefined);
@@ -139,7 +146,10 @@ export function JobsProvider({
   children,
   loadCookies = loadSavedCookies,
   startDownload = clickDownload,
+  eventsRetryMs,
 }: JobsProviderProps) {
+  const retryMs = useRef(eventsRetryMs);
+  retryMs.current = eventsRetryMs;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [listed, setListed] = useState(false);
@@ -240,25 +250,28 @@ export function JobsProvider({
       });
       setListed(true);
     };
-    const stop = connectEvents({
-      onOpen: () => {
-        refetch().catch(() => {});
+    const stop = connectEvents(
+      {
+        onOpen: () => {
+          refetch().catch(() => {});
+        },
+        onEvent: (event: JobEvent) => {
+          const flight = inFlight.current;
+          if (flight) {
+            const id = eventJobId(event);
+            if (event.type === "removed") flight.removed.add(id);
+            else flight.touched.add(id);
+          }
+          if (event.type === "job") observe(event.job);
+          if (event.type === "removed") {
+            lastState.current.delete(event.id);
+            latest.current.delete(event.id);
+          }
+          setJobs((js) => applyEvent(js, event));
+        },
       },
-      onEvent: (event: JobEvent) => {
-        const flight = inFlight.current;
-        if (flight) {
-          const id = eventJobId(event);
-          if (event.type === "removed") flight.removed.add(id);
-          else flight.touched.add(id);
-        }
-        if (event.type === "job") observe(event.job);
-        if (event.type === "removed") {
-          lastState.current.delete(event.id);
-          latest.current.delete(event.id);
-        }
-        setJobs((js) => applyEvent(js, event));
-      },
-    });
+      { retryMs: () => retryMs.current ?? defaultRetryMs },
+    );
     return () => {
       stopped = true;
       stop();

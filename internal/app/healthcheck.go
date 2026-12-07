@@ -11,15 +11,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rtaz03/yt-dlparr/internal/config"
 )
 
 const (
-	healthcheckFlag    = "--healthcheck"
-	healthcheckTimeout = 3 * time.Second
-	defaultPort        = "8080"
-	portSetting        = "YTDLPARR_PORT"
-	portFlag           = "port"
-	maxPort            = 65535
+	healthcheckFlag = "--healthcheck"
+	defaultPort     = "8080"
+	portSetting     = "YTDLPARR_PORT"
+	portFlag        = "port"
+	maxPort         = 65535
 )
 
 var (
@@ -39,7 +40,7 @@ func runHealthcheck(ctx context.Context, e Env) int {
 	}
 	port, err := healthcheckPort(e.Args, e.Getenv)
 	if err == nil {
-		err = healthcheck(ctx, client, port, healthcheckTimeout)
+		err = healthcheck(ctx, client, port, config.DefaultHealthcheck)
 	}
 	if err != nil {
 		e.Log.ErrorContext(ctx, "unhealthy", slog.Any(logKeyErr, err))

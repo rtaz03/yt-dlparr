@@ -52,6 +52,7 @@ func (e AudioFormat) Valid() bool {
 const (
 	CookiesLost ErrorCode = "cookies-lost"
 	Interrupted ErrorCode = "interrupted"
+	Stalled     ErrorCode = "stalled"
 	Storage     ErrorCode = "storage"
 	Timeout     ErrorCode = "timeout"
 	Ytdlp       ErrorCode = "ytdlp"
@@ -63,6 +64,8 @@ func (e ErrorCode) Valid() bool {
 	case CookiesLost:
 		return true
 	case Interrupted:
+		return true
+	case Stalled:
 		return true
 	case Storage:
 		return true
@@ -272,9 +275,12 @@ type ErrorCode string
 
 // Info defines model for Info.
 type Info struct {
-	Commit    string `json:"commit"`
-	GoVersion string `json:"goVersion"`
-	Limits    Limits `json:"limits"`
+	Commit string `json:"commit"`
+
+	// EventsRetryMs How long a client waits before reopening an event stream the browser gave up on.
+	EventsRetryMs int    `json:"eventsRetryMs"`
+	GoVersion     string `json:"goVersion"`
+	Limits        Limits `json:"limits"`
 
 	// SaveFolders Null when the folder is not configured.
 	SaveFolders SaveFolders `json:"saveFolders"`

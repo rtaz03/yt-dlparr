@@ -93,6 +93,7 @@ const info = getGetInfoResponseMock({
   tools: { ytDlp: "2026.12.06", ffmpeg: "8.0", deno: "2.6.0" },
   saveFolders: { video: "/media/video", audio: "/media/music" },
   limits: { maxFilesize: null, maxQueued: 100 },
+  eventsRetryMs: 3000,
 });
 
 const playlistURL = "https://www.youtube.com/playlist?list=PL0123456789";
@@ -294,6 +295,34 @@ describe("App", () => {
     expect(requests.to("POST", "/api/jobs")).toHaveLength(1);
     expectURLError(playlistError);
     expect(document.activeElement).toBe(screen.getByLabelText("Video URL"));
+  });
+});
+
+describe("App event stream", () => {
+  async function dropAndCount(ms: number) {
+    FakeEventSource.instances.at(-1)?.fail(true);
+    await tick(ms - 1);
+    const before = FakeEventSource.instances.length;
+    await tick(1);
+    return [before, FakeEventSource.instances.length];
+  }
+
+  it("reopens a dropped stream after /api/info's delay", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.instances = [];
+    server.use(getGetInfoMockHandler({ ...info, eventsRetryMs: 7000 }));
+    render(<App />);
+    await tick(0);
+    expect(await dropAndCount(7000)).toEqual([1, 2]);
+  });
+
+  it("reopens a dropped stream after 3 s without /api/info", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.instances = [];
+    server.use(http.get("*/api/info", () => HttpResponse.error()));
+    render(<App />);
+    await tick(0);
+    expect(await dropAndCount(3000)).toEqual([1, 2]);
   });
 });
 

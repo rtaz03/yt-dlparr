@@ -21,7 +21,10 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
 
-const maxLineBytes = 64 << 10
+const (
+	maxLineBytes = 64 << 10
+	killGrace    = time.Second
+)
 
 var fakeDir string
 
@@ -38,12 +41,13 @@ func fakeBin() string { return filepath.Join(fakeDir, "yt-dlp") }
 type recorded struct {
 	progress, postprocess []ytdlp.Event
 	files                 []string
+	outputs               int
 }
 
 func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string) (ytdlp.Result, *recorded, string) {
 	t.Helper()
 	staging := t.TempDir()
-	r := ytdlp.Runner{Binary: fakeBin()}
+	r := ytdlp.Runner{Binary: fakeBin(), KillGrace: killGrace}
 	argv := append([]string{
 		"--paths=" + staging,
 		"--output=%(title)s [%(id)s].%(ext)s",
@@ -58,6 +62,8 @@ func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string
 			rec.postprocess = append(rec.postprocess, e)
 		case ytdlp.FileEvent:
 			rec.files = append(rec.files, e.Path)
+		case ytdlp.OutputEvent:
+			rec.outputs++
 		default:
 			assert.Failf(t, "unexpected event", "%#v", e)
 		}
@@ -188,7 +194,7 @@ func TestRunDropsCookieWarnings(t *testing.T) {
 func runLogged(t *testing.T, scenario string, level slog.Level, extra ...string) string {
 	t.Helper()
 	var logs bytes.Buffer
-	r := ytdlp.Runner{Binary: fakeBin(), Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level}))}
+	r := ytdlp.Runner{Binary: fakeBin(), KillGrace: killGrace, Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level}))}
 	argv := append([]string{"--paths=" + t.TempDir(), "--output=%(title)s [%(id)s].%(ext)s"}, extra...)
 	argv = append(argv, "--", "https://fixtures.invalid/"+scenario)
 	r.Run(t.Context(), argv, nil)
@@ -224,6 +230,41 @@ func TestRunFailure(t *testing.T) {
 	require.NoError(t, res.Err)
 	require.Equal(t, "ERROR: [youtube] yTdLpArR000: This video is unavailable", res.ErrorText)
 	require.Empty(t, rec.files)
+}
+
+func TestRunReportsUntaggedLinesWithoutText(t *testing.T) {
+	_, rec, _ := runFake(t.Context(), t, "untagged-failure")
+	assert.Equal(t, 7, rec.outputs)
+
+	_, rec, _ = runFake(t.Context(), t, "audio")
+	assert.Zero(t, rec.outputs, "the recorded audio run prints only tagged lines")
+}
+
+func TestRunRedactsTheProxy(t *testing.T) {
+	sh := "/bin/sh"
+	if _, err := os.Stat(sh); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	const sentinel = "SENTINEL-proxy-pw-3d9a"
+	proxy := "http://user:" + sentinel + "@proxy.lan:3128"
+	script := `p="${0#--proxy=}"; echo "connecting through $p"; echo "ERROR: Unable to connect to proxy $p" >&2; exit 1`
+	var logs bytes.Buffer
+	r := ytdlp.Runner{Binary: sh, KillGrace: killGrace, Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	res := r.Run(t.Context(), []string{"-c", script, "--proxy=" + proxy, "--", "https://example.com/v"}, nil)
+
+	assert.Equal(t, "ERROR: Unable to connect to proxy <redacted>", res.ErrorText)
+	assert.Contains(t, logs.String(), "--proxy=<redacted>")
+	assert.Contains(t, logs.String(), "connecting through <redacted>")
+	assert.NotContains(t, logs.String(), sentinel)
+}
+
+func TestRunLogsTheArgvAtDebug(t *testing.T) {
+	logs := runLogged(t, "failure", slog.LevelDebug)
+	assert.Contains(t, logs, `msg="yt-dlp argv"`)
+	assert.Contains(t, logs, "https://fixtures.invalid/failure")
+
+	logs = runLogged(t, "failure", slog.LevelInfo)
+	assert.NotContains(t, logs, "yt-dlp argv")
 }
 
 func TestRunErrorTextLastUntaggedLines(t *testing.T) {
@@ -313,7 +354,7 @@ func TestRunCancelledBeforeStart(t *testing.T) {
 }
 
 func TestRunMissingBinary(t *testing.T) {
-	res := ytdlp.Runner{Binary: filepath.Join(t.TempDir(), "nope")}.Run(t.Context(), nil, nil)
+	res := ytdlp.Runner{Binary: filepath.Join(t.TempDir(), "nope"), KillGrace: killGrace}.Run(t.Context(), nil, nil)
 	require.Error(t, res.Err)
 	require.Equal(t, -1, res.ExitCode)
 	require.False(t, res.Succeeded())
@@ -324,10 +365,10 @@ func TestRunEnvironment(t *testing.T) {
 	if _, err := os.Stat(envBin); err != nil {
 		t.Skip("no /usr/bin/env")
 	}
-	res := ytdlp.Runner{Binary: envBin, Env: []string{"ONLY=1"}}.Run(t.Context(), nil, nil)
+	res := ytdlp.Runner{Binary: envBin, KillGrace: killGrace, Env: []string{"ONLY=1"}}.Run(t.Context(), nil, nil)
 	require.Equal(t, "ONLY=1", res.ErrorText)
 	t.Setenv("YTDLPARR_LEAK_CHECK", "leak")
-	res = ytdlp.Runner{Binary: envBin}.Run(t.Context(), nil, nil)
+	res = ytdlp.Runner{Binary: envBin, KillGrace: killGrace}.Run(t.Context(), nil, nil)
 	require.Empty(t, res.ErrorText, "nil Env leaked the parent environment")
 }
 
@@ -338,7 +379,7 @@ func TestRunLongLine(t *testing.T) {
 	}
 	script := `i=0; while [ $i -lt 20000 ]; do printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; i=$((i+1)); done; echo; echo 'YTDLPARR_F "/s/a.mp3"'`
 	var files []string
-	res := ytdlp.Runner{Binary: sh}.Run(t.Context(), []string{"-c", script}, func(e ytdlp.Event) {
+	res := ytdlp.Runner{Binary: sh, KillGrace: killGrace}.Run(t.Context(), []string{"-c", script}, func(e ytdlp.Event) {
 		if f, ok := e.(ytdlp.FileEvent); ok {
 			files = append(files, f.Path)
 		}
@@ -354,6 +395,6 @@ func TestRunRingBuffer(t *testing.T) {
 		t.Skip("no /bin/sh")
 	}
 	script := `echo 'ERROR: old'; i=0; while [ $i -lt 200 ]; do echo "line $i"; i=$((i+1)); done; echo 'ERROR: new'; exit 1`
-	res := ytdlp.Runner{Binary: sh}.Run(t.Context(), []string{"-c", script}, nil)
+	res := ytdlp.Runner{Binary: sh, KillGrace: killGrace}.Run(t.Context(), []string{"-c", script}, nil)
 	require.Equal(t, "ERROR: new", res.ErrorText)
 }

@@ -245,19 +245,22 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 	h.stager = &fakeStager{root: filepath.Join(h.dataDir, "staging")}
 	require.NoError(t, os.MkdirAll(h.audioDir, 0o750))
 	d := jobs.Deps{
-		Runner:        r,
-		Stager:        h.stager,
-		Publisher:     h.pub,
-		Store:         h.store,
-		DataDir:       h.dataDir,
-		AudioDir:      h.audioDir,
-		VideoTemplate: videoTemplate,
-		AudioTemplate: audioTemplate,
-		DenoPath:      denoPath,
-		MaxConcurrent: 2,
-		Cookies:       cookies.Jar{Dir: filepath.Join(h.dataDir, "cookies")},
-		StagingTTL:    24 * time.Hour,
-		AfterFunc:     h.timers.AfterFunc,
+		Runner:           r,
+		Stager:           h.stager,
+		Publisher:        h.pub,
+		Store:            h.store,
+		DataDir:          h.dataDir,
+		AudioDir:         h.audioDir,
+		VideoTemplate:    videoTemplate,
+		AudioTemplate:    audioTemplate,
+		DenoPath:         denoPath,
+		MaxConcurrent:    2,
+		Cookies:          cookies.Jar{Dir: filepath.Join(h.dataDir, "cookies")},
+		StagingTTL:       24 * time.Hour,
+		ExpiryInterval:   time.Minute,
+		CrashAttempts:    3,
+		ProgressThrottle: 500 * time.Millisecond,
+		AfterFunc:        h.timers.AfterFunc,
 		Tick: func(d time.Duration) (<-chan time.Time, func()) {
 			h.tickD.Store(int64(d))
 			return h.ticks, func() {}

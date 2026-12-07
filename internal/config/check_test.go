@@ -38,6 +38,7 @@ func checkConfig(t *testing.T) Config {
 		VideoTemplate: "%(title)s.%(ext)s",
 		AudioTemplate: "%(title)s.%(ext)s",
 		MaxConcurrent: 2,
+		Timings:       DefaultTimings(),
 	}
 }
 
@@ -189,9 +190,6 @@ func TestCheckRelativeLookPathMadeAbsolute(t *testing.T) {
 }
 
 func TestCheckVersionTimeout(t *testing.T) {
-	old := versionTimeout
-	versionTimeout = 20 * time.Millisecond
-	t.Cleanup(func() { versionTimeout = old })
 	version := func(ctx context.Context, bin string, _ ...string) (string, error) {
 		if filepath.Base(bin) == "deno" {
 			<-ctx.Done()
@@ -199,7 +197,9 @@ func TestCheckVersionTimeout(t *testing.T) {
 		}
 		return okVersion(ctx, bin)
 	}
-	_, err := Check(t.Context(), checkConfig(t), okLookPath, version)
+	c := checkConfig(t)
+	c.Timings.VersionCheck = 20 * time.Millisecond
+	_, err := Check(t.Context(), c, okLookPath, version)
 	assert.ErrorContains(t, err, "deno")
 }
 

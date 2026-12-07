@@ -36,8 +36,7 @@ func TestLoadDefaults(t *testing.T) {
 		RestrictFilenames: false,
 		MaxConcurrent:     2,
 		MaxQueued:         50,
-		JobTimeout:        6 * time.Hour,
-		StagingTTL:        24 * time.Hour,
+		Timings:           DefaultTimings(),
 		MinFreeSpace:      1 << 30,
 	}
 	assert.Equal(t, want, c)
@@ -56,6 +55,7 @@ func TestLoadEnv(t *testing.T) {
 		"YTDLPARR_ALLOWED_HOSTS":      "nas.local:8080, Media.Example ",
 		"YTDLPARR_MAX_QUEUED":         "10",
 		"YTDLPARR_JOB_TIMEOUT":        "90m",
+		"YTDLPARR_STALL_TIMEOUT":      "90m",
 		"YTDLPARR_STAGING_TTL":        "2h30m",
 		"YTDLPARR_MIN_FREE_SPACE":     "500MB",
 		"YTDLPARR_MAX_FILESIZE":       "2G",
@@ -63,6 +63,10 @@ func TestLoadEnv(t *testing.T) {
 	}
 	c, err := Load(nil, envMap(env))
 	require.NoError(t, err)
+	timings := DefaultTimings()
+	timings.JobTimeout = 90 * time.Minute
+	timings.StagingTTL = 150 * time.Minute
+	timings.StallTimeout = 90 * time.Minute
 	want := Config{
 		Port:              9000,
 		DataDir:           "/srv/data",
@@ -74,8 +78,7 @@ func TestLoadEnv(t *testing.T) {
 		MaxConcurrent:     4,
 		AllowedHosts:      []string{"nas.local:8080", "media.example"},
 		MaxQueued:         10,
-		JobTimeout:        90 * time.Minute,
-		StagingTTL:        150 * time.Minute,
+		Timings:           timings,
 		MinFreeSpace:      500_000_000,
 		MaxFilesize:       "2G",
 		LogLevel:          slog.LevelDebug,
@@ -118,7 +121,7 @@ func TestLoadFlagNames(t *testing.T) {
 		"port", "data-dir", "video-dir", "audio-dir", "video-template",
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
 		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
-		"log-level",
+		"log-level", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {
@@ -135,8 +138,8 @@ func TestLoadPhase2SettingsFromFlags(t *testing.T) {
 	c, err := Load(args, anyHost(nil))
 	require.NoError(t, err)
 	assert.Equal(t, 5, c.MaxQueued)
-	assert.Equal(t, time.Hour, c.JobTimeout)
-	assert.Equal(t, 30*time.Minute, c.StagingTTL)
+	assert.Equal(t, time.Hour, c.Timings.JobTimeout)
+	assert.Equal(t, 30*time.Minute, c.Timings.StagingTTL)
 	assert.Zero(t, c.MinFreeSpace)
 	assert.Equal(t, "500M", c.MaxFilesize)
 }
