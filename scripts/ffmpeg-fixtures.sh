@@ -4,7 +4,9 @@
 # test sources (testsrc and sine) and text written here, so the fixtures carry
 # no third-party content. Debian's full ffmpeg makes them, in a container,
 # because the image's own build has no video encoders. Each file must stay
-# under 200 KB.
+# under 200 KB. The bytes are not guaranteed to be reproducible: another host
+# architecture or Debian ffmpeg version can rewrite every file, so commit only
+# the files a change needs.
 # Needs docker and the network. Exits 1 on failure, 2 on bad arguments.
 # Usage: scripts/ffmpeg-fixtures.sh
 set -euo pipefail
@@ -22,7 +24,7 @@ max_bytes=204800
 body='
 set -euo pipefail
 apt-get update -qq >&2
-apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
 cd /out
 f() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 bitexact=(-map_metadata -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact)
@@ -37,6 +39,7 @@ f "${video[@]}" -c:v libvpx-vp9 -b:v 60k -deadline realtime -cpu-used 8 -an "${b
 f "${audio48[@]}" -c:a libopus -b:a 24k "${bitexact[@]}" audio-opus.webm
 f "${audio48[@]}" -c:a libvorbis -q:a 0 "${bitexact[@]}" audio-vorbis.webm
 f "${video[@]}" "${h264[@]}" -an "${dash[@]}" "${bitexact[@]}" video-h264.mp4
+f "${video[@]}" -c:v libaom-av1 -usage realtime -cpu-used 8 -crf 50 -b:v 0 -g 25 -an "${dash[@]}" "${bitexact[@]}" video-av1.mp4
 f "${audio44[@]}" -c:a aac -b:a 32k "${dash[@]}" "${bitexact[@]}" audio-aac.m4a
 f "${audio48[@]}" -c:a ac3 -b:a 64k "${bitexact[@]}" audio-ac3.mp4
 
@@ -54,6 +57,7 @@ f -f lavfi -i testsrc=size=320x180:rate=1:duration=1 -frames:v 1 "${bitexact[@]}
 
 printf "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOne\n\n00:00:04.000 --> 00:00:05.000\nTwo\n" >subtitles.en.vtt
 printf "1\n00:00:01,000 --> 00:00:02,000\nOne\n" >subtitles.en.srt
+printf "[Script Info]\nScriptType: v4.00+\nPlayResX: 320\nPlayResY: 180\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,16,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,One\nDialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,Two\n" >subtitles.en.ass
 printf ";FFMETADATA1\ntitle=Fixture\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=3000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=3000\nEND=6000\ntitle=Two\n" >chapters.txt
 chown -R "$OWNER" /out
 '
@@ -64,7 +68,7 @@ docker run --rm --pull missing --network bridge \
   --env OWNER="$(id -u):$(id -g)" \
   --volume "$PWD/$out:/out" \
   debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 \
-  bash -c "$body"
+  timeout 600 bash -c "$body"
 
 status=0
 for file in "$out"/*; do

@@ -8,12 +8,15 @@
 # yt-dlp 2026.12.06 builds them, on those fixtures in a temporary folder.
 # --list prints the components in the capabilities.txt format, to refresh the
 # list after a deliberate change to the configure line.
+# --hardening checks with readelf that each binary is a position-independent
+# executable bound at load time (BIND_NOW) with a non-executable stack.
 # Exits 1 on a failed check, 2 on bad arguments.
 # Usage: docker/ffmpeg/check.sh <capabilities.txt> [<fixtures folder>] | --list
+#        | --hardening <binary...>
 set -euo pipefail
 
 ffc_usage() {
-  echo "usage: docker/ffmpeg/check.sh <capabilities.txt> [<fixtures folder>] | --list"
+  echo "usage: docker/ffmpeg/check.sh <capabilities.txt> [<fixtures folder>] | --list | --hardening <binary...>"
 }
 
 # ffc_list: prints "<kind> <name>" for each component ffmpeg reports, sorted.
@@ -35,7 +38,7 @@ ffc_list() {
 # prints each difference on stderr, + for a component ffmpeg has beyond the
 # list and - for one it lacks.
 ffc_capabilities() {
-  local want got extra missing
+  local want got extra missing line
   want="$(LC_ALL=C sort "$1")"
   got="$(ffc_list)"
   extra="$(LC_ALL=C comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$got"))"
@@ -45,9 +48,36 @@ ffc_capabilities() {
     return 0
   fi
   echo "FAIL: ffmpeg's components differ from $1 (+ ffmpeg has it, - ffmpeg lacks it):" >&2
-  [[ -z "$extra" ]] || sed 's/^/+/' <<<"$extra" >&2
-  [[ -z "$missing" ]] || sed 's/^/-/' <<<"$missing" >&2
+  [[ -z "$extra" ]] || while IFS= read -r line; do echo "+$line"; done <<<"$extra" >&2
+  [[ -z "$missing" ]] || while IFS= read -r line; do echo "-$line"; done <<<"$missing" >&2
   return 1
+}
+
+# ffc_hardening <binary...>: checks each binary's ELF headers with readelf and
+# prints each failure on stderr.
+ffc_hardening() {
+  local bin bad status=0
+  for bin in "$@"; do
+    bad=0
+    if ! grep -Eq '^ *Type: +DYN ' <<<"$(readelf -hW "$bin")"; then
+      echo "FAIL: $bin is not a position-independent executable" >&2
+      bad=1
+    fi
+    if ! grep -Eq '\(FLAGS\) +.*BIND_NOW|\(FLAGS_1\) +Flags:.* NOW( |$)' <<<"$(readelf -dW "$bin")"; then
+      echo "FAIL: $bin is not linked with BIND_NOW" >&2
+      bad=1
+    fi
+    if [[ "$(readelf -lW "$bin" | awk '$1 == "GNU_STACK" { print $7 }')" != RW ]]; then
+      echo "FAIL: $bin may have an executable stack (no GNU_STACK header with flags RW)" >&2
+      bad=1
+    fi
+    if ((bad)); then
+      status=1
+    else
+      echo "ok: $bin is PIE, BIND_NOW, with a non-executable stack"
+    fi
+  done
+  return "$status"
 }
 
 ffc_failures=0
@@ -82,6 +112,8 @@ ffc_probe_has() {
 ffc_commands() {
   local w f="$1" copy=(-map 0 -dn -ignore_unknown -c copy) fast=(-movflags +faststart)
   w="$(mktemp -d)"
+  FFC_WORK="$w"
+  trap 'cd / && rm -rf "$FFC_WORK"' EXIT
   cp -R "$f"/. "$w"/
   mkdir "$w/out"
   cd "$w"
@@ -99,10 +131,16 @@ ffc_commands() {
   ffc_t "extract best vorbis by copy" ffc_ff -i file:audio-vorbis.webm -vn -acodec copy "${fast[@]}" file:out/best.ogg
 
   # FFmpegMergerPP and FFmpegVideoRemuxerPP: videoContainer mp4, mkv and webm.
-  ffc_t "merge h264 and aac to mp4" ffc_ff -i file:video-h264.mp4 -i file:audio-aac.m4a -c copy -map 1:a:0 -map 0:v:0 "${fast[@]}" file:out/m.mp4
-  ffc_t "merge h264 and aac to mkv" ffc_ff -i file:video-h264.mp4 -i file:audio-aac.m4a -c copy -map 1:a:0 -map 0:v:0 "${fast[@]}" file:out/m.mkv
-  ffc_t "merge vp9 and opus to webm" ffc_ff -i file:video-vp9.webm -i file:audio-opus.webm -c copy -map 1:a:0 -map 0:v:0 "${fast[@]}" file:out/m.webm
-  ffc_t "merge vp9 and opus to mp4" ffc_ff -i file:video-vp9.webm -i file:audio-opus.webm -c copy -map 1:a:0 -map 0:v:0 "${fast[@]}" file:out/vp9.mp4
+  ffc_t "merge h264 and aac to mp4" ffc_ff -i file:video-h264.mp4 -i file:audio-aac.m4a -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/m.mp4
+  ffc_t "merge h264 and aac to mkv" ffc_ff -i file:video-h264.mp4 -i file:audio-aac.m4a -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/m.mkv
+  ffc_t "merge vp9 and opus to webm" ffc_ff -i file:video-vp9.webm -i file:audio-opus.webm -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/m.webm
+  ffc_t "merge vp9 and opus to mp4" ffc_ff -i file:video-vp9.webm -i file:audio-opus.webm -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/vp9.mp4
+  ffc_t "merge av1 and opus to mkv" ffc_ff -i file:video-av1.mp4 -i file:audio-opus.webm -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/av1.mkv
+  ffc_t "merge av1 and opus to webm" ffc_ff -i file:video-av1.mp4 -i file:audio-opus.webm -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/av1.webm
+  ffc_t "merge av1 and opus to mp4" ffc_ff -i file:video-av1.mp4 -i file:audio-opus.webm -c copy -map 0:v:0 -map 1:a:0 "${fast[@]}" file:out/av1.mp4
+  ffc_t "remux av1 mkv to mp4" ffc_ff -i file:out/av1.mkv "${copy[@]}" "${fast[@]}" file:out/av1-remux.mp4
+  ffc_t "the remuxed mp4 holds av1" ffc_probe_has out/av1-remux.mp4 '"codec_name": "av1"'
+  ffc_t "the remuxed mp4 holds opus" ffc_probe_has out/av1-remux.mp4 '"codec_name": "opus"'
   ffc_t "remux mkv to mp4" ffc_ff -i file:out/m.mkv "${copy[@]}" "${fast[@]}" file:out/remux.mp4
   ffc_t "remux webm to mkv" ffc_ff -i file:out/m.webm "${copy[@]}" "${fast[@]}" file:out/remux.mkv
   ffc_t "remux hevc in ts to mp4" ffc_ff -i file:video-hevc.ts "${copy[@]}" -f mp4 "${fast[@]}" file:out/hevc.mp4
@@ -119,7 +157,9 @@ ffc_commands() {
   ffc_t "embed vtt in mkv" ffc_ff -i file:out/m.mkv -i file:subtitles.en.vtt -map 0 -dn -ignore_unknown -c copy -map -0:s -map 1:0 -metadata:s:s:0 language=eng "${fast[@]}" file:out/subs.mkv
   ffc_t "embed vtt in webm" ffc_ff -i file:out/m.webm -i file:subtitles.en.vtt -map 0 -dn -ignore_unknown -c copy -map -0:s -map 1:0 "${fast[@]}" file:out/subs.webm
   ffc_t "embed vtt in m4a as mov_text" ffc_ff -i file:out/best.m4a -i file:subtitles.en.vtt -map 0 -dn -ignore_unknown -c copy -c:s mov_text -map -0:s -map 1:0 "${fast[@]}" file:out/subs.m4a
+  ffc_t "embed ass in mp4 as mov_text" ffc_ff -i file:out/m.mp4 -i file:subtitles.en.ass -map 0 -dn -ignore_unknown -c copy -c:s mov_text -map -0:s -map 1:0 "${fast[@]}" file:out/ass.mp4
   ffc_t "the mp4 holds a mov_text track" ffc_probe_has out/subs.mp4 '"codec_name": "mov_text"'
+  ffc_t "the mp4 from ass holds a mov_text track" ffc_probe_has out/ass.mp4 '"codec_name": "mov_text"'
 
   # FFmpegMetadataPP: metadata and ffmetadata chapters.
   local ext
@@ -139,12 +179,20 @@ ffc_commands() {
   ffc_t "embed a png thumbnail in mp4" ffc_ff -i file:out/meta.mp4 -i file:out/thumbnail.png -map 0 -dn -ignore_unknown -c copy -map 1 -disposition:3 attached_pic "${fast[@]}" file:out/cover.mp4
   ffc_t "the mp3 holds the cover" ffc_probe_has out/cover.mp3 '"codec_name": "png"'
 
-  # ModifyChaptersPP: SponsorBlock cut through the concat demuxer.
-  printf "ffconcat version 1.0\nfile 'file:%s/out/meta.mp4'\noutpoint 2.0\nfile 'file:%s/out/meta.mp4'\ninpoint 4.0\n" "$w" "$w" >out/cut-mp4.concat
-  ffc_t "cut a SponsorBlock segment from mp4" ffc_ff -hide_banner -nostdin -f concat -safe 0 -i file:out/cut-mp4.concat -map 0 -dn -ignore_unknown -c copy -c:s mov_text "${fast[@]}" file:out/cut.mp4
-  printf "ffconcat version 1.0\nfile 'file:%s/out/x.mp3'\noutpoint 2.0\nfile 'file:%s/out/x.mp3'\ninpoint 4.0\n" "$w" "$w" >out/cut-mp3.concat
-  ffc_t "cut a SponsorBlock segment from mp3" ffc_ff -hide_banner -nostdin -f concat -safe 0 -i file:out/cut-mp3.concat -map 0 -dn -ignore_unknown -c copy "${fast[@]}" file:out/cut.mp3
-  ffc_t "the cut mp4 is about 4 s long" ffc_probe_has out/cut.mp4 '"duration": "(3\.[5-9]|4\.[0-4])'
+  # ModifyChaptersPP: SponsorBlock cut through the concat demuxer, keeping 0-2 s
+  # and 4-6 s of each 6 s file.
+  local cut=(-hide_banner -nostdin -f concat -safe 0)
+  local src
+  for src in meta.mp4 meta.mkv meta.webm x.mp3 x.m4a x.opus; do
+    ext="${src##*.}"
+    printf "ffconcat version 1.0\nfile 'file:%s/out/%s'\noutpoint 2.0\nfile 'file:%s/out/%s'\ninpoint 4.0\n" "$w" "$src" "$w" "$src" >"out/cut-$ext.concat"
+    if [[ "$ext" == mp4 ]]; then
+      ffc_t "cut a SponsorBlock segment from $ext" ffc_ff "${cut[@]}" -i "file:out/cut-$ext.concat" -map 0 -dn -ignore_unknown -c copy -c:s mov_text "${fast[@]}" "file:out/cut.$ext"
+    else
+      ffc_t "cut a SponsorBlock segment from $ext" ffc_ff "${cut[@]}" -i "file:out/cut-$ext.concat" -map 0 -dn -ignore_unknown -c copy "${fast[@]}" "file:out/cut.$ext"
+    fi
+    ffc_t "the cut $ext is about 4 s long" ffc_probe_has "out/cut.$ext" '"duration": "(3\.[5-9]|4\.[0-4])'
+  done
 
   # FFmpegFD: an HLS playlist read by the hls demuxer, to mp4 and to ts.
   ffc_t "download HLS to mp4" ffc_ff -hide_banner -i file:playlist.m3u8 -c copy -f mp4 -bsf:a aac_adtstoasc "${fast[@]}" file:out/hls.mp4.part
@@ -155,8 +203,6 @@ ffc_commands() {
   ffc_t "ffprobe reads a webp thumbnail's size" ffc_probe_has thumbnail.webp '"width": 320'
   ffc_t "ffmpeg -bsfs lists setts" sh -c 'ffmpeg -hide_banner -bsfs | grep -qx setts'
 
-  cd /
-  rm -rf "$w"
   if ((ffc_failures > 0)); then
     echo "FAIL: ${ffc_failures} ffmpeg command tests failed" >&2
     return 1
@@ -167,6 +213,14 @@ ffc_commands() {
 ffc_main() {
   case "${1:-}" in
     --list) ffc_list ;;
+    --hardening)
+      shift
+      if (($# == 0)); then
+        ffc_usage >&2
+        exit 2
+      fi
+      ffc_hardening "$@"
+      ;;
     -h | --help) ffc_usage ;;
     "" | -*)
       ffc_usage >&2

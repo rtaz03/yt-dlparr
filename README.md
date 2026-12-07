@@ -75,7 +75,7 @@ yt-dlparr is a thin front end. The real work is done by these projects, each und
 | Project | What it does here | Licence |
 | --- | --- | --- |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads and post-processes every file; yt-dlparr runs it as a subprocess | yt-dlp's source is under the [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE). The image ships the standalone `yt-dlp_linux` (or `_aarch64`) binary, which bundles GPLv3+ code, so that binary is [GPLv3+](https://www.gnu.org/licenses/gpl-3.0.html) as shipped; see yt-dlp's [third-party licences](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
-| [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [LGPL-2.1-or-later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html): the image builds a minimal FFmpeg from the signed release tarball, with only what yt-dlp needs for yt-dlparr's options, linking LAME, Opus, libxml2 and OpenSSL from Debian |
+| [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [LGPL-2.1-or-later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html): the image builds a minimal FFmpeg from the signed release tarball, with only what yt-dlp needs for yt-dlparr's options, linking LAME, Opus, libxml2, OpenSSL and zlib from Debian |
 | [Deno](https://deno.com/) | JavaScript runtime yt-dlp uses for YouTube's challenges | [MIT](https://github.com/denoland/deno/blob/main/LICENSE.md) |
 | [tini](https://github.com/krallin/tini) | PID 1 in the container | [MIT](https://github.com/krallin/tini/blob/master/LICENSE) |
 | [Go](https://go.dev/) and the server's modules | The server | [BSD-3-Clause](https://go.dev/LICENSE), Apache-2.0 and MIT |

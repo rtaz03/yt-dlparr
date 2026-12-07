@@ -317,11 +317,12 @@ smoke_main() {
       '"codec_name": "opus"'
     smoke_download "YouTube mkv" "$youtube" '{"videoContainer": "mkv", "videoQuality": "480"}' video \
       '"format_name": "matroska,webm"' '"codec_type": "video"' '"codec_type": "audio"'
-    # Big Buck Bunny (Blender, CC BY): cutting its SponsorBlock outro (494.6 s
-    # to 618.7 s) takes its audio from about 635 s to about 511 s.
+    # Big Buck Bunny (Blender, CC BY) is about 635 s; cutting its SponsorBlock
+    # outro (about 124 s when recorded) must bring it under 600 s, whatever
+    # the segment's exact bounds are now.
     smoke_download "YouTube SponsorBlock cut" "https://www.youtube.com/watch?v=aqz-KE-bpKQ" \
       '{"audioOnly": true, "audioFormat": "best", "sponsorblockMode": "cut", "sponsorblockCategories": ["outro"]}' audio \
-      '"duration": "5[0-4][0-9]\.'
+      '"duration": "([0-9]{1,2}|[1-5][0-9]{2})\.'
   fi
 
   if ((smoke_failures > 0)); then

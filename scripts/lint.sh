@@ -69,7 +69,7 @@ step_markdown() {
 }
 
 step_shell() {
-  shellcheck scripts/*.sh .githooks/*
+  shellcheck scripts/*.sh docker/ffmpeg/*.sh .githooks/*
 }
 
 step_private() {

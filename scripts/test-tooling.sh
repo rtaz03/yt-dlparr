@@ -3,7 +3,8 @@
 # the pure helpers in scripts/record-fixtures.sh, the argument handling in
 # scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
-# signature check in scripts/pin-ffmpeg.sh, the capability diff in
+# arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
+# docker/ffmpeg/verify-signature.sh, the capability diff in
 # docker/ffmpeg/check.sh, the generated-code drift check in
 # scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
 # pre-commit hook's spec check.
@@ -56,6 +57,7 @@ depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
 # A package of its own for depguard fixtures that need no particular folder.
 depguard_pkg=internal/zz_depguard_plant_$$
 promise_plant=web/src/zz-floating-promise-$$.ts
+shell_plant=docker/ffmpeg/zz-shellcheck-plant-$$.sh
 tmp=
 # Restores only what was saved, and releases the lock last, so no waiting run
 # snapshots a planted edit; every step runs even if one fails.
@@ -66,7 +68,7 @@ cleanup() {
     [[ -f "$tmp/go.mod" ]] && { cp "$tmp/go.mod" go.mod || true; }
     rm -rf "$tmp" || true
   fi
-  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" || true
+  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" "$shell_plant" || true
   rm -rf "$depguard_pkg" || true
   rm -f internal/pathsafe/zz_depguard_plant_$$.go internal/files/zz_depguard_plant_$$.go || true
   tt_unlock "$lock"
@@ -488,7 +490,7 @@ expect 1 "no root .dockerignore competes with the allowlist" test -e .dockerigno
 expect_eq "every image build in image.sh names docker/Dockerfile" \
   "$(grep -c 'docker buildx build' scripts/image.sh)" "$(grep -c -e '--file docker/Dockerfile' scripts/image.sh)"
 
-# pin-ffmpeg.sh argument handling and signature check (sourced; no network)
+# pin-ffmpeg.sh argument handling (sourced; no network)
 # shellcheck source=scripts/pin-ffmpeg.sh
 source scripts/pin-ffmpeg.sh
 # pf_args <args...>: prints the version from pf_parse_args, or "error <status>".
@@ -506,16 +508,56 @@ expect_eq "pin-ffmpeg needs a version" "error 2" "$(pf_args)"
 expect 0 "pin-ffmpeg --help succeeds" scripts/pin-ffmpeg.sh --help
 expect_eq "pin-ffmpeg exits 2 on a bad version" 2 "$(exit_status scripts/pin-ffmpeg.sh latest)"
 expect_fail_with "pin-ffmpeg prints its usage on bad arguments" "usage: scripts/pin-ffmpeg.sh" scripts/pin-ffmpeg.sh
-pf_fpr=FCF986EA15E6E293A5644F10B4322F04D67658D8
-pf_status() { printf '%b' "$2" >"$tmp/pf.$1"; echo "$tmp/pf.$1"; }
-expect 0 "pin-ffmpeg accepts a good signature from the pinned primary key" pf_good_signature \
-  "$(pf_status good "[GNUPG:] GOODSIG B4322F04D67658D8 FFmpeg release signing key\n[GNUPG:] VALIDSIG $pf_fpr 2026-12-01 1 0 4 0 1 10 00 $pf_fpr\n")" "$pf_fpr"
-expect 1 "pin-ffmpeg rejects a good signature from another key" pf_good_signature \
-  "$(pf_status other "[GNUPG:] GOODSIG 0123456789ABCDEF Someone\n[GNUPG:] VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567 2026-12-01 1 0 4 0 1 10 00 0123456789ABCDEF0123456789ABCDEF01234567\n")" "$pf_fpr"
-expect 1 "pin-ffmpeg rejects a bad signature" pf_good_signature \
-  "$(pf_status bad "[GNUPG:] BADSIG B4322F04D67658D8 FFmpeg release signing key\n")" "$pf_fpr"
-expect 1 "pin-ffmpeg rejects a signature it could not check" pf_good_signature \
-  "$(pf_status nokey "[GNUPG:] ERRSIG B4322F04D67658D8 1 10 00 1764547200 9 -\n[GNUPG:] NO_PUBKEY B4322F04D67658D8\n")" "$pf_fpr"
+# docker/ffmpeg/verify-signature.sh, which the build, the pin script and the
+# release job share, against a fake gpg that writes a recorded status
+mkdir -p "$tmp/fakegpg" "$tmp/sig"
+cat >"$tmp/fakegpg/gpg" <<'FAKE'
+#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --status-file ]; then
+    printf '%b' "$FAKE_GPG_STATUS" >"$2"
+    exit "${FAKE_GPG_EXIT:-0}"
+  fi
+  shift
+done
+FAKE
+chmod +x "$tmp/fakegpg/gpg"
+printf 'tarball' >"$tmp/sig/ffmpeg.tar.xz"
+printf 'signature' >"$tmp/sig/ffmpeg.tar.xz.asc"
+printf 'not the key' >"$tmp/sig/other-key.asc"
+vs_fpr=FCF986EA15E6E293A5644F10B4322F04D67658D8
+vs_other=0123456789ABCDEF0123456789ABCDEF01234567
+# vs <status> [<key>] [<gpg exit status>]: runs the helper with gpg reporting
+# <status>.
+vs() {
+  FAKE_GPG_STATUS="$1" FAKE_GPG_EXIT="${3:-0}" PATH="$tmp/fakegpg:$PATH" \
+    docker/ffmpeg/verify-signature.sh "${2:-docker/ffmpeg/ffmpeg-devel.asc}" "$tmp/sig/ffmpeg.tar.xz" "$tmp/sig/ffmpeg.tar.xz.asc"
+}
+vs_good="[GNUPG:] GOODSIG B4322F04D67658D8 FFmpeg release signing key\n[GNUPG:] VALIDSIG $vs_fpr 2026-12-01 1 0 4 0 1 10 00 $vs_fpr\n"
+expect_eq "the committed FFmpeg signing key has the pinned SHA-256" \
+  397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5 "$(pf_sha256 docker/ffmpeg/ffmpeg-devel.asc)"
+expect 0 "verify-signature accepts a good signature from the pinned primary key" vs "$vs_good"
+expect_fail_with "verify-signature rejects a good signature from another key" "no good signature from $vs_fpr" \
+  vs "[GNUPG:] GOODSIG 0123456789ABCDEF Someone\n[GNUPG:] VALIDSIG $vs_other 2026-12-01 1 0 4 0 1 10 00 $vs_other\n"
+expect_fail_with "verify-signature rejects a subkey signature whose primary is another key" "no good signature" \
+  vs "[GNUPG:] GOODSIG 0123456789ABCDEF Someone\n[GNUPG:] VALIDSIG $vs_fpr 2026-12-01 1 0 4 0 1 10 00 $vs_other\n"
+expect_fail_with "verify-signature rejects a bad signature" "no good signature" \
+  vs "[GNUPG:] BADSIG B4322F04D67658D8 FFmpeg release signing key\n" docker/ffmpeg/ffmpeg-devel.asc 1
+expect_fail_with "verify-signature rejects a signature it could not check" "no good signature" \
+  vs "[GNUPG:] ERRSIG B4322F04D67658D8 1 10 00 1764547200 9 -\n[GNUPG:] NO_PUBKEY B4322F04D67658D8\n"
+expect_fail_with "verify-signature rejects a VALIDSIG without a GOODSIG" "no good signature" \
+  vs "[GNUPG:] VALIDSIG $vs_fpr 2026-12-01 1 0 4 0 1 10 00 $vs_fpr\n"
+expect_fail_with "verify-signature rejects a key file without the pinned SHA-256" "not the pinned" \
+  vs "$vs_good" "$tmp/sig/other-key.asc"
+expect_eq "verify-signature exits 2 without its three files" 2 \
+  "$(exit_status docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc "$tmp/sig/ffmpeg.tar.xz")"
+expect_eq "verify-signature exits 2 on a missing file" 2 \
+  "$(exit_status docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc "$tmp/sig/none" "$tmp/sig/ffmpeg.tar.xz.asc")"
+expect 0 "the FFmpeg build verifies the tarball's signature with the shared helper" \
+  grep -q 'verify-signature.sh .*ffmpeg-devel.asc' docker/Dockerfile
+expect 0 "the release job verifies FFmpeg's signature with the shared helper" \
+  grep -q 'docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc' .github/workflows/image.yaml
+expect 0 "pin-ffmpeg verifies with the shared helper" grep -q 'verify-signature.sh' scripts/pin-ffmpeg.sh
 
 # docker/ffmpeg/check.sh's capability diff, against a fake ffmpeg that prints
 # listings recorded from FFmpeg 9.1
@@ -534,6 +576,31 @@ printf 'Supported file protocols:\nInput:\n  file\n  https\nOutput:\n' >"$ffdir/
 expect_fail_with "ffmpeg check fails on a listed component ffmpeg lacks, naming it" '^-protocol-output file$' \
   ff_check scripts/testdata/ffmpeg/capabilities.txt
 expect_eq "ffmpeg check exits 2 without a capability list" 2 "$(exit_status ff_check)"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\nx=a\necho "$x" | sed s/a/b/\n' >"$shell_plant"
+expect_fail_with "shellcheck covers docker/ffmpeg's scripts" "SC2001" scripts/lint.sh shell
+rm -f "$shell_plant"
+# check.sh --hardening, against a fake readelf printing listings recorded from
+# the arm64 build; each case edits a copy and restores it
+elf="$ffdir/elf"
+expect 0 "ffmpeg hardening passes a PIE with BIND_NOW and a non-executable stack" ff_check --hardening "$ffdir/ffmpeg"
+sed -i.bak 's/DYN (Position-Independent Executable file)/EXEC (Executable file)/' "$elf/h.txt"
+expect_fail_with "ffmpeg hardening fails on a binary that is not PIE" "not a position-independent executable" \
+  ff_check --hardening "$ffdir/ffmpeg"
+mv "$elf/h.txt.bak" "$elf/h.txt"
+sed -i.bak '/FLAGS/d' "$elf/d.txt"
+expect_fail_with "ffmpeg hardening fails without BIND_NOW" "BIND_NOW" ff_check --hardening "$ffdir/ffmpeg"
+mv "$elf/d.txt.bak" "$elf/d.txt"
+sed -i.bak '/(FLAGS_1)/d' "$elf/d.txt"
+expect 0 "ffmpeg hardening takes BIND_NOW in FLAGS alone" ff_check --hardening "$ffdir/ffmpeg"
+mv "$elf/d.txt.bak" "$elf/d.txt"
+sed -i.bak '/GNU_STACK/s/ RW  / RWE /' "$elf/l.txt"
+expect_fail_with "ffmpeg hardening fails on an executable stack" "executable stack" ff_check --hardening "$ffdir/ffmpeg"
+mv "$elf/l.txt.bak" "$elf/l.txt"
+sed -i.bak '/GNU_STACK/d' "$elf/l.txt"
+expect_fail_with "ffmpeg hardening fails without a GNU_STACK header" "executable stack" ff_check --hardening "$ffdir/ffmpeg"
+mv "$elf/l.txt.bak" "$elf/l.txt"
+expect_eq "ffmpeg hardening exits 2 without a binary" 2 "$(exit_status ff_check --hardening)"
 expect_eq "the release job reads one FFmpeg version from the Dockerfile" 1 \
   "$(sed -n 's/^ARG FFMPEG_VERSION=//p' docker/Dockerfile | grep -cE '^[0-9]+\.[0-9]+(\.[0-9]+)?$')"
 expect_eq "the release job reads one FFmpeg checksum from the Dockerfile" 1 \

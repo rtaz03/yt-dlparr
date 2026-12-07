@@ -68,7 +68,7 @@ Owner chose "build our own"; the rest are recommendations applied and logged.
 
 **Files**: `docker/ffmpeg/check.sh`, `docker/ffmpeg/fixtures/` and its generator script, `scripts/smoke.sh`, `scripts/test-tooling.sh`.
 
-**API**: `check.sh` runs in a Dockerfile test stage after the build and fails it on any capability drift or failed command: audio extraction to mp3/m4a/opus/flac/wav, merge to mp4/mkv/webm, HLS-to-mp4 fixup with `aac_adtstoasc`, `setts`, webp thumbnail to png and into mp3, vtt/srt to mov_text in mp4, ffmetadata chapters, concat with inpoint/outpoint, local HLS playlist over `file:`, ffprobe JSON. Smoke `--full` adds the five option combinations of Done when 3.
+**API**: `check.sh` runs in a Dockerfile test stage after the build and fails it on any capability drift or failed command: audio extraction to mp3/m4a/opus/flac/wav, merge to mp4/mkv/webm, HLS-to-mp4 fixup with `aac_adtstoasc`, `setts`, webp thumbnail to png and into mp3, vtt/srt to mov_text in mp4, ffmetadata chapters, concat with inpoint/outpoint, local HLS playlist over `file:`, ffprobe JSON. Smoke `--full` adds the six option combinations of Done when 3.
 
 **Tests first**: `check.sh` against the T1 build with one component removed fails.
 

@@ -321,8 +321,9 @@ jobs:
             yt-dlparr:release-amd64@linux/amd64 yt-dlparr:release-arm64@linux/arm64
 
       # FFmpeg's corresponding source: the release tarball the image was built
-      # from (checked against the Dockerfile's pin), its signature, and the
-      # configure line in the image's SOURCES.
+      # from (checked against the Dockerfile's pin), its signature (checked
+      # against FFmpeg's committed key, as the build does), and the configure
+      # line in the image's SOURCES.
       - name: Collect FFmpeg's source
         run: |
           version="$(sed -n 's/^ARG FFMPEG_VERSION=//p' docker/Dockerfile)"
@@ -330,9 +331,11 @@ jobs:
           tarball="ffmpeg-${version}.tar.xz"
           for file in "$tarball" "${tarball}.asc"; do
             curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+              --connect-timeout 10 --max-time 300 \
               -o "dist/${file}" "https://ffmpeg.org/releases/${file}"
           done
           printf '%s  %s\n' "$sum" "dist/${tarball}" | sha256sum -c -
+          docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc "dist/${tarball}" "dist/${tarball}.asc"
           echo "FFMPEG_TARBALL=${tarball}" >>"$GITHUB_ENV"
 
       - name: Collect the notices

@@ -1,0 +1,5 @@
+#!/bin/sh
+# A fake readelf that prints a recorded listing of FFmpeg 9.1's arm64 ffmpeg:
+# the first argument, such as -hW, names it.
+flag="${1#-}"
+cat "$(dirname "$0")/elf/${flag%W}.txt"

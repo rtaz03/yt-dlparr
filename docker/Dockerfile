@@ -160,16 +160,25 @@ RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o LI
  && mkdir /out \
  && install -m 0644 LICENSE.md /out/
 
-# FFmpeg's release tarball; scripts/pin-ffmpeg.sh verified its signature
-# before its checksum was pinned.
+# FFmpeg's release tarball, checked against its pinned SHA-256 and against its
+# signature by FFmpeg's committed release key (verify-signature.sh pins the
+# key's SHA-256 and primary fingerprint).
 FROM fetch AS ffmpeg-source
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gpg \
+ && rm -rf /var/lib/apt/lists/*
+COPY --link docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc /verify/
 ARG FFMPEG_VERSION
 ARG FFMPEG_SHA256
-RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "ffmpeg-${FFMPEG_VERSION}.tar.xz" \
-      "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
- && printf '%s  %s\n' "$FFMPEG_SHA256" "ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - \
+RUN tarball="ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+ && for file in "$tarball" "${tarball}.asc"; do \
+      curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$file" \
+        "https://ffmpeg.org/releases/${file}"; \
+    done \
+ && printf '%s  %s\n' "$FFMPEG_SHA256" "$tarball" | sha256sum -c - \
+ && /verify/verify-signature.sh /verify/ffmpeg-devel.asc "$tarball" "${tarball}.asc" \
  && mkdir /out \
- && tar -xJf "ffmpeg-${FFMPEG_VERSION}.tar.xz" -C /out --strip-components=1 --no-same-owner
+ && tar -xJf "$tarball" -C /out --strip-components=1 --no-same-owner
 
 # A minimal LGPL FFmpeg, cross-compiled for the target from the build host:
 # only the protocols, formats, codecs and filters yt-dlp uses for our options
@@ -219,18 +228,24 @@ RUN case "$TARGETARCH" in \
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-base
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini libmp3lame0 libopus0 libxml2 ca-certificates \
+ && apt-get install -y --no-install-recommends tini libmp3lame0 libopus0 libxml2 libssl3t64 ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
  && install -d -o 1000 -g 1000 -m 0755 /data
 
 # FFmpeg must pass its checks on the target before the runtime takes it: the
-# component list matches capabilities.txt exactly, and the commands yt-dlp
-# runs for our options work on the fixtures.
+# component list matches capabilities.txt exactly, the commands yt-dlp runs
+# for our options work on the fixtures, and readelf (binutils, in this stage
+# only) finds PIE, BIND_NOW and a non-executable stack.
 FROM runtime-base AS ffmpeg-checked
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends binutils \
+ && rm -rf /var/lib/apt/lists/*
 COPY --link --from=ffmpeg /out/ffmpeg /out/ffprobe /usr/local/bin/
-COPY --link docker/ffmpeg/ /check/
-RUN /check/check.sh /check/capabilities.txt /check/fixtures \
+COPY --link docker/ffmpeg/check.sh docker/ffmpeg/capabilities.txt /check/
+COPY --link docker/ffmpeg/fixtures/ /check/fixtures/
+RUN /check/check.sh --hardening /usr/local/bin/ffmpeg /usr/local/bin/ffprobe \
+ && /check/check.sh /check/capabilities.txt /check/fixtures \
  && mkdir /out \
  && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/
 
