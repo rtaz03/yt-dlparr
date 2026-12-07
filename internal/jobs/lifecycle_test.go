@@ -145,7 +145,7 @@ func TestCancelRunningJobIsARequest(t *testing.T) {
 	assert.Empty(t, j.Error)
 	assert.Nil(t, j.Phase)
 	assert.Nil(t, j.Progress)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 	assert.NoFileExists(t, cookiePath(h, id))
 	assert.Equal(t, []string{"queued", "running/downloading", "cancelled"}, h.flushedPuts(t, id))
 }
@@ -185,7 +185,7 @@ func TestShutdownStopsACopyAndFailsTheJob(t *testing.T) {
 	assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode)
 	assert.Equal(t, "Shutdown interrupted saving the file. Retry the download.", j.Error)
 	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "running/saving", "failed"}, h.store.of(id))
-	assert.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName), "the staged file stays until the job expires")
+	assert.FileExists(t, filepath.Join(h.stagingDir, id, stagedName), "the staged file stays until the job expires")
 }
 
 func TestCancelWhileSavingWaitsForThePublish(t *testing.T) {
@@ -238,7 +238,7 @@ func TestDeleteRemovesStagingButNeverSavedFiles(t *testing.T) {
 		id := h.create(t, audioOptions()).ID
 		j := h.waitTerminal(t, id)
 		require.Equal(t, jobs.StateCompleted, j.State)
-		require.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName))
+		require.FileExists(t, filepath.Join(h.stagingDir, id, stagedName))
 		events := h.subscribe(t)
 
 		require.NoError(t, h.m.Delete(t.Context(), id))
@@ -251,7 +251,7 @@ func TestDeleteRemovesStagingButNeverSavedFiles(t *testing.T) {
 		require.ErrorIs(t, err, jobs.ErrNotFound)
 		require.ErrorIs(t, h.m.Delete(t.Context(), id), jobs.ErrNotFound)
 		h.flushedPuts(t, id)
-		assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+		assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 		_, err = h.store.Get(t.Context(), id)
 		assert.ErrorIs(t, err, jobs.ErrNotFound)
 	})
@@ -280,7 +280,7 @@ func TestTimeoutFailsTheJob(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
 	assert.Equal(t, "The download timed out.", j.Error)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 }
 
 func TestTimeoutIsStoppedWhenTheRunEnds(t *testing.T) {
@@ -313,8 +313,8 @@ func TestExpiryRemovesFinishedJobs(t *testing.T) {
 	_, err = h.m.Get(t.Context(), young)
 	require.NoError(t, err)
 	h.flushedPuts(t, old)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", old))
-	assert.DirExists(t, filepath.Join(h.dataDir, "staging", young))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, old))
+	assert.DirExists(t, filepath.Join(h.stagingDir, young))
 	_, err = h.store.Get(t.Context(), old)
 	assert.ErrorIs(t, err, jobs.ErrNotFound)
 }
@@ -357,6 +357,7 @@ func TestLowDisk(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		free[h.dataDir] = data
+		free[h.stagingDir] = data
 		free[h.audioDir] = audio
 	}
 	notSaved := audioOptions()
@@ -377,6 +378,13 @@ func TestLowDisk(t *testing.T) {
 	require.NoError(t, err)
 
 	mu.Lock()
+	free[h.stagingDir] = 99
+	mu.Unlock()
+	_, err = h.m.Create(ctx, testURL, notSaved, "")
+	require.ErrorIs(t, err, jobs.ErrLowDisk, "staging folder")
+
+	mu.Lock()
+	free[h.stagingDir] = 100
 	delete(free, h.dataDir)
 	mu.Unlock()
 	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
@@ -391,9 +399,10 @@ func TestCookiesAreWrittenForTheRunAndRemoved(t *testing.T) {
 	var mode os.FileMode
 	inner := succeed()
 	h := newHarness(t, nil, func(d *jobs.Deps) {
+		cookiesDir := filepath.Join(d.DataDir, "cookies")
 		d.Runner = runnerFunc(func(ctx context.Context, a []string, on func(ytdlp.Event)) ytdlp.Result {
 			argv = a
-			p := filepath.Join(filepath.Dir(filepath.Dir(stagingDir(a))), "cookies", filepath.Base(stagingDir(a))+".txt")
+			p := filepath.Join(cookiesDir, filepath.Base(stagingDir(a))+".txt")
 			during, _ = os.ReadFile(filepath.Clean(p))
 			if info, err := os.Stat(p); err == nil {
 				mode = info.Mode().Perm()
@@ -649,7 +658,7 @@ func TestLifecycleStress(t *testing.T) {
 	for _, j := range h.m.List(ctx) {
 		assert.True(t, j.State.Terminal(), "job %s is %s", j.ID, j.State)
 	}
-	entries, err := os.ReadDir(filepath.Join(h.dataDir, "staging"))
+	entries, err := os.ReadDir(h.stagingDir)
 	if err == nil {
 		for _, e := range entries {
 			_, gerr := h.m.Get(ctx, e.Name())
@@ -688,7 +697,7 @@ func TestCancelAfterASuccessfulRunWinsWhenNotSaving(t *testing.T) {
 	j := h.waitTerminal(t, created.ID)
 	assert.Equal(t, jobs.StateCancelled, j.State)
 	assert.Empty(t, j.Files)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", created.ID))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, created.ID))
 }
 
 func TestErrorsHideTheCookiesPath(t *testing.T) {
@@ -755,7 +764,7 @@ func TestCookiePathErrorFailsTheJobWithoutRunning(t *testing.T) {
 	assert.Equal(t, jobs.ErrorCodeStorage, done.ErrorCode)
 	assert.False(t, ran.Load(), "yt-dlp never runs without its cookies file")
 	assert.NoFileExists(t, cookiePath(h, j.ID))
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", j.ID))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, j.ID))
 }
 
 func TestMaxJobsEvictsTheOldestFinishedJob(t *testing.T) {

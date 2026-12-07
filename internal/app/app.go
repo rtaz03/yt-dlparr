@@ -50,6 +50,7 @@ type Env struct {
 	LookPath    func(string) (string, error)
 	ToolVersion func(ctx context.Context, bin string, args ...string) (string, error)
 	Listen      func(ctx context.Context, address string) (net.Listener, error)
+	DeviceID    func(path string) (uint64, error)
 	HTTP        httpDoer
 	Version     string
 	Commit      string
@@ -63,6 +64,9 @@ type multiError interface {
 func Run(ctx context.Context, e Env) int {
 	if e.Listen == nil {
 		e.Listen = listenTCP
+	}
+	if e.DeviceID == nil {
+		e.DeviceID = files.DeviceID
 	}
 	if isHealthcheck(e.Args) {
 		return runHealthcheck(ctx, e)
@@ -93,6 +97,7 @@ func Run(ctx context.Context, e Env) int {
 		}
 		return 1
 	}
+	warnSplitMounts(ctx, e.Log, cfg, e.DeviceID)
 	store, err := openStore(ctx, e.Log, cfg)
 	if err != nil {
 		e.Log.ErrorContext(ctx, "job store failed", slog.Any(logKeyErr, err))
@@ -126,7 +131,7 @@ func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobst
 	if err := jarFor(cfg).Sweep(); err != nil {
 		errs = append(errs, err)
 	}
-	if err := files.Sweep(cfg.DataDir, owned, cfg.VideoDir, cfg.AudioDir); err != nil {
+	if err := files.Sweep(cfg.StagingDir, owned, cfg.VideoDir, cfg.AudioDir); err != nil {
 		errs = append(errs, each(err)...)
 	}
 	if len(errs) > 0 {
@@ -144,7 +149,7 @@ func jarFor(cfg config.Config) cookies.Jar {
 
 func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, store *jobstore.JSONL) int {
 	var started, stopping atomic.Bool
-	staging := filepath.Join(cfg.DataDir, "staging")
+	staging := cfg.StagingDir
 	t := cfg.Timings
 	manager, err := jobs.New(ctx, jobs.Deps{
 		Runner:            runner(tools.YtDlp, childEnv(e.Getenv), cfg, e.Log),
@@ -154,6 +159,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		Cookies:           jarFor(cfg),
 		FreeSpace:         files.FreeSpace,
 		DataDir:           cfg.DataDir,
+		StagingDir:        staging,
 		VideoDir:          cfg.VideoDir,
 		AudioDir:          cfg.AudioDir,
 		VideoTemplate:     cfg.VideoTemplate,
@@ -183,6 +189,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	folders := &folderCheck{
 		folders: []folder{
 			{"YTDLPARR_DATA_DIR", cfg.DataDir},
+			{"YTDLPARR_STAGING_DIR", staging},
 			{"YTDLPARR_VIDEO_DIR", cfg.VideoDir},
 			{"YTDLPARR_AUDIO_DIR", cfg.AudioDir},
 		},

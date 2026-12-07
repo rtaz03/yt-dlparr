@@ -31,6 +31,7 @@ func TestLoadDefaults(t *testing.T) {
 		AllowedHosts:      []string{"*"},
 		LogLevel:          slog.LevelInfo,
 		DataDir:           "/data",
+		StagingDir:        "/data/staging",
 		VideoTemplate:     "%(title)s [%(id)s].%(ext)s",
 		AudioTemplate:     "%(title)s [%(id)s].%(ext)s",
 		RestrictFilenames: false,
@@ -47,6 +48,7 @@ func TestLoadEnv(t *testing.T) {
 	env := map[string]string{
 		"YTDLPARR_PORT":               "9000",
 		"YTDLPARR_DATA_DIR":           "/srv/data",
+		"YTDLPARR_STAGING_DIR":        "/media/.yt-dlparr-staging",
 		"YTDLPARR_VIDEO_DIR":          "/media/video",
 		"YTDLPARR_AUDIO_DIR":          "/media/audio",
 		"YTDLPARR_VIDEO_TEMPLATE":     "%(uploader)s/%(title)s.%(ext)s",
@@ -71,6 +73,7 @@ func TestLoadEnv(t *testing.T) {
 	want := Config{
 		Port:              9000,
 		DataDir:           "/srv/data",
+		StagingDir:        "/media/.yt-dlparr-staging",
 		VideoDir:          "/media/video",
 		AudioDir:          "/media/audio",
 		VideoTemplate:     "%(uploader)s/%(title)s.%(ext)s",
@@ -123,7 +126,7 @@ func TestLoadFlagNames(t *testing.T) {
 		"port", "data-dir", "video-dir", "audio-dir", "video-template",
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
 		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
-		"log-level", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate", "max-jobs",
+		"log-level", "staging-dir", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate", "max-jobs",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {
@@ -151,7 +154,7 @@ func TestUsageListsPhase2Settings(t *testing.T) {
 	Usage(&b)
 	for _, env := range []string{
 		"YTDLPARR_MAX_QUEUED", "YTDLPARR_JOB_TIMEOUT", "YTDLPARR_STAGING_TTL",
-		"YTDLPARR_MIN_FREE_SPACE", "YTDLPARR_MAX_FILESIZE", "YTDLPARR_LOG_LEVEL",
+		"YTDLPARR_MIN_FREE_SPACE", "YTDLPARR_MAX_FILESIZE", "YTDLPARR_LOG_LEVEL", "YTDLPARR_STAGING_DIR",
 	} {
 		assert.Contains(t, b.String(), env)
 	}
@@ -340,6 +343,16 @@ func TestLoadLogLevels(t *testing.T) {
 	c, err := Load([]string{"--log-level=error"}, anyHost(nil))
 	require.NoError(t, err)
 	assert.Equal(t, slog.LevelError, c.LogLevel)
+}
+
+func TestLoadStagingDirDefaultsUnderTheDataDir(t *testing.T) {
+	c, err := Load([]string{"--data-dir=/srv/data/"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "/srv/data/staging", c.StagingDir)
+
+	c, err = Load([]string{"--data-dir=/srv/data", "--staging-dir=/media/.staging/"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "/media/.staging", c.StagingDir)
 }
 
 func TestLoadMaxJobs(t *testing.T) {

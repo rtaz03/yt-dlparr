@@ -20,26 +20,33 @@ import (
 const cookieSentinel = "SENTINEL-COOKIE-d4e5f6"
 
 type lifecycle struct {
-	m       *jobs.Manager
-	dataDir string
-	timers  chan func()
+	m          *jobs.Manager
+	dataDir    string
+	stagingDir string
+	audioDir   string
+	timers     chan func()
 }
 
 func newLifecycle(t *testing.T, tweak func(*jobs.Deps)) *lifecycle {
 	t.Helper()
 	bin := fakeDir
 	base := t.TempDir()
-	l := &lifecycle{dataDir: filepath.Join(base, "data"), timers: make(chan func(), 4)}
-	audioDir := filepath.Join(base, "audio")
-	require.NoError(t, os.MkdirAll(audioDir, 0o750))
+	l := &lifecycle{
+		dataDir:    filepath.Join(base, "data"),
+		stagingDir: filepath.Join(base, "media", ".yt-dlparr-staging"),
+		audioDir:   filepath.Join(base, "media", "audio"),
+		timers:     make(chan func(), 4),
+	}
+	require.NoError(t, os.MkdirAll(l.audioDir, 0o750))
 	d := jobs.Deps{
 		Runner:         ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
-		Stager:         files.Staging{Root: filepath.Join(l.dataDir, "staging")},
+		Stager:         files.Staging{Root: l.stagingDir},
 		Publisher:      files.Publisher{},
 		Store:          jobstore.NewMemory(),
 		Cookies:        cookies.Jar{Dir: filepath.Join(l.dataDir, "cookies")},
 		DataDir:        l.dataDir,
-		AudioDir:       audioDir,
+		StagingDir:     l.stagingDir,
+		AudioDir:       l.audioDir,
 		VideoTemplate:  audioTemplate,
 		AudioTemplate:  audioTemplate,
 		DenoPath:       filepath.Join(bin, "deno"),
@@ -92,7 +99,7 @@ func TestCancelSlowDownload(t *testing.T) {
 
 	assert.Equal(t, jobs.StateCancelled, j.State)
 	assert.Empty(t, j.Files)
-	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+	assert.NoDirExists(t, filepath.Join(l.stagingDir, j.ID))
 }
 
 func TestTimeoutSlowDownload(t *testing.T) {
@@ -107,7 +114,7 @@ func TestTimeoutSlowDownload(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
 	assert.Equal(t, "The download timed out.", j.Error)
-	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+	assert.NoDirExists(t, filepath.Join(l.stagingDir, j.ID))
 }
 
 func realTimers(stall time.Duration) func(*jobs.Deps) {
@@ -126,7 +133,7 @@ func TestStallKillsASilentDownload(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, jobs.ErrorCodeStalled, j.ErrorCode)
 	assert.Equal(t, "The download stopped making progress.", j.Error)
-	assert.NoDirExists(t, filepath.Join(l.dataDir, "staging", j.ID))
+	assert.NoDirExists(t, filepath.Join(l.stagingDir, j.ID))
 }
 
 func TestStallWaitsForSilentPostprocessing(t *testing.T) {

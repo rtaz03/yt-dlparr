@@ -60,6 +60,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	m, err := jobs.New(t.Context(), jobs.Deps{
 		Runner:         ytdlp.Runner{Binary: filepath.Join(bin, "yt-dlp"), KillGrace: time.Second},
 		Stager:         files.Staging{Root: filepath.Join(dataDir, "staging")},
+		StagingDir:     filepath.Join(dataDir, "staging"),
 		Publisher:      files.Publisher{},
 		Store:          store,
 		DataDir:        dataDir,

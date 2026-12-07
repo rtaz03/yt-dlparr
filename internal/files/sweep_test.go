@@ -1,15 +1,21 @@
 package files_test
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
+)
+
+const (
+	jobA = "00000000-0000-4000-8000-00000000000a"
+	jobB = "00000000-0000-4000-8000-00000000000b"
+	jobC = "00000000-0000-4000-8000-00000000000c"
 )
 
 func TestSweep(t *testing.T) {
@@ -19,9 +25,10 @@ func TestSweep(t *testing.T) {
 	audio := filepath.Join(base, "audio")
 	outside := filepath.Join(base, "outside")
 
-	writeFile(t, filepath.Join(data, "staging", "job-1", "a.mp3"), "a")
-	writeFile(t, filepath.Join(data, "staging", "job-2", "b.mp3"), "b")
-	writeFile(t, filepath.Join(data, "staging", "stray"), "s")
+	staging := filepath.Join(data, "staging")
+	writeFile(t, filepath.Join(staging, jobA, "a.mp3"), "a")
+	writeFile(t, filepath.Join(staging, jobB, "b.mp3"), "b")
+	writeFile(t, filepath.Join(staging, jobC), "s")
 	writeFile(t, filepath.Join(data, "cookies", "job-1.txt"), "c")
 	writeFile(t, filepath.Join(data, "keep.json"), "k")
 
@@ -47,13 +54,13 @@ func TestSweep(t *testing.T) {
 	kept = append(kept, filepath.Join(tmpDir, "inner.mp4"))
 	symlink(t, outside, filepath.Join(audio, "link"))
 
-	owned := map[string]bool{"job-2": true}
-	require.NoError(t, files.Sweep(data, owned, video, audio, filepath.Join(base, "absent"), ""))
+	owned := map[string]bool{jobB: true}
+	require.NoError(t, files.Sweep(staging, owned, video, audio, filepath.Join(base, "absent"), ""))
 
-	for _, p := range []string{filepath.Join(data, "staging", "job-1"), filepath.Join(data, "staging", "stray")} {
+	for _, p := range []string{filepath.Join(staging, jobA), filepath.Join(staging, jobC)} {
 		assert.False(t, exists(t, p), "%s", p)
 	}
-	assert.True(t, exists(t, filepath.Join(data, "staging", "job-2", "b.mp3")), "sweep deleted an owned staging folder")
+	assert.True(t, exists(t, filepath.Join(staging, jobB, "b.mp3")), "sweep deleted an owned staging folder")
 	assert.True(t, exists(t, filepath.Join(data, "cookies", "job-1.txt")), "the cookies jar sweeps its own folder")
 	assert.True(t, exists(t, filepath.Join(data, "keep.json")), "sweep deleted an unrelated data file")
 	for _, p := range gone {
@@ -64,8 +71,27 @@ func TestSweep(t *testing.T) {
 	}
 }
 
-func TestSweepEmptyDataDir(t *testing.T) {
-	data := filepath.Join(t.TempDir(), "data")
-	require.NoError(t, os.MkdirAll(data, 0o750))
-	require.NoError(t, files.Sweep(data, nil))
+func TestSweepMissingStagingFolder(t *testing.T) {
+	require.NoError(t, files.Sweep(filepath.Join(t.TempDir(), "staging"), nil))
+}
+
+func TestSweepLeavesWhatIsNotAJobFolderInACustomStagingRoot(t *testing.T) {
+	staging := filepath.Join(t.TempDir(), ".yt-dlparr-staging")
+	kept := []string{
+		filepath.Join(staging, "Movies", "film.mkv"),
+		filepath.Join(staging, "notes.txt"),
+		filepath.Join(staging, strings.ReplaceAll(jobA, "-", ""), "x"),
+		filepath.Join(staging, jobA+".bak", "x"),
+	}
+	for _, p := range kept {
+		writeFile(t, p, "x")
+	}
+	writeFile(t, filepath.Join(staging, jobA, "a.mp3"), "a")
+
+	require.NoError(t, files.Sweep(staging, nil))
+
+	assert.False(t, exists(t, filepath.Join(staging, jobA)))
+	for _, p := range kept {
+		assert.True(t, exists(t, p), "%s", p)
+	}
 }

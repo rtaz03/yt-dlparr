@@ -50,7 +50,7 @@ If the job uses sign-in cookies, the server writes them to a per-job file before
 
 ### Queueing and running
 
-A fixed number of workers (`YTDLPARR_MAX_CONCURRENT`, two by default) take jobs in order. Each run gets its own staging folder under the data folder, and yt-dlp writes only there. yt-dlp runs without a shell, and its progress arrives as JSON lines.
+A fixed number of workers (`YTDLPARR_MAX_CONCURRENT`, two by default) take jobs in order. Each run gets its own staging folder, under the data folder unless `YTDLPARR_STAGING_DIR` moves them, and yt-dlp writes only there. yt-dlp runs without a shell, and its progress arrives as JSON lines.
 
 While yt-dlp runs, the job's phase moves between `downloading` and `postprocessing`. Merging video and audio, extracting audio, cutting SponsorBlock segments and embedding metadata are all postprocessing. A video often downloads in two passes, video then audio; progress carries a pass number so the bar doesn't jump back to zero.
 
@@ -64,7 +64,7 @@ When yt-dlp exits successfully having reported exactly one file, the server chec
 
 - It keeps the subfolders from the output template.
 - It never overwrites: a taken name becomes `Title (2).mp3`.
-- It appears under its final name only once complete, using a hard link or a hidden temporary file in the same folder.
+- It appears under its final name only once complete, using a hard link or a hidden temporary file in the same folder. The hard link is instant but only works when staging and the save folder are on one mount; otherwise the file is copied.
 
 A media server watching that folder therefore never sees half a file. A job that saves to the server has no staging copy left once it completes.
 

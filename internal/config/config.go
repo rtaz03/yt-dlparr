@@ -46,6 +46,8 @@ const errAllowedHostsRequired UserError = "Set YTDLPARR_ALLOWED_HOSTS to the hos
 const (
 	anyHostEntry    = "*"
 	stallTimeoutEnv = "YTDLPARR_STALL_TIMEOUT"
+	stagingDirEnv   = "YTDLPARR_STAGING_DIR"
+	stagingFolder   = "staging"
 )
 
 var logLevels = map[string]slog.Level{
@@ -58,6 +60,7 @@ var logLevels = map[string]slog.Level{
 type Config struct {
 	Port              int
 	DataDir           string
+	StagingDir        string
 	VideoDir          string
 	AudioDir          string
 	VideoTemplate     string
@@ -99,6 +102,13 @@ var settings = []setting{
 		env: "YTDLPARR_DATA_DIR", def: "/data", usage: "folder for staging and caches",
 		apply: func(c *Config, v string) (err error) {
 			c.DataDir, err = parseDir(v, true)
+			return err
+		},
+	},
+	{
+		env: stagingDirEnv, usage: "folder yt-dlp downloads into before saving; on the save folders' mount, saves are instant hard links; empty means the data folder's staging",
+		apply: func(c *Config, v string) (err error) {
+			c.StagingDir, err = parseDir(v, false)
 			return err
 		},
 	},
@@ -366,6 +376,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
+	}
+	if c.StagingDir == "" {
+		c.StagingDir = filepath.Join(c.DataDir, stagingFolder)
 	}
 	if err := c.applyMaxJobs(); err != nil {
 		return Config{}, err

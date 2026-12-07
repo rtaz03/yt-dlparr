@@ -144,7 +144,7 @@ func TestCancelRacesSettleAndTimeout(t *testing.T) {
 		case jobs.StateCancelled:
 			assert.Empty(t, j.Files)
 			assert.Zero(t, published, "a cancelled job never publishes")
-			assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+			assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 		case jobs.StateFailed:
 			assert.Equal(t, jobs.ErrorCodeTimeout, j.ErrorCode)
 			assert.Zero(t, published)
@@ -192,7 +192,7 @@ func TestDeleteRacesExpiry(t *testing.T) {
 		require.ErrorIs(t, err, jobs.ErrNotFound)
 		_, err = h.store.Get(ctx, id)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
-		assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+		assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 	}
 }
 

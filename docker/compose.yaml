@@ -26,6 +26,9 @@ services:
       YTDLPARR_ALLOWED_HOSTS: localhost,nas.example.lan
       # Optional. Cap each download's speed in bytes per second.
       # YTDLPARR_LIMIT_RATE: 5M
+      # Optional, with the one-mount layout under volumes: below. Staging on
+      # the save folders' mount makes saves instant hard links, not copies.
+      # YTDLPARR_STAGING_DIR: /media/.yt-dlparr-staging
     # Optional. A proxy for yt-dlp's traffic may hold a password, so keep it out
     # of this file: put YTDLPARR_PROXY=socks5://user:password@proxy.example.lan:1080
     # in proxy.env beside it, chmod 600 proxy.env, and uncomment these lines.
@@ -36,8 +39,14 @@ services:
       # Required with read_only: the image declares no VOLUME, and the job
       # store, staging folders and yt-dlp and Deno caches live here.
       - ./data:/data
+      # Each mount is its own filesystem to the container, so saving from
+      # /data's staging into these copies the file.
       - ./media/video:/media/video
       - ./media/audio:/media/audio
+      # For instant saves, mount the media parent once instead of the two lines
+      # above and set YTDLPARR_STAGING_DIR. Point your media server's libraries
+      # at the video and audio folders, not at the hidden staging folder.
+      # - ./media:/media
     read_only: true
     tmpfs:
       # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there,

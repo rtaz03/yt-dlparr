@@ -76,7 +76,7 @@ func TestStartupRecovery(t *testing.T) {
 		d.MaxConcurrent = 1
 		d.Store = &putLog{Memory: mem, puts: map[string][]string{}}
 		for _, id := range []string{"crash", "expired", "done"} {
-			dir := filepath.Join(d.DataDir, "staging", id)
+			dir := filepath.Join(d.StagingDir, id)
 			require.NoError(t, os.MkdirAll(dir, 0o750))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "partial.webm.part"), nil, 0o600))
 		}
@@ -119,12 +119,12 @@ func TestStartupRecovery(t *testing.T) {
 	assert.Equal(t, 3, get("crash3").Attempts)
 
 	assert.Equal(t, done, get("done").Record, "finished jobs are kept unchanged")
-	assert.FileExists(t, filepath.Join(h.dataDir, "staging", "done", "partial.webm.part"))
+	assert.FileExists(t, filepath.Join(h.stagingDir, "done", "partial.webm.part"))
 	_, err := h.m.Get(ctx, "expired")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
 	_, err = mem.Get(ctx, "expired")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", "expired"))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, "expired"))
 
 	for _, id := range []string{"crash3", "saving", "cookies-queued", "cookies-running"} {
 		stored, err := mem.Get(ctx, id)
@@ -162,14 +162,15 @@ func (listFailingStore) List(context.Context) ([]jobs.Record, error) {
 }
 
 func TestNewFailsWhenTheStoreCannotList(t *testing.T) {
-	_, err := jobs.New(t.Context(), jobs.Deps{Store: listFailingStore{}, Now: newClock().Now, ExpiryInterval: time.Minute, CrashAttempts: 3})
+	_, err := jobs.New(t.Context(), jobs.Deps{Store: listFailingStore{}, Now: newClock().Now, StagingDir: t.TempDir(), ExpiryInterval: time.Minute, CrashAttempts: 3})
 	require.ErrorContains(t, err, "disk on fire")
 }
 
-func TestNewNeedsTheExpiryIntervalAndCrashAttempts(t *testing.T) {
+func TestNewNeedsTheExpiryIntervalCrashAttemptsAndStagingFolder(t *testing.T) {
 	for name, d := range map[string]jobs.Deps{
-		"no expiry interval": {Store: jobstore.NewMemory(), Now: newClock().Now, CrashAttempts: 3},
-		"no crash attempts":  {Store: jobstore.NewMemory(), Now: newClock().Now, ExpiryInterval: time.Minute},
+		"no expiry interval": {Store: jobstore.NewMemory(), Now: newClock().Now, StagingDir: t.TempDir(), CrashAttempts: 3},
+		"no crash attempts":  {Store: jobstore.NewMemory(), Now: newClock().Now, StagingDir: t.TempDir(), ExpiryInterval: time.Minute},
+		"no staging folder":  {Store: jobstore.NewMemory(), Now: newClock().Now, ExpiryInterval: time.Minute, CrashAttempts: 3},
 	} {
 		_, err := jobs.New(t.Context(), d)
 		assert.Error(t, err, name)

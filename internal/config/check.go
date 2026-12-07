@@ -18,6 +18,8 @@ var (
 	errNotFolder    = errors.New("is not a folder")
 	errNoVersion    = errors.New("printed no version")
 	errOverlapsData = errors.New("must not be the data folder, contain it or sit inside it")
+	errOverlapsSave = errors.New("must not be a save folder, contain one or sit inside one")
+	errHoldsData    = errors.New("must not be the data folder, contain it or sit inside its cookies folder")
 )
 
 type Tools struct {
@@ -53,6 +55,9 @@ func Check(
 			if ok[d.env] && overlaps(c.DataDir, d.path) {
 				errs = append(errs, fmt.Errorf("%s: %w", d.env, errOverlapsData))
 			}
+		}
+		if err := checkStaging(c, ok[folders[1].env], ok[folders[2].env]); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", stagingDirEnv, err))
 		}
 	}
 
@@ -100,6 +105,67 @@ func CheckFolder(dir string) error {
 		return fmt.Errorf("folder %s: probe file: %w", dir, err)
 	}
 	return nil
+}
+
+func checkStaging(c Config, videoOK, audioOK bool) error {
+	staging, err := realPath(c.StagingDir)
+	if err != nil {
+		return fmt.Errorf("folder %s: %w", c.StagingDir, pathErr(err))
+	}
+	for _, save := range []struct {
+		path string
+		ok   bool
+	}{{c.VideoDir, videoOK}, {c.AudioDir, audioOK}} {
+		if save.ok && overlapsReal(staging, save.path) {
+			return errOverlapsSave
+		}
+	}
+	data, err := realDir(c.DataDir)
+	if err != nil {
+		return fmt.Errorf("folder %s: %w", c.DataDir, pathErr(err))
+	}
+	if pathsafe.Within(staging, data) || pathsafe.Within(filepath.Join(data, "cookies"), staging) {
+		return errHoldsData
+	}
+	if err := makeFolder(c.StagingDir); err != nil {
+		return err
+	}
+	return CheckFolder(c.StagingDir)
+}
+
+func makeFolder(dir string) error {
+	err := os.Mkdir(dir, 0o755) //nolint:gosec // folders are 0755 by design
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("folder %s: %w", dir, pathErr(err))
+	}
+	return os.Chmod(dir, 0o755) //nolint:gosec // folders are 0755 by design
+}
+
+func overlapsReal(resolved, dir string) bool {
+	rd, err := realDir(dir)
+	if err != nil {
+		return true
+	}
+	return pathsafe.Within(resolved, rd) || pathsafe.Within(rd, resolved)
+}
+
+func realPath(dir string) (string, error) {
+	p, err := realDir(dir)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return p, err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(abs)), nil
 }
 
 func overlaps(a, b string) bool {

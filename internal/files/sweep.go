@@ -9,9 +9,9 @@ import (
 
 const tempPattern = ".*" + tempSuffix
 
-func Sweep(dataDir string, owned map[string]bool, saveDirs ...string) error {
+func Sweep(stagingDir string, owned map[string]bool, saveDirs ...string) error {
 	var errs []error
-	if err := sweepStaging(filepath.Join(dataDir, "staging"), owned); err != nil {
+	if err := sweepStaging(stagingDir, owned); err != nil {
 		errs = append(errs, err)
 	}
 	for _, dir := range saveDirs {
@@ -35,7 +35,7 @@ func sweepStaging(root string, owned map[string]bool) error {
 	}
 	var errs []error
 	for _, e := range entries {
-		if e.IsDir() && owned[e.Name()] {
+		if !jobIDName(e.Name()) || e.IsDir() && owned[e.Name()] {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
@@ -83,4 +83,24 @@ func sweepTemp(dir string) error {
 
 func isTempName(name string) (bool, error) {
 	return filepath.Match(tempPattern, name)
+}
+
+func jobIDName(name string) bool {
+	if len(name) != 36 {
+		return false
+	}
+	for i := range len(name) {
+		c := name[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return false
+			}
+		}
+	}
+	return true
 }

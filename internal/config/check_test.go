@@ -30,9 +30,11 @@ func okVersion(_ context.Context, bin string, args ...string) (string, error) {
 
 func checkConfig(t *testing.T) Config {
 	t.Helper()
+	data := t.TempDir()
 	return Config{
 		Port:          8080,
-		DataDir:       t.TempDir(),
+		DataDir:       data,
+		StagingDir:    filepath.Join(data, "staging"),
 		VideoDir:      t.TempDir(),
 		AudioDir:      t.TempDir(),
 		VideoTemplate: "%(title)s.%(ext)s",
@@ -60,10 +62,108 @@ func TestCheckOK(t *testing.T) {
 	require.Equal(t, want, tools)
 	wantCalls := []string{"yt-dlp --version", "ffmpeg -version", "deno --version"}
 	require.Equal(t, wantCalls, calls)
-	for _, d := range []string{c.DataDir, c.VideoDir, c.AudioDir} {
+	for _, d := range []string{c.StagingDir, c.VideoDir, c.AudioDir} {
 		entries, err := os.ReadDir(d)
 		require.NoError(t, err)
 		assert.Empty(t, entries, "%s", d)
+	}
+	entries, err := os.ReadDir(c.DataDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "staging", entries[0].Name())
+}
+
+func TestCheckCreatesTheStagingFolder(t *testing.T) {
+	c := checkConfig(t)
+	_, err := Check(t.Context(), c, okLookPath, okVersion)
+	require.NoError(t, err)
+	info, err := os.Stat(c.StagingDir)
+	require.NoError(t, err)
+	assert.True(t, info.IsDir())
+	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+}
+
+func TestCheckStagingFolderBesideTheSaveFolders(t *testing.T) {
+	media := t.TempDir()
+	c := checkConfig(t)
+	c.VideoDir = filepath.Join(media, "video")
+	c.AudioDir = filepath.Join(media, "audio")
+	c.StagingDir = filepath.Join(media, ".yt-dlparr-staging")
+	for _, d := range []string{c.VideoDir, c.AudioDir} {
+		require.NoError(t, os.Mkdir(d, 0o750))
+	}
+	_, err := Check(t.Context(), c, okLookPath, okVersion)
+	require.NoError(t, err)
+	assert.DirExists(t, c.StagingDir)
+}
+
+func TestCheckStagingFolder(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(t *testing.T, c *Config)
+		want   error
+	}{
+		{"parent missing", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.StagingDir = filepath.Join(t.TempDir(), "absent", "staging")
+		}, os.ErrNotExist},
+		{"is a file", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.StagingDir = filepath.Join(t.TempDir(), "file")
+			require.NoError(t, os.WriteFile(c.StagingDir, nil, 0o600))
+		}, errNotFolder},
+		{"unwritable", func(t *testing.T, c *Config) {
+			t.Helper()
+			if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+				t.Skip("permissions not enforced")
+			}
+			d := t.TempDir()
+			require.NoError(t, os.Chmod(d, 0o500))       //nolint:gosec // test folder
+			t.Cleanup(func() { _ = os.Chmod(d, 0o700) }) //nolint:gosec // test folder
+			c.StagingDir = d
+		}, nil},
+		{"equals the video folder", func(_ *testing.T, c *Config) {
+			c.StagingDir = c.VideoDir
+		}, errOverlapsSave},
+		{"inside the audio folder", func(_ *testing.T, c *Config) {
+			c.StagingDir = filepath.Join(c.AudioDir, ".staging")
+		}, errOverlapsSave},
+		{"contains the video folder", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.StagingDir = t.TempDir()
+			c.VideoDir = filepath.Join(c.StagingDir, "video")
+			require.NoError(t, os.Mkdir(c.VideoDir, 0o750))
+		}, errOverlapsSave},
+		{"symlinks to the audio folder", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.StagingDir = filepath.Join(t.TempDir(), "link")
+			require.NoError(t, os.Symlink(c.AudioDir, c.StagingDir))
+		}, errOverlapsSave},
+		{"equals the data folder", func(_ *testing.T, c *Config) {
+			c.StagingDir = c.DataDir
+		}, errHoldsData},
+		{"contains the data folder", func(t *testing.T, c *Config) {
+			t.Helper()
+			c.StagingDir = t.TempDir()
+			c.DataDir = filepath.Join(c.StagingDir, "data")
+			require.NoError(t, os.Mkdir(c.DataDir, 0o750))
+		}, errHoldsData},
+		{"inside the cookies folder", func(t *testing.T, c *Config) {
+			t.Helper()
+			require.NoError(t, os.Mkdir(filepath.Join(c.DataDir, "cookies"), 0o700))
+			c.StagingDir = filepath.Join(c.DataDir, "cookies", "staging")
+		}, errHoldsData},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := checkConfig(t)
+			tt.mutate(t, &c)
+			_, err := Check(t.Context(), c, okLookPath, okVersion)
+			require.ErrorContains(t, err, "YTDLPARR_STAGING_DIR")
+			if tt.want != nil {
+				assert.ErrorIs(t, err, tt.want)
+			}
+		})
 	}
 }
 

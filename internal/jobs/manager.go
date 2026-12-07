@@ -33,6 +33,7 @@ var (
 	errPendingAtRelease = errors.New("jobs: store writes pending at a plain unlock")
 	errNoExpiryInterval = errors.New("jobs: Deps.ExpiryInterval must be more than zero")
 	errNoCrashAttempts  = errors.New("jobs: Deps.CrashAttempts must be at least 1")
+	errNoStagingDir     = errors.New("jobs: Deps.StagingDir must be set")
 )
 
 type ValidationError struct {
@@ -52,6 +53,7 @@ type Deps struct {
 	FreeSpace func(path string) (uint64, error)
 
 	DataDir                      string
+	StagingDir                   string
 	VideoDir, AudioDir           string
 	VideoTemplate, AudioTemplate string
 	RestrictFilenames            bool
@@ -120,6 +122,9 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 	}
 	if d.CrashAttempts < 1 {
 		return nil, errNoCrashAttempts
+	}
+	if d.StagingDir == "" {
+		return nil, errNoStagingDir
 	}
 	if d.MaxConcurrent < 1 {
 		d.MaxConcurrent = 1
@@ -294,7 +299,7 @@ func (m *Manager) checkFreeSpace(o ytdlp.Options) error {
 	if m.d.FreeSpace == nil {
 		return nil
 	}
-	dirs := []string{m.d.DataDir}
+	dirs := []string{m.d.DataDir, m.d.StagingDir}
 	if o.SaveToServer != nil && *o.SaveToServer {
 		dirs = append(dirs, m.saveDir(o.Kind()))
 	}
@@ -576,7 +581,7 @@ func (e *entry) job() Job {
 }
 
 func (m *Manager) stagingDir(jobID string) string {
-	dir, err := pathsafe.Join(filepath.Join(m.d.DataDir, "staging"), jobID)
+	dir, err := pathsafe.Join(m.d.StagingDir, jobID)
 	if err != nil {
 		return ""
 	}

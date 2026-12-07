@@ -6,7 +6,7 @@ This guide runs yt-dlparr with Docker Compose on a NAS or home server, saving in
 
 The container runs as uid 1000, gid 1000 unless you choose another user, with a read-only root filesystem. It writes to three places:
 
-- `/data`: the job list (`jobs.jsonl`), staging folders and the yt-dlp and Deno caches. It must be a mounted folder, because the root is read-only.
+- `/data`: the job list (`jobs.jsonl`), staging folders (unless `YTDLPARR_STAGING_DIR` moves them, see [Instant saves](#instant-saves-one-media-mount)) and the yt-dlp and Deno caches. It must be a mounted folder, because the root is read-only.
 - The video save folder, for example `/media/video`.
 - The audio save folder, for example `/media/audio`.
 
@@ -60,6 +60,24 @@ Change the save folder mounts to your library, keeping the paths inside the cont
 ```
 
 Set `YTDLPARR_ALLOWED_HOSTS` to every name and address you open yt-dlparr with, comma-separated, replacing the example's `nas.example.lan`; for example `localhost,nas.lan,192.168.1.20`. An entry without a port matches any port. The server refuses to start without the setting. `*` accepts any `Host`, which also turns off its protection against DNS rebinding.
+
+### Instant saves: one media mount
+
+yt-dlp downloads into a staging folder, and saving moves the file into the save folder with a hard link, which is instant. A hard link never crosses mounts, and every Docker volume is its own mount, even when the host folders sit on one disk. With the default layout, staging lives in `/data` and each save folder is a separate mount, so every save copies the whole file, which takes time and briefly needs twice the space. yt-dlparr logs a warning at startup naming the setting when that happens.
+
+To save instantly, mount the parent of your library once and keep the staging folder on the same mount:
+
+```yaml
+    environment:
+      YTDLPARR_VIDEO_DIR: /media/video
+      YTDLPARR_AUDIO_DIR: /media/audio
+      YTDLPARR_STAGING_DIR: /media/.yt-dlparr-staging
+    volumes:
+      - ./data:/data
+      - /srv/media:/media
+```
+
+yt-dlparr creates `.yt-dlparr-staging` at startup and only ever deletes job folders inside it. It may not be a save folder, sit inside one or contain one. Keep your media server out of it, or it may list half-downloaded files: point Jellyfin's or Plex's libraries at `/srv/media/video` and `/srv/media/audio`, not at `/srv/media`. If a library must cover the parent, add a `.ignore` file inside `.yt-dlparr-staging` for Jellyfin, or a `.plexignore` in `/srv/media` that lists `.yt-dlparr-staging/*` for Plex.
 
 Keep the rest: `read_only`, the executable `/tmp` tmpfs (yt-dlp unpacks itself there), `cap_drop`, `no-new-privileges` and `stop_grace_period: 15s`. To save only one kind, delete its mount and its `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR` line; that kind can then only be downloaded to the browser.
 

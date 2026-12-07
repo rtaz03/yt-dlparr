@@ -87,9 +87,11 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 		require.NoError(t, os.MkdirAll(d, 0o750))
 	}
 	staging := filepath.Join(e.dataDir, "staging")
+	require.NoError(t, os.MkdirAll(staging, 0o750))
 	m, err := jobs.New(t.Context(), jobs.Deps{
 		Runner:         ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
 		Stager:         files.Staging{Root: staging},
+		StagingDir:     staging,
 		Publisher:      files.Publisher{DataDir: e.dataDir},
 		Store:          jobstore.NewMemory(),
 		Cookies:        cookies.Jar{Dir: filepath.Join(e.dataDir, "cookies")},

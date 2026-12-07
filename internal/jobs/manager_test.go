@@ -216,33 +216,35 @@ func (f *fakeTimers) next(t *testing.T) *fakeTimer {
 }
 
 type harness struct {
-	m        *jobs.Manager
-	store    *putLog
-	stager   *fakeStager
-	pub      *fakePublisher
-	logs     *testutil.SyncBuffer
-	clock    *clock
-	timers   *fakeTimers
-	ticks    chan time.Time
-	tickD    atomic.Int64
-	dataDir  string
-	audioDir string
+	m          *jobs.Manager
+	store      *putLog
+	stager     *fakeStager
+	pub        *fakePublisher
+	logs       *testutil.SyncBuffer
+	clock      *clock
+	timers     *fakeTimers
+	ticks      chan time.Time
+	tickD      atomic.Int64
+	dataDir    string
+	stagingDir string
+	audioDir   string
 }
 
 func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harness {
 	t.Helper()
 	base := t.TempDir()
 	h := &harness{
-		store:    &putLog{Memory: jobstore.NewMemory(), puts: map[string][]string{}},
-		pub:      &fakePublisher{},
-		logs:     &testutil.SyncBuffer{},
-		clock:    newClock(),
-		timers:   newFakeTimers(),
-		ticks:    make(chan time.Time),
-		dataDir:  filepath.Join(base, "data"),
-		audioDir: filepath.Join(base, "audio"),
+		store:      &putLog{Memory: jobstore.NewMemory(), puts: map[string][]string{}},
+		pub:        &fakePublisher{},
+		logs:       &testutil.SyncBuffer{},
+		clock:      newClock(),
+		timers:     newFakeTimers(),
+		ticks:      make(chan time.Time),
+		dataDir:    filepath.Join(base, "data"),
+		stagingDir: filepath.Join(base, "media", ".staging"),
+		audioDir:   filepath.Join(base, "audio"),
 	}
-	h.stager = &fakeStager{root: filepath.Join(h.dataDir, "staging")}
+	h.stager = &fakeStager{root: h.stagingDir}
 	require.NoError(t, os.MkdirAll(h.audioDir, 0o750))
 	d := jobs.Deps{
 		Runner:           r,
@@ -250,6 +252,7 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 		Publisher:        h.pub,
 		Store:            h.store,
 		DataDir:          h.dataDir,
+		StagingDir:       h.stagingDir,
 		AudioDir:         h.audioDir,
 		VideoTemplate:    videoTemplate,
 		AudioTemplate:    audioTemplate,
@@ -313,11 +316,11 @@ func assertStorageErrorHidesPaths(t *testing.T, h *harness, j jobs.Job, detail s
 	assert.Equal(t, "Couldn't save the file. Check the server log for details.", j.Error)
 	assert.NotContains(t, j.Error, "/")
 	assert.NotContains(t, j.Error, string(filepath.Separator))
-	for _, dir := range []string{h.dataDir, h.audioDir, filepath.Join(h.dataDir, "staging")} {
+	for _, dir := range []string{h.dataDir, h.audioDir, h.stagingDir} {
 		assert.NotContains(t, j.Error, dir)
 	}
 	assert.Contains(t, h.logs.String(), detail)
-	assert.Contains(t, h.logs.String(), h.dataDir)
+	assert.Contains(t, h.logs.String(), h.stagingDir)
 }
 
 func inState(s jobs.State) func(jobs.Job) bool {
@@ -377,7 +380,7 @@ func TestCompletedAudioJob(t *testing.T) {
 	assert.Equal(t, stagedName, *f.SavedPath)
 	assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
 
-	stagingDir := filepath.Join(h.dataDir, "staging", id)
+	stagingDir := filepath.Join(h.stagingDir, id)
 	assert.Equal(t, ytdlp.BuildArgv(ytdlp.ArgvConfig{
 		StagingDir: stagingDir,
 		CacheDir:   filepath.Join(h.dataDir, "cache", "yt-dlp"),
@@ -531,7 +534,7 @@ func TestStagingFailureFailsJob(t *testing.T) {
 		ran = true
 		return ytdlp.Result{}
 	}))
-	h.stager.err = fmt.Errorf("mkdir %s: no space left on device", filepath.Join(h.dataDir, "staging", "job-1"))
+	h.stager.err = fmt.Errorf("mkdir %s: no space left on device", filepath.Join(h.stagingDir, "job-1"))
 
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
 
@@ -544,7 +547,7 @@ func TestStagingFailureFailsJob(t *testing.T) {
 func TestPublishFailureFailsJobAndKeepsStaging(t *testing.T) {
 	h := newHarness(t, succeed())
 	h.pub.err = fmt.Errorf("rename %s %s: permission denied",
-		filepath.Join(h.dataDir, "staging", "job-1", stagedName), filepath.Join(h.audioDir, stagedName))
+		filepath.Join(h.stagingDir, "job-1", stagedName), filepath.Join(h.audioDir, stagedName))
 
 	id := h.create(t, audioOptions()).ID
 	j := h.waitTerminal(t, id)
@@ -557,7 +560,7 @@ func TestPublishFailureFailsJobAndKeepsStaging(t *testing.T) {
 		"queued", "running/downloading", "running/postprocessing", "running/saving", "failed",
 	}, h.flushedPuts(t, id))
 	assert.Empty(t, h.stager.removedIDs(), "the staged file stays until the job is removed")
-	assert.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName))
+	assert.FileExists(t, filepath.Join(h.stagingDir, id, stagedName))
 }
 
 func TestNotSavedToServerStaysInStaging(t *testing.T) {
@@ -578,7 +581,7 @@ func TestNotSavedToServerStaysInStaging(t *testing.T) {
 
 	path, err := h.m.FilePath(t.Context(), id, j.Files[0].ID)
 	require.NoError(t, err)
-	want, err := filepath.EvalSymlinks(filepath.Join(h.dataDir, "staging", id, stagedName))
+	want, err := filepath.EvalSymlinks(filepath.Join(h.stagingDir, id, stagedName))
 	require.NoError(t, err)
 	assert.Equal(t, want, path)
 }
@@ -640,7 +643,7 @@ func TestFilePathRefusesAJobIDThatLeavesStaging(t *testing.T) {
 	})
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
 	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
-	require.FileExists(t, filepath.Join(h.dataDir, stagedName))
+	require.FileExists(t, filepath.Join(filepath.Dir(h.stagingDir), stagedName))
 
 	_, err := h.m.FilePath(t.Context(), j.ID, j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrMissing)
@@ -1054,7 +1057,7 @@ func TestStagingPathIsHiddenInYtDlpError(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	j := h.waitTerminal(t, id)
 
-	dir := filepath.Join(h.dataDir, "staging", id)
+	dir := filepath.Join(h.stagingDir, id)
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, "[download] Destination: <staging>/Title [x].webm\nERROR: Postprocessing: could not write <staging>/Title [x].mp3", j.Error)
 	assert.NotContains(t, j.Error, h.dataDir)

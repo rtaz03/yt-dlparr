@@ -56,12 +56,13 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |
 | `YTDLPARR_MAX_JOBS` | 10 × `MAX_QUEUED` | Jobs the server holds, finished ones included. When it is full, a new job drops the oldest finished one early; only when every held job is queued or running is it refused. At least `MAX_QUEUED` + `MAX_CONCURRENT`. |
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
-| `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused when the data folder or the save folder has less free space; `0` turns the check off. |
+| `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused when the data, staging or save folder has less free space; `0` turns the check off. |
 | `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
 | `YTDLPARR_PROXY` | unset | Proxy for yt-dlp's traffic, such as `http://host:3128` or `socks5://user:password@host:1080`. It is never logged or shown, and reaches yt-dlp in its environment, not its command line. Downloads then use yt-dlp's own downloader, so FFmpeg doesn't fetch around the proxy; live HLS streams still go through FFmpeg, which bypasses a SOCKS proxy. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Keep file names to ASCII with no spaces. |
 | `YTDLPARR_RETRIES` | `10` | How often yt-dlp retries a failed request or fragment, from `0` to `100`, waiting 1 s, then 2 s, 4 s and so on up to 30 s between tries. |
 | `YTDLPARR_SOCKET_TIMEOUT` | `20s` | How long yt-dlp waits on a silent connection before it retries, from `1s` to `10m`. |
+| `YTDLPARR_STAGING_DIR` | `<data dir>/staging` | Where yt-dlp downloads before a file is saved. On the same mount as the save folders, saves are instant hard links instead of copies; see [Instant saves](docs/how-to/deploy.md#instant-saves-one-media-mount). It may not be, contain or sit inside a save folder. |
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
 | `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. Left unset with a job timeout of `10m` or less, it is off, since the job timeout already stops the job. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |

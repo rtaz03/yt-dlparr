@@ -118,7 +118,7 @@ func TestStallFailsTheJob(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, jobs.ErrorCodeStalled, j.ErrorCode)
 	assert.Equal(t, "The download stopped making progress.", j.Error)
-	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", id))
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 }
 
 func TestStallStartsWithTheRun(t *testing.T) {

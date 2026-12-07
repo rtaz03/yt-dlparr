@@ -122,14 +122,15 @@ Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the 
 
 ### Configuration
 
-Flags, then env vars, then defaults; no config file. A save folder may not equal, contain or sit inside the data folder (checked after resolving symlinks, reported with the other setting errors). `MAX_QUEUED` is 1–100000. `JOB_TIMEOUT` and `STAGING_TTL` are Go durations (`90m`, `6h`) above zero; so are `SOCKET_TIMEOUT` (1 s to 10 m) and `STALL_TIMEOUT` (1 m up to `JOB_TIMEOUT`, and more than `(RETRIES + 1) × (SOCKET_TIMEOUT + 30 s)`, the longest yt-dlp's silent retries of one request can take); when `STALL_TIMEOUT` is unset and `JOB_TIMEOUT` is at most its `10m` default, the stall timer is off (`0`), because the job timeout already bounds the job, and neither check applies). yt-dlp gets seconds, written by `strconv.FormatFloat(d.Seconds(), 'f', -1, 64)` (`1.5`, never an exponent). `MIN_FREE_SPACE` is a whole number with an optional `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`; a bare number is bytes and `0` turns the check off. Each flag is the env var without `YTDLPARR_`, lowercased, `_` as `-` (`--video-dir`). The image passes `-X main.version` and `-X main.commit`; `/api/info` uses the build's commit when set, else the VCS revision.
+Flags, then env vars, then defaults; no config file. A save folder may not equal, contain or sit inside the data folder (checked after resolving symlinks, reported with the other setting errors). The staging folder may not equal, contain or sit inside a save folder, nor equal or contain the data folder (which holds the job store) or sit inside its `cookies` folder; it may sit inside the data folder (the default) or beside the save folders on their mount. These overlap checks run before startup creates the staging folder (one level, `0755`, when its parent exists); it must then be writable like the other folders. `MAX_QUEUED` is 1–100000. `JOB_TIMEOUT` and `STAGING_TTL` are Go durations (`90m`, `6h`) above zero; so are `SOCKET_TIMEOUT` (1 s to 10 m) and `STALL_TIMEOUT` (1 m up to `JOB_TIMEOUT`, and more than `(RETRIES + 1) × (SOCKET_TIMEOUT + 30 s)`, the longest yt-dlp's silent retries of one request can take); when `STALL_TIMEOUT` is unset and `JOB_TIMEOUT` is at most its `10m` default, the stall timer is off (`0`), because the job timeout already bounds the job, and neither check applies). yt-dlp gets seconds, written by `strconv.FormatFloat(d.Seconds(), 'f', -1, 64)` (`1.5`, never an exponent). `MIN_FREE_SPACE` is a whole number with an optional `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`; a bare number is bytes and `0` turns the check off. Each flag is the env var without `YTDLPARR_`, lowercased, `_` as `-` (`--video-dir`). The image passes `-X main.version` and `-X main.commit`; `/api/info` uses the build's commit when set, else the VCS revision.
 
 | Env var | Default | Meaning |
 | --- | --- | --- |
 | `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video. Unset disables saving video. |
 | `YTDLPARR_AUDIO_DIR` | unset | Save folder for audio. Unset disables saving audio. |
-| `YTDLPARR_DATA_DIR` | `/data` | The job snapshot (`jobs.jsonl`), staging folders and the yt-dlp and Deno caches. Mount a volume for jobs to survive restarts; without one it is ephemeral and still works. |
+| `YTDLPARR_DATA_DIR` | `/data` | The job snapshot (`jobs.jsonl`), the cookies folder, the default staging folder and the yt-dlp and Deno caches. Mount a volume for jobs to survive restarts; without one it is ephemeral and still works. |
+| `YTDLPARR_STAGING_DIR` | `<DATA_DIR>/staging` | The root of the per-job staging folders. Publishing hard-links only within one mount, and each Docker volume is its own mount, so staging in `/data` makes every save a copy; a staging folder on the save folders' mount (one media mount, for example `/media/.yt-dlparr-staging`) makes saves instant. At startup, after the checks, `app.Run` compares the device ID (`stat`'s `Dev`, through the injected `Env.DeviceID`) of staging with each set save folder, and for each that differs logs one warning, "Saving to the video folder will copy files. Put YTDLPARR_STAGING_DIR on the same mount for instant saves." (or "audio"), with `setting=` the save folder's variable and never a path; not a failure and not a readiness check. |
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
 | `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | Same, for audio. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Pass `--restrict-filenames` (ASCII, no spaces). |
@@ -138,7 +139,7 @@ Flags, then env vars, then defaults; no config file. A save folder may not equal
 | `YTDLPARR_MAX_JOBS` | 10 × `MAX_QUEUED` | Jobs held in memory and `jobs.jsonl`, terminal ones included; at least `MAX_QUEUED` + `MAX_CONCURRENT` (else startup fails), at most 10,000,000. When it is full, `Create` drops the terminal job that finished first (ties by ID), with its staging folder and a `job-removed` event, as expiry would; only when every held job is queued or running is the create refused (429, "The server is holding too many active jobs. Try again when some have finished."). Without it a client looping create and cancel grows memory, the snapshot and `GET /api/jobs` until `STAGING_TTL`. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is killed and fails (`errorCode: timeout`) with "The download timed out." |
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and its unsaved file, stay on the server. |
-| `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused (507) when the data folder or the kind's save folder has less free space. |
+| `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused (507) when the data folder, the staging folder or the kind's save folder has less free space. |
 | `YTDLPARR_MAX_FILESIZE` | unset | Passed as `--max-filesize=<v>`; pattern `^\d+[KMG]?$`. |
 | `YTDLPARR_STALL_TIMEOUT` | `10m` | Time without any yt-dlp output line, on either stream, after which a job is killed and fails (`errorCode: stalled`) with "The download stopped making progress." The timer starts with the run, restarts on every line and pauses from a `YTDLPARR_PP` `started` line to its `finished` line, since FFmpeg is silent and the job timeout bounds it. It uses the manager's injected `AfterFunc`. |
 | `YTDLPARR_SOCKET_TIMEOUT` | `20s` | Passed as `--socket-timeout=<seconds>`. |
@@ -157,7 +158,7 @@ Fixed values, named defaults in `config.Timings` beside the settings above and n
 | Item | Value |
 | --- | --- |
 | Port | 8080 |
-| Volumes | Save folders such as `/media/video` and `/media/audio`, and `/data` (recommended; the compose example mounts it so jobs survive restarts and image updates). |
+| Volumes | Save folders such as `/media/video` and `/media/audio`, and `/data` (recommended; the compose example mounts it so jobs survive restarts and image updates). The compose example keeps one mount per folder and shows, commented, one media parent mount (`./media:/media`) with `YTDLPARR_STAGING_DIR=/media/.yt-dlparr-staging` for instant saves. |
 | User | 1000:1000, numeric, never root, no entrypoint script; `/data` is created owned by it. Host folders must be writable by the uid the container runs as. The compose example's `user: "${PUID:-1000}:${PGID:-1000}"` lets Compose interpolate `PUID`/`PGID` from the shell or a `.env` file; the image never reads them, so under `environment:` they do nothing. `HOME`, `XDG_CACHE_HOME` and `DENO_DIR` are set in the image because a nameless uid has no passwd home (Deno fails without `DENO_DIR`). |
 | PID 1 | `tini -- yt-dlparr` |
 | Environment | `HOME=/data/home`, `XDG_CACHE_HOME=/data/cache`, `DENO_DIR=/data/deno`, `LANG=C.UTF-8`; `/tmp` writable and executable (the one-file yt-dlp extracts and runs its libraries there; a default `noexec` tmpfs fails). |
@@ -186,7 +187,7 @@ Request and response bodies are JSON except file downloads and SSE. Errors are [
 | `GET /api/jobs/{jobId}/files/{fileId}` | The file via `http.ServeContent` (Range for free) as `application/octet-stream`, `Content-Disposition: attachment; filename="<ASCII fallback>"; filename*=UTF-8''<RFC 5987 encoding>` (the fallback turns non-ASCII, control characters, `"` and `\` into `_`). The handler re-checks containment: the path must resolve inside the job's own staging folder or a save folder and is opened with `os.OpenInRoot` on that folder. At most 64 downloads run at once; each write moves the write deadline 60 s on (`WriteTimeout`), so a reader that stalls for a minute is dropped, and the read deadline is cleared. | 503 past 64 open downloads; 404 once the job is forgotten (or the IDs aren't UUIDs); 410 with type `/problems/missing` (title "File missing") if a saved file was moved or deleted, or the path fails the re-check |
 | `GET /api/events` | SSE stream ([Events](#events)). | 503 past 64 open streams |
 | `GET /livez` | Liveness (Kubernetes style): `200` with `ok` whenever the server answers. Checks no dependencies, so a full disk or lost mount never causes a restart loop. | |
-| `GET /readyz` | Readiness: `200` with `ok` when every check passes: `startup` (the listener is serving), `shutdown` (no SIGTERM yet), `folders` (the data and save folders are writable, probed at most every 30 s; the reason names the settings, never the paths, which are logged) and `job-store` (the last store write succeeded). `?verbose` lists each check as `[+]<name> ok` or `[-]<name> failed: <reason>`, then `readyz check passed`; a 503 always lists them, then `readyz check failed`. `/readyz/<name>` checks one (`ok`, or its line); an unknown name is a plain-text 404. The UI polls `/readyz?verbose` every 30 s while its tab is visible and shows a banner naming each failing check. | 503 with `Retry-After: 5` |
+| `GET /readyz` | Readiness: `200` with `ok` when every check passes: `startup` (the listener is serving), `shutdown` (no SIGTERM yet), `folders` (the data, staging and save folders are writable, probed at most every 30 s; the reason names the settings, never the paths, which are logged) and `job-store` (the last store write succeeded). `?verbose` lists each check as `[+]<name> ok` or `[-]<name> failed: <reason>`, then `readyz check passed`; a 503 always lists them, then `readyz check failed`. `/readyz/<name>` checks one (`ok`, or its line); an unknown name is a plain-text 404. The UI polls `/readyz?verbose` every 30 s while its tab is visible and shows a banner naming each failing check. | 503 with `Retry-After: 5` |
 
 Routing: `/` serves the UI (`index.html` with `Cache-Control: no-cache`, other files from the embedded build, typed by extension, with `.ico` as `image/x-icon` and `.webmanifest` as `application/manifest+json` set explicitly because Go's table lacks them) with an SPA fallback to `index.html` for any path that isn't a file, `GET` and `HEAD` only (405 otherwise); unknown `/api/` paths, and known ones with another method, return a problem-details 404, never the UI. `/livez` and `/readyz` sit outside `/api/`, answer `HEAD` as well as `GET`, return `text/plain`, and are exempt from the `Host` check so probes work by IP.
 
@@ -314,7 +315,7 @@ yt-dlp
   --no-mtime --progress --newline --color=no_color
   --cache-dir=<dataDir>/cache/yt-dlp
   --js-runtimes=deno:<Deno's resolved path>
-  --paths=<dataDir>/staging/<jobId>
+  --paths=<stagingDir>/<jobId>
   --output=<template for the kind>
   --socket-timeout=<SOCKET_TIMEOUT s> --retries=<RETRIES> --fragment-retries=<RETRIES>
   --extractor-retries=3 --file-access-retries=3
@@ -359,7 +360,7 @@ Verified for Phase 2 (2026-12-06): SponsorBlock removal works on audio-only jobs
 | off | on | Kept in staging until the job expires; the creating tab auto-downloads it. |
 | off | off | Rejected with 400. |
 
-- **Staging folder**: `<dataDir>/staging/<jobId>/`. yt-dlp writes there; deleted after publishing, on cancel, on delete, and when the job expires.
+- **Staging folder**: `<stagingDir>/<jobId>/`, where `<stagingDir>` is `YTDLPARR_STAGING_DIR` (default `<dataDir>/staging`). yt-dlp writes there; deleted after publishing, on cancel, on delete, on `MAX_JOBS` eviction and when the job expires. `jobs.Deps.StagingDir` (required) and `files.Staging.Root` both come from the setting, so serving, expiry and eviction use the configured root.
 - **Expiry**: a sweep every minute drops jobs past `expiresAt` from memory, deletes their staging folders and sends `job-removed`.
 - **Serving**: the file endpoint resolves the staged or saved path, checks containment and `stat`s it. Unknown or expired job: 404. A saved file the media server renamed or deleted: 410 `missing`.
 - **Containment**: `filepath.EvalSymlinks` then `filepath.Rel` (`pathsafe.Within`) must stay inside the staging folder (for the reported path) and inside the save folder (for the destination), checked when publishing and again when serving.
@@ -376,7 +377,7 @@ The destination is the save folder joined with the file's path relative to the s
 4. If the filesystem refuses hard links (some SMB and FUSE mounts), create `dest` with `O_EXCL` as a reservation (next suffix if taken) and `rename(tmp, dest)` over it.
 5. Any failure, a stopped copy included, removes `tmp` and fails the job with the error; the staged file stays until the job is removed or expires.
 
-Media servers only see complete files under final names, and nothing is overwritten.
+Media servers only see complete files under final names, and nothing is overwritten. Step 1 succeeds only when staging and the save folder share a mount; with Docker that means one volume holding both (see `YTDLPARR_STAGING_DIR`), else every save takes the copy path.
 
 ### Cookies
 
@@ -404,7 +405,7 @@ Media servers only see complete files under final names, and nothing is overwrit
   - `jobstore.Memory`: a map behind a mutex. Used in tests and wherever persistence isn't wanted.
   - `jobstore.JSONL`: the same map, persisted to `<dataDir>/jobs.jsonl`, one record per line. Each mutation rewrites the whole file atomically (write `jobs.jsonl.tmp`, `fsync`, rename, `fsync` the folder), so a reader sees the old or the new file, never a mix. Writes are serialised and coalesced (at most one pending); `Close` flushes. `Open(path)` loads the file: a missing file is empty; a corrupt line (not JSON, an `id` that isn't a canonical lowercase UUID, or a `state` that isn't one of the five) is skipped, the original is kept as `jobs.jsonl.corrupt-<time>` (never overwritten) and the file is rewritten clean. `Put` refuses an ID that isn't a canonical lowercase UUID with `ErrInvalidID`, so every record it stores survives the next `Open`. `Open` doesn't log: it returns a `LoadReport{SkippedLines, CorruptCopy}` that `app.Run` logs with line numbers only, never line content. After `Close`, `Put` and `Delete` return `ErrClosed`.
   - Both pass one shared conformance test suite, `jobstoretest.Run`, which uses UUID IDs; `JSONL` also runs it with every read going through a fresh `Open`. Stores take and return copies, so no record is shared with the manager.
-- **Startup.** `app.Run` sweeps before the manager starts: the cookies folder, temp files, and staging folders no record owns. The manager then lists the store's records, and:
+- **Startup.** `app.Run` sweeps before the manager starts: the cookies folder, temp files, and staging folders no record owns. The staging sweep, in the configured staging root, removes only entries named like a job ID (a canonical lowercase UUID), since a custom root may hold other files, such as a media server's `.ignore`; the job store stays in the data folder. The manager then lists the store's records, and:
   - Drop jobs past `expiresAt`.
   - A queued or running record whose URL, options or kind no longer pass `ValidateURL` and `Options.Validate` (a tampered `/data`, or a save folder since removed) fails (`errorCode: interrupted`, "The saved job was invalid, so it didn't run. Retry from the browser.") without running.
   - `queued` jobs go back on the queue unchanged, in `createdAt` order.
@@ -599,6 +600,6 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 - **Job**: one URL and its options, from `queued` to a terminal state, held by the server (in memory and in `jobs.jsonl`) until it expires.
 - **History**: the browser's IndexedDB records of jobs it has seen.
 - **Kind**: `video` or `audio`; picks the save folder and the template.
-- **Staging folder**: `<dataDir>/staging/<jobId>/`, where yt-dlp writes before publishing.
+- **Staging folder**: `<stagingDir>/<jobId>/` (default `<dataDir>/staging/<jobId>/`), where yt-dlp writes before publishing.
 - **Save folder**: `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR`.
 - **TTL** and **expired**: `YTDLPARR_STAGING_TTL` after it finishes, the server forgets a job and deletes its unsaved file; the browser's record then shows Expired, with its saved path if it had one.
