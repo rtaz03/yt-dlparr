@@ -198,7 +198,16 @@ func TestDebugLevelLogsYtDlpOutput(t *testing.T) {
 	in := start(t, newFolders(t), map[string]string{"YTDLPARR_LOG_LEVEL": "debug"})
 	j := in.create(t, "https://fixtures.invalid/failure", true)
 	in.waitState(t, j.ID, "failed")
-	assert.Contains(t, in.logs.String(), `level=DEBUG msg="yt-dlp output"`)
+	var outputs []string
+	for line := range strings.Lines(in.logs.String()) {
+		if strings.Contains(line, `level=DEBUG msg="yt-dlp output"`) {
+			outputs = append(outputs, line)
+		}
+	}
+	require.NotEmpty(t, outputs)
+	for _, line := range outputs {
+		assert.Contains(t, line, "job="+j.ID, "each output line names its job")
+	}
 	assert.Contains(t, in.logs.String(), "This video is unavailable")
 	in.shutdown(t)
 }

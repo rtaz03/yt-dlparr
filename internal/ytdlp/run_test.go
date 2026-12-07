@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRunSucceeded(t *testing.T) {
@@ -25,4 +26,11 @@ func TestRunSucceeded(t *testing.T) {
 		assert.Equal(t, tt.want, tt.r.Succeeded(), "%+v", tt.r)
 	}
 	assert.False(t, Result{ExitCode: 101, Err: ErrNoFile}.Succeeded())
+}
+
+func TestIsClosed(t *testing.T) {
+	ch := make(chan struct{})
+	require.False(t, isClosed(ch))
+	close(ch)
+	require.True(t, isClosed(ch))
 }

@@ -434,7 +434,7 @@ func (m *Manager) dispatchLocked() {
 		e.tracker = ytdlp.ProgressTracker{}
 		e.lastProgress = time.Time{}
 		e.cancelAsked, e.timedOut = false, false
-		runYtdlp, cancel := m.newRun()
+		runYtdlp, cancel := m.newRun(id)
 		e.cancelRun = cancel
 		m.putLocked(e)
 		m.running++
@@ -445,8 +445,8 @@ func (m *Manager) dispatchLocked() {
 	}
 }
 
-func (m *Manager) newRun() (func(argv []string, on func(ytdlp.Event)) ytdlp.Result, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(m.ctx)
+func (m *Manager) newRun(id string) (func(argv []string, on func(ytdlp.Event)) ytdlp.Result, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ytdlp.WithJobID(m.ctx, id))
 	return func(argv []string, on func(ytdlp.Event)) ytdlp.Result {
 		return m.d.Runner.Run(ctx, argv, on)
 	}, cancel

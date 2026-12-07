@@ -26,7 +26,14 @@ const (
 
 	logKeyPID  = "pid"
 	logKeyLine = "line"
+	logKeyJob  = "job"
 )
+
+type jobIDKey struct{}
+
+func WithJobID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, jobIDKey{}, id)
+}
 
 var (
 	ErrMultipleFiles = errors.New("yt-dlp reported more than one file")
@@ -111,6 +118,9 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			return
 		case <-ctx.Done():
 		}
+		if isClosed(exited) {
+			return
+		}
 		signalled.Store(true)
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
 		t := time.NewTimer(grace)
@@ -118,7 +128,9 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		select {
 		case <-exited:
 		case <-t.C:
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			if !isClosed(exited) {
+				_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			}
 		}
 	}()
 
@@ -186,9 +198,14 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 }
 
 func (r Runner) logLine(ctx context.Context, pid int, line string) {
-	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp output", slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
+	if r.Log == nil {
+		return
 	}
+	if id, ok := ctx.Value(jobIDKey{}).(string); ok {
+		r.Log.DebugContext(ctx, "yt-dlp output", slog.String(logKeyJob, id), slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
+		return
+	}
+	r.Log.DebugContext(ctx, "yt-dlp output", slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
 }
 
 func readLines(f *os.File, out chan<- string) {
@@ -209,6 +226,15 @@ func readLines(f *os.File, out chan<- string) {
 		if err != nil {
 			return
 		}
+	}
+}
+
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
 	}
 }
 
