@@ -126,6 +126,14 @@ func TestArgvNetwork(t *testing.T) {
 			},
 			want: append(slices.Clone(defaultNetworkFlags), "--limit-rate=5M", "--downloader=native"),
 		},
+		{
+			name: "socks proxy refuses live streams",
+			net: func(n *Network) {
+				n.Proxied = true
+				n.SOCKS = true
+			},
+			want: append(slices.Clone(defaultNetworkFlags), "--downloader=native", "--match-filter=!is_live"),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -422,6 +430,7 @@ func TestArgvNeverForbidden(t *testing.T) {
 	c.MaxFilesize = "1G"
 	c.CookiesFile = "/data/cookies/JOB.txt"
 	c.Network.Proxied = true
+	c.Network.SOCKS = true
 	for _, audioOnly := range bools {
 		for _, q := range videoQualities {
 			for _, vc := range videoContainers {

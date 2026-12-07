@@ -174,13 +174,30 @@ func TestNetworkComesFromConfig(t *testing.T) {
 	assert.Equal(t, ytdlp.Network{
 		SocketTimeout: 20 * time.Second, Retries: 10, ExtractorRetries: 3, FileAccessRetries: 3,
 		RetrySleepStart: time.Second, RetrySleepMax: 30 * time.Second, ConcurrentFragments: 1,
-		LimitRate: "5M", Proxied: true,
+		LimitRate: "5M", Proxied: true, SOCKS: true,
 	}, network(cfg), "the defaults match internal/ytdlp/integration/argv_recorder_test.go and scripts/record-fixtures.sh")
 
 	r := runner("/bin/yt-dlp", []string{"PATH=/bin"}, cfg, nil)
 	assert.Equal(t, "socks5://user:pw@proxy.lan:1080", r.Proxy, "the proxy reaches the runner, which passes it in the environment")
 	assert.Equal(t, []string{"PATH=/bin"}, r.Env)
 	assert.Equal(t, cfg.Timings.KillGrace, r.KillGrace)
+}
+
+func TestNetworkRefusesLiveStreamsOnlyThroughSOCKS(t *testing.T) {
+	for proxy, socks := range map[string]bool{
+		"":                         false,
+		"http://proxy.lan:3128":    false,
+		"socks4a://proxy.lan:1080": true,
+		"socks5h://proxy.lan:1080": true,
+	} {
+		cfg, err := config.Load([]string{"--proxy=" + proxy}, func(k string) string {
+			return map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*"}[k]
+		})
+		require.NoError(t, err)
+		n := network(cfg)
+		assert.Equal(t, proxy != "", n.Proxied, proxy)
+		assert.Equal(t, socks, n.SOCKS, proxy)
+	}
 }
 
 func TestStartupNeverLogsTheProxy(t *testing.T) {

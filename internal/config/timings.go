@@ -128,6 +128,16 @@ var (
 
 var proxySchemes = map[string]bool{"http": true, "https": true, "socks4": true, "socks4a": true, "socks5": true, "socks5h": true}
 
+var socksSchemes = map[string]bool{"socks4": true, "socks4a": true, "socks5": true, "socks5h": true}
+
+func (c *Config) SOCKSProxy() bool {
+	if c.Proxy == "" {
+		return false
+	}
+	u, err := url.Parse(c.Proxy.Reveal())
+	return err == nil && socksSchemes[u.Scheme]
+}
+
 func parseProxy(v string) (Secret, error) {
 	if v == "" {
 		return "", nil

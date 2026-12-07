@@ -57,6 +57,7 @@ type Result struct {
 	Files     []string
 	ErrorText string
 	Err       error
+	Meta      bool
 }
 
 func (r Result) Succeeded() bool {
@@ -173,8 +174,11 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 				}
 				continue
 			}
-			if f, isFile := ev.(FileEvent); isFile {
-				res.Files = append(res.Files, f.Path)
+			switch ev := ev.(type) {
+			case FileEvent:
+				res.Files = append(res.Files, ev.Path)
+			case Meta:
+				res.Meta = true
 			}
 			if on != nil {
 				on(ev)

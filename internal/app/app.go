@@ -296,6 +296,7 @@ func network(cfg config.Config) ytdlp.Network {
 		ConcurrentFragments: t.ConcurrentFragments,
 		LimitRate:           cfg.LimitRate,
 		Proxied:             cfg.Proxy.Reveal() != "",
+		SOCKS:               cfg.SOCKSProxy(),
 	}
 }
 

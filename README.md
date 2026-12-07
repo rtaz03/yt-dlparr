@@ -58,7 +58,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
 | `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused when the data, staging or save folder has less free space; `0` turns the check off. |
 | `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
-| `YTDLPARR_PROXY` | unset | Proxy for yt-dlp's traffic, such as `http://host:3128` or `socks5://user:password@host:1080`. It is never logged or shown, and reaches yt-dlp in its environment, not its command line. Downloads then use yt-dlp's own downloader, so FFmpeg doesn't fetch around the proxy; live HLS streams still go through FFmpeg, which bypasses a SOCKS proxy. |
+| `YTDLPARR_PROXY` | unset | Proxy for yt-dlp's traffic, such as `http://host:3128` or `socks5://user:password@host:1080`. It is never logged or shown, and reaches yt-dlp in its environment, not its command line. Downloads then use yt-dlp's own downloader, so FFmpeg doesn't fetch around the proxy. With a SOCKS proxy, live streams are refused, because FFmpeg would fetch them around it. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Keep file names to ASCII with no spaces. |
 | `YTDLPARR_RETRIES` | `10` | How often yt-dlp retries a failed request or fragment, from `0` to `100`, waiting 1 s, then 2 s, 4 s and so on up to 30 s between tries. |
 | `YTDLPARR_SOCKET_TIMEOUT` | `20s` | How long yt-dlp waits on a silent connection before it retries, from `1s` to `10m`. |

@@ -20,7 +20,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 ### Security
 
 - Every response carries a strict Content-Security-Policy (no inline scripts or styles, no `eval`), plus `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and a `Permissions-Policy` that turns off features the app never uses. HSTS is left to your reverse proxy.
-- `YTDLPARR_PROXY` reaches yt-dlp in its environment instead of its command line, where any user on the host could read it. With a proxy set, downloads use yt-dlp's own downloader, so FFmpeg no longer fetches around a SOCKS proxy; live HLS streams still do.
+- `YTDLPARR_PROXY` reaches yt-dlp in its environment instead of its command line, where any user on the host could read it. With a proxy set, downloads use yt-dlp's own downloader, so FFmpeg no longer fetches around a SOCKS proxy.
 - A URL with a user name or password is refused, since every client sees every job's URL.
 - Jobs loaded from `jobs.jsonl` are checked again: a line with an unknown state is skipped, and a queued job whose URL or options are no longer valid fails instead of running.
 - Publishing copies the staged file it checked, never a symlink swapped in after the check, and a job's file is served only from its own staging folder.
@@ -33,6 +33,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Changed
 
+- With a SOCKS proxy, live streams fail with "Live streams can't go through a SOCKS proxy." instead of being fetched by FFmpeg around the proxy, from the server's own address.
 - Saved files carry their upload date as `YYYY-MM-DD`, which Jellyfin reads as the release date (it took yt-dlp's `20240131` for a year), and audio without an album takes the channel's name as its album, so music libraries group it.
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.
 - `DELETE /api/jobs/{jobId}` answers 204 for an unknown or already deleted job, and 404 for an ID that isn't a UUID, like every other job route. Remove in the page now always asks the server, so a job the page took for expired is deleted there too.

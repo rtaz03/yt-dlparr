@@ -89,6 +89,7 @@ func TestRunAudio(t *testing.T) {
 	require.Equal(t, []ytdlp.Meta{{
 		Title: "Short Test Video 7 At 15 Seconds", Uploader: "Test Uploader", DurationSeconds: new(15), Site: "YouTube",
 	}}, rec.meta)
+	require.True(t, res.Meta, "yt-dlp reached the download")
 	require.Empty(t, res.ErrorText)
 }
 
@@ -114,6 +115,15 @@ func TestRunNoFile(t *testing.T) {
 	entries, err := os.ReadDir(staging)
 	require.NoError(t, err)
 	require.Empty(t, entries)
+}
+
+func TestRunLiveStreamSkippedByTheMatchFilter(t *testing.T) {
+	res, rec, _ := runFake(t.Context(), t, "live-skipped")
+	require.ErrorIs(t, res.Err, ytdlp.ErrNoFile)
+	require.Equal(t, 0, res.ExitCode)
+	assert.False(t, res.Meta, "a match-filter skip happens before the download, so no metadata line")
+	assert.Empty(t, rec.meta)
+	assert.Empty(t, res.ErrorText)
 }
 
 func TestRunSlowCancel(t *testing.T) {

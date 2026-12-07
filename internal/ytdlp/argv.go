@@ -27,6 +27,7 @@ type Network struct {
 	ConcurrentFragments int
 	LimitRate           string
 	Proxied             bool
+	SOCKS               bool
 }
 
 var retrySleepKinds = []string{"http", "fragment", "extractor"}
@@ -90,6 +91,9 @@ func networkFlags(n Network) []string {
 	}
 	if n.Proxied {
 		a = append(a, "--downloader=native")
+	}
+	if n.SOCKS {
+		a = append(a, "--match-filter=!is_live")
 	}
 	return a
 }

@@ -26,6 +26,7 @@ const (
 	errMultipleFiles ytdlp.UserError = "yt-dlp reported more than one file."
 	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
 	errNoFile        ytdlp.UserError = "yt-dlp finished without a file."
+	errLiveSOCKS     ytdlp.UserError = "Live streams can't go through a SOCKS proxy."
 	errTimedOut      ytdlp.UserError = "The download timed out."
 	errStalled       ytdlp.UserError = "The download stopped making progress."
 	errSaveShutdown  ytdlp.UserError = "Shutdown interrupted saving the file. Retry the download."
@@ -108,7 +109,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		m.fail(id, ErrorCodeStalled, string(errStalled))
 		return
 	default:
-		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
+		msg := hidePaths(failureText(res, m.d.MaxFilesize, m.d.Network.SOCKS), map[string]string{dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
 		m.removeStaging(id)
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
@@ -337,12 +338,14 @@ func resolveDir(p string) (string, error) {
 	return filepath.Join(dir, filepath.Base(p)), nil
 }
 
-func failureText(res ytdlp.Result, maxFilesize string) string {
+func failureText(res ytdlp.Result, maxFilesize string, liveFiltered bool) string {
 	noFile := errors.Is(res.Err, ytdlp.ErrNoFile) ||
 		(res.Err == nil && len(res.Files) == 0 && (res.ExitCode == 0 || res.ExitCode == 101))
 	switch {
 	case errors.Is(res.Err, ytdlp.ErrMultipleFiles):
 		return string(errMultipleFiles)
+	case noFile && liveFiltered && !res.Meta:
+		return string(errLiveSOCKS)
 	case noFile && maxFilesize != "":
 		return string(ytdlp.UserError(fmt.Sprintf("Nothing was downloaded. The file is probably larger than the server's limit (%s).", maxFilesize)))
 	case noFile:

@@ -28,7 +28,8 @@ Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 | `second-file` | Two `YTDLPARR_F` lines |
 | `progress-stderr` | Progress on stderr, one file, exit 0 |
 | `untagged-failure` | Untagged lines only, exit 2 |
-| `no-file` | No output and no file, exit 101 (as a `--max-filesize` skip) |
+| `no-file` | A metadata line and no file, exit 101 (as a `--max-filesize` skip, which comes after `before_dl`) |
+| `live-skipped` | No output and no file, exit 0 (as `--match-filter=!is_live` skipping a live stream under `--print`) |
 | `slow` | A metadata line, 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
 
 ## Built into the fake

@@ -459,6 +459,7 @@ func TestFailedJobs(t *testing.T) {
 		name      string
 		res       ytdlp.Result
 		maxSize   string
+		socks     bool
 		wantError string
 	}{
 		{
@@ -486,6 +487,25 @@ func TestFailedJobs(t *testing.T) {
 			wantError: "Nothing was downloaded. The file is probably larger than the server's limit (50M).",
 		},
 		{
+			name:      "live stream skipped through a socks proxy",
+			res:       ytdlp.Result{ExitCode: 0, Err: ytdlp.ErrNoFile},
+			maxSize:   "50M",
+			socks:     true,
+			wantError: "Live streams can't go through a SOCKS proxy.",
+		},
+		{
+			name:      "size limit through a socks proxy, after the metadata line",
+			res:       ytdlp.Result{ExitCode: 101, Err: ytdlp.ErrNoFile, Meta: true},
+			maxSize:   "50M",
+			socks:     true,
+			wantError: "Nothing was downloaded. The file is probably larger than the server's limit (50M).",
+		},
+		{
+			name:      "no file without the live filter",
+			res:       ytdlp.Result{ExitCode: 0, Err: ytdlp.ErrNoFile},
+			wantError: "yt-dlp finished without a file.",
+		},
+		{
 			name:      "non-zero exit without error text",
 			res:       ytdlp.Result{ExitCode: 2},
 			wantError: "yt-dlp exited with code 2.",
@@ -498,7 +518,10 @@ func TestFailedJobs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, returning(tc.res), func(d *jobs.Deps) { d.MaxFilesize = tc.maxSize })
+			h := newHarness(t, returning(tc.res), func(d *jobs.Deps) {
+				d.MaxFilesize = tc.maxSize
+				d.Network.Proxied, d.Network.SOCKS = tc.socks, tc.socks
+			})
 			id := h.create(t, audioOptions()).ID
 			j := h.waitTerminal(t, id)
 

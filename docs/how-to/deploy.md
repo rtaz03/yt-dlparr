@@ -88,6 +88,8 @@ printf 'YTDLPARR_PROXY=socks5://user:password@proxy.example.lan:1080\n' >proxy.e
 chmod 600 proxy.env
 ```
 
+With a SOCKS proxy, live streams fail with "Live streams can't go through a SOCKS proxy.": yt-dlp hands them to FFmpeg, which ignores a SOCKS proxy and would connect from your server's own address.
+
 The example's `/tmp` tmpfs is 512 MiB. yt-dlp unpacks itself there, about 90 MiB for each running job, so with a higher `YTDLPARR_MAX_CONCURRENT` size it at about 100 MiB per job plus 100 MiB. The commented `mem_limit`, `pids_limit` and `cpus` lines cap what the container can take from the host; FFmpeg's merges and conversions use the most.
 
 Pin a version instead of `latest` if you want to choose when to update: `ghcr.io/rtaz03/yt-dlparr:0.1` follows 0.1 releases, `:0.1.0` never changes.

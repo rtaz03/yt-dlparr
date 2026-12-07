@@ -194,3 +194,29 @@ func TestNoFileWithSizeLimit(t *testing.T) {
 	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
 	assert.Equal(t, "Nothing was downloaded. The file is probably larger than the server's limit (50M).", j.Error)
 }
+
+func TestLiveStreamThroughASOCKSProxyIsRefused(t *testing.T) {
+	l := newLifecycle(t, func(d *jobs.Deps) { d.Network = ytdlp.Network{Proxied: true, SOCKS: true} })
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/live-skipped", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+	assert.Equal(t, "Live streams can't go through a SOCKS proxy.", j.Error)
+}
+
+func TestSizeLimitSkipThroughASOCKSProxyKeepsItsMessage(t *testing.T) {
+	l := newLifecycle(t, func(d *jobs.Deps) {
+		d.MaxFilesize = "50M"
+		d.Network = ytdlp.Network{Proxied: true, SOCKS: true}
+	})
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
+	require.NoError(t, err)
+	j := l.wait(t, created.ID, terminal)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, "Nothing was downloaded. The file is probably larger than the server's limit (50M).", j.Error)
+}

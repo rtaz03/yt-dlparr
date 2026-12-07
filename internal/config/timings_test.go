@@ -254,3 +254,19 @@ func TestUsageListsNetworkSettings(t *testing.T) {
 		assert.Contains(t, b.String(), s)
 	}
 }
+
+func TestSOCKSProxy(t *testing.T) {
+	for proxy, want := range map[string]bool{
+		"":                                false,
+		"http://proxy.lan:3128":           false,
+		"https://proxy.lan:3128":          false,
+		"socks4://proxy.lan:1080":         true,
+		"socks4a://proxy.lan:1080":        true,
+		"socks5://user:pw@proxy.lan:1080": true,
+		"SOCKS5H://proxy.lan:1080":        true,
+	} {
+		c, err := Load([]string{"--proxy=" + proxy}, anyHost(nil))
+		require.NoError(t, err, proxy)
+		assert.Equal(t, want, c.SOCKSProxy(), proxy)
+	}
+}
