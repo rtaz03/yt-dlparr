@@ -1,13 +1,14 @@
 import { defineConfig } from "orval";
 
 // Generates the typed fetch client in src/api/gen from the OpenAPI spec.
-// Run through `just generate`; never edit the output. Probes are plain text
-// for orchestrators, not the UI, so only the info and jobs tags are kept.
+// Run through `just generate`; never edit the output. The probes tag is kept
+// for the UI's health banner, which polls /readyz; the events stream is read
+// by EventSource, not fetch, so its tag is left out.
 export default defineConfig({
   api: {
     input: {
       target: "../api/openapi.yaml",
-      filters: { tags: ["info", "jobs"] },
+      filters: { tags: ["info", "jobs", "probes"] },
     },
     output: {
       target: "./src/api/gen/api.ts",
@@ -30,7 +31,8 @@ export default defineConfig({
     },
   },
   // Zod schemas from the same spec, so the form validates as the spec does
-  // before submitting. The server stays the authority.
+  // before submitting. The server stays the authority. Probes take no body,
+  // so they have no schemas.
   zod: {
     input: {
       target: "../api/openapi.yaml",

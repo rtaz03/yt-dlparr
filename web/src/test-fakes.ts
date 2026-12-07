@@ -1,9 +1,9 @@
 // Test doubles shared by the web tests: an EventSource the test drives by
 // hand, jobs from the generated faker factory, a cookies.txt entry, problem
-// responses, a log of the requests MSW answered, and a render counter for
-// components.
+// responses, a failing /readyz, a log of the requests MSW answered, and a
+// render counter for components.
 
-import { HttpResponse } from "msw";
+import { HttpResponse, http } from "msw";
 import { type FunctionComponent, memo, type ReactNode } from "react";
 import type { Job } from "@/api/client.ts";
 import { getGetJobResponseMock } from "@/api/gen/jobs/jobs.msw.ts";
@@ -72,6 +72,16 @@ export function problem(status: number, body: Record<string, unknown> = {}) {
   return HttpResponse.json(
     { type: "about:blank", title: "Error", status, detail: "", ...body },
     { status, headers: { "Content-Type": "application/problem+json" } },
+  );
+}
+
+/**
+ * A /readyz 503 with `body` (one `[+]` or `[-]` line per check), as the
+ * server answers while a check fails. Orval's handler only answers 200.
+ */
+export function notReady(body: string) {
+  return http.get("*/readyz", () =>
+    HttpResponse.text(body, { status: 503, headers: { "Retry-After": "5" } }),
   );
 }
 

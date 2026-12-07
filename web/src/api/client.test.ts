@@ -1,11 +1,12 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
-import { problem, trackRequests } from "@/test-fakes.ts";
+import { notReady, problem, trackRequests } from "@/test-fakes.ts";
 import { server } from "@/test-server.ts";
 import {
   createJob,
   fileUrl,
   getInfo,
+  getReadiness,
   type Info,
   type Job,
   NetworkError,
@@ -18,6 +19,7 @@ import {
   getGetInfoResponseMock,
 } from "./gen/info/info.msw.ts";
 import { getCreateJobMockHandler } from "./gen/jobs/jobs.msw.ts";
+import { getReadyzMockHandler } from "./gen/probes/probes.msw.ts";
 
 // A completed audio job shaped like the design's Job example, with every
 // Options field present.
@@ -243,5 +245,45 @@ describe("fileUrl", () => {
   it("builds the file endpoint path, encoding the ids", () => {
     expect(fileUrl("j1", "f1")).toBe("/api/jobs/j1/files/f1");
     expect(fileUrl("j 1", "f/1")).toBe("/api/jobs/j%201/files/f%2F1");
+  });
+});
+
+describe("getReadiness", () => {
+  it("asks /readyz for every check and reports ready on a 200", async () => {
+    server.use(
+      getReadyzMockHandler(
+        "[+]startup ok\n[+]shutdown ok\n[+]folders ok\n[+]job-store ok\nreadyz check passed\n",
+      ),
+    );
+    const requests = trackRequests();
+    expect(await getReadiness()).toEqual({ ready: true, failing: [] });
+    const [request] = requests.to("GET", "/readyz");
+    expect(new URL(request?.url ?? "").searchParams.has("verbose")).toBe(true);
+  });
+
+  it("names the failing checks from a 503, in the server's order", async () => {
+    server.use(
+      notReady(
+        "[+]startup ok\n[-]shutdown failed: shutting down\n[+]folders ok\n[-]job-store failed: disk full\nreadyz check failed\n",
+      ),
+    );
+    expect(await getReadiness()).toEqual({
+      ready: false,
+      failing: ["shutdown", "job-store"],
+    });
+  });
+
+  it("reports not ready without names when the body lists none", async () => {
+    server.use(
+      http.get("*/readyz", () =>
+        HttpResponse.text("Bad Gateway", { status: 502 }),
+      ),
+    );
+    expect(await getReadiness()).toEqual({ ready: false, failing: [] });
+  });
+
+  it("throws a NetworkError when the server can't be reached", async () => {
+    server.use(http.get("*/readyz", () => HttpResponse.error()));
+    await expect(getReadiness()).rejects.toBeInstanceOf(NetworkError);
   });
 });
