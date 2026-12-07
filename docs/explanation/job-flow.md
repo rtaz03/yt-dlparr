@@ -44,7 +44,7 @@ sequenceDiagram
 
 ### Submitting
 
-The form posts the URL and the options. The server checks them against the same allowlist that builds yt-dlp's arguments, so an option the server doesn't know can never reach the command line. It then refuses the job if too many are queued (429) or if the data folder or the save folder is low on space (507). Otherwise the job is created as `queued` and returned at once; the download itself has not started.
+The form posts the URL and the options. The server checks them against the same allowlist that builds yt-dlp's arguments, so an option the server doesn't know can never reach the command line. It then refuses the job if too many are queued or every job the server holds is still active (429), or if the data, staging or save folder is low on space (507). Otherwise the job is created as `queued` and returned at once; the download itself has not started.
 
 If the job uses sign-in cookies, the server writes them to a per-job file before replying and never keeps them in the job. The job record, its events and the browser's history only carry `useCookies`.
 

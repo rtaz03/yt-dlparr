@@ -35,7 +35,7 @@ Open <http://localhost:8080> and paste a URL. Saved files appear in `media/video
 
 On Docker Desktop (macOS and Windows) skip the `chown`: Desktop maps file ownership for you.
 
-To run as another user, Compose's `user:` key replaces linuxserver.io's `PUID` and `PGID`: put `PUID=1026` and `PGID=100` in a `.env` file beside `compose.yaml`, or edit `user:` directly. `PUID` and `PGID` under `environment:` do nothing, because the image never starts as root.
+To run as another user, put `PUID` and `PGID` in a `.env` file beside `compose.yaml`, not under `environment:`; [Make the folders](docs/how-to/deploy.md#1-make-the-folders) explains why and covers Synology, Unraid and TrueNAS.
 
 For a NAS, a reverse proxy, and folder permissions, see [Deploy yt-dlparr on a NAS or home server](docs/how-to/deploy.md). For what happens to a job from the moment you press Download, see [How a download moves through yt-dlparr](docs/explanation/job-flow.md).
 
@@ -80,7 +80,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Jobs and caches live in `data`, so they survive the update. Each image pins one yt-dlp release; when sites change, update to a newer image.
+Jobs and caches live in `data`, so they survive the update. Each image pins one yt-dlp release; when sites change, update to a newer image. [Update](docs/how-to/deploy.md#6-update) in the deploy guide says what happens to running jobs.
 
 ## Languages
 

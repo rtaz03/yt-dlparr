@@ -15,7 +15,7 @@ With Embed metadata on (it is by default), each video is saved with an `.nfo` fi
 
 - The `.nfo` holds the title, description, upload date, channel (as the studio) and the site's video ID.
 - Only videos get one. Audio files carry their tags inside the file, which Jellyfin's music libraries read.
-- The folder is the video's channel, or `Unknown` when the site gives none. Set both templates to keep the flat layout; see [Folders and file names](deploy.md#folders-and-file-names).
+- The folder is the video's channel, or `Unknown` when the site gives none. To save without channel folders, set both templates; see [Folders and file names](deploy.md#folders-and-file-names).
 - An existing `.nfo` is never replaced. A second download that gets the name `Title [id] (2).mp4` gets `Title [id] (2).nfo`.
 - Turn Embed metadata off and no `.nfo` is written.
 
@@ -48,7 +48,7 @@ Keep a video and its `.nfo` together, with the same name, or Jellyfin cannot pai
 
 ## Troubleshooting
 
-- **The year is wrong, or the date reads like `20240131`.** The file was saved by a version before the date fix. Download it again, or edit its date in Jellyfin. If new files are wrong too, Jellyfin's date format setting may expect another format; this is the unconfirmed detail above.
+- **The year is wrong, or the date reads like `20240131`.** Check that the `.nfo` holds the date as `YYYY-MM-DD`. If it does, Jellyfin's date format setting may expect another format; this is the unconfirmed detail above. Edit the date in Jellyfin meanwhile.
 - **There is no poster.** Check the embedded image provider is enabled for the library, then refresh the metadata. If it still shows nothing, the embedded thumbnail may not be read by your Jellyfin version; this is the other unconfirmed detail.
 - **The title is the file name, or the description is missing.** Check the NFO reader is enabled and first, that the `.nfo` sits beside the video with the same name, and that Embed metadata was on for the download.
 - **Videos stayed in the old layout after you changed the templates.** yt-dlparr never moves saved files. Move them yourself, then rescan the library.
