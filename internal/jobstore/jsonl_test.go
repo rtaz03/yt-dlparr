@@ -1,6 +1,7 @@
 package jobstore
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,6 +20,16 @@ import (
 )
 
 var base = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
+const (
+	idA = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3a"
+	idB = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b"
+	idC = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3c"
+)
+
+func testID(n int) string {
+	return fmt.Sprintf("00000000-0000-4000-8000-%012x", n)
+}
 
 func storePath(t *testing.T) string {
 	t.Helper()
@@ -61,13 +72,13 @@ func TestJSONLReopenReturnsWhatWasPut(t *testing.T) {
 	ctx := t.Context()
 	path := storePath(t)
 	s := openStore(t, path)
-	a := jobstoretest.FullRecord("a", base)
-	b := jobstoretest.FullRecord("b", base.Add(time.Minute))
+	a := jobstoretest.FullRecord(idA, base)
+	b := jobstoretest.FullRecord(idB, base.Add(time.Minute))
 	b.ErrorCode = jobs.ErrorCodeStorage
 	require.NoError(t, s.Put(ctx, a))
 	require.NoError(t, s.Put(ctx, b))
-	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord("c", base)))
-	require.NoError(t, s.Delete(ctx, "c"))
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idC, base)))
+	require.NoError(t, s.Delete(ctx, idC))
 	require.NoError(t, s.Close())
 
 	info, err := os.Stat(path)
@@ -85,8 +96,8 @@ func TestJSONLWritesOneRecordPerLine(t *testing.T) {
 	ctx := t.Context()
 	path := storePath(t)
 	s := openStore(t, path)
-	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord("a", base)))
-	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord("b", base)))
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idA, base)))
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idB, base)))
 	data := readFile(t, path)
 	lines := strings.Split(strings.TrimSuffix(data, "\n"), "\n")
 	assert.Len(t, lines, 2)
@@ -97,8 +108,8 @@ func TestJSONLSkipsCorruptLinesAndKeepsTheOriginal(t *testing.T) {
 	ctx := t.Context()
 	path := storePath(t)
 	writer := openStore(t, path)
-	a := jobstoretest.FullRecord("a", base)
-	b := jobstoretest.FullRecord("b", base.Add(time.Minute))
+	a := jobstoretest.FullRecord(idA, base)
+	b := jobstoretest.FullRecord(idB, base.Add(time.Minute))
 	require.NoError(t, writer.Put(ctx, a))
 	require.NoError(t, writer.Put(ctx, b))
 	require.NoError(t, writer.Close())
@@ -120,7 +131,7 @@ func TestJSONLSkipsCorruptLinesAndKeepsTheOriginal(t *testing.T) {
 	for i, r := range got {
 		ids[i] = r.ID
 	}
-	assert.Equal(t, []string{"b", "a"}, ids)
+	assert.Equal(t, []string{idB, idA}, ids)
 
 	wantCopy := path + ".corrupt-20261206T100000Z"
 	assert.Equal(t, LoadReport{SkippedLines: []int{2, 3, 5}, CorruptCopy: wantCopy}, s.LoadReport())
@@ -135,6 +146,47 @@ func TestJSONLSkipsCorruptLinesAndKeepsTheOriginal(t *testing.T) {
 
 	again := openStore(t, path)
 	assert.Equal(t, LoadReport{}, again.LoadReport())
+}
+
+func TestJSONLSkipsLinesWhoseIDIsNotACanonicalUUID(t *testing.T) {
+	ctx := t.Context()
+	path := storePath(t)
+	writer := openStore(t, path)
+	require.NoError(t, writer.Put(ctx, jobstoretest.FullRecord(idA, base)))
+	require.NoError(t, writer.Close())
+	good := readFile(t, path)
+
+	var bad strings.Builder
+	for _, id := range []string{
+		"a",
+		"../../etc",
+		strings.ToUpper(idB),
+		"{" + idB + "}",
+		strings.ReplaceAll(idB, "-", ""),
+		idB + "0",
+		"6f1c2b0e-8a4d-4f3e-9b7a_2c5d1e0f9a3b",
+		"6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3g",
+	} {
+		line, err := json.Marshal(jobstoretest.FullRecord(id, base))
+		require.NoError(t, err)
+		bad.Write(line)
+		bad.WriteByte('\n')
+	}
+	original := good + bad.String()
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	s, err := Open(path, withNow(func() time.Time { return base }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+
+	got, err := s.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, idA, got[0].ID)
+	wantCopy := path + ".corrupt-20261206T100000Z"
+	assert.Equal(t, LoadReport{SkippedLines: []int{2, 3, 4, 5, 6, 7, 8, 9}, CorruptCopy: wantCopy}, s.LoadReport())
+	assert.Equal(t, original, readFile(t, wantCopy))
+	assert.Equal(t, good, readFile(t, path))
 }
 
 func TestJSONLCorruptCopyNeverOverwrites(t *testing.T) {
@@ -170,24 +222,24 @@ func TestJSONLFailedRenameKeepsOldFileAndReturnsError(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 
-	a := jobstoretest.FullRecord("a", base)
+	a := jobstoretest.FullRecord(idA, base)
 	require.NoError(t, s.Put(ctx, a))
 	before := readFile(t, path)
 
 	fail.Store(true)
-	b := jobstoretest.FullRecord("b", base)
+	b := jobstoretest.FullRecord(idB, base)
 	require.ErrorIs(t, s.Put(ctx, b), boom)
-	require.ErrorIs(t, s.Delete(ctx, "a"), boom)
+	require.ErrorIs(t, s.Delete(ctx, idA), boom)
 
 	after := readFile(t, path)
 	assert.Equal(t, before, after, "the old file is intact")
-	_, err = s.Get(ctx, "b")
+	_, err = s.Get(ctx, idB)
 	require.NoError(t, err, "the change stays in memory")
-	_, err = s.Get(ctx, "a")
+	_, err = s.Get(ctx, idA)
 	require.ErrorIs(t, err, jobs.ErrNotFound)
 
 	fail.Store(false)
-	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord("c", base)))
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idC, base)))
 	again := openStore(t, path)
 	got, err := again.List(ctx)
 	require.NoError(t, err)
@@ -200,7 +252,7 @@ func TestJSONLFailedSyncReturnsError(t *testing.T) {
 	boom := errors.New("sync failed")
 	s, err := Open(path, withSync(func(*os.File) error { return boom }))
 	require.NoError(t, err)
-	require.ErrorIs(t, s.Put(ctx, jobstoretest.FullRecord("a", base)), boom)
+	require.ErrorIs(t, s.Put(ctx, jobstoretest.FullRecord(idA, base)), boom)
 	assert.NoFileExists(t, path)
 	require.ErrorIs(t, s.Close(), boom)
 }
@@ -212,7 +264,7 @@ func TestJSONLConcurrentPutsAllPersist(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 32 {
 		wg.Go(func() {
-			assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord(fmt.Sprintf("job-%02d", i), base)))
+			assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord(testID(i), base)))
 		})
 	}
 	wg.Wait()
@@ -238,10 +290,10 @@ func TestJSONLCoalescesWaitingWrites(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 
 	var wg sync.WaitGroup
-	wg.Go(func() { assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord("first", base))) })
+	wg.Go(func() { assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idA, base))) })
 	require.Eventually(t, func() bool { return renames.Load() == 1 }, time.Second, time.Millisecond)
 	for i := range 3 {
-		wg.Go(func() { assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord(fmt.Sprintf("w%d", i), base))) })
+		wg.Go(func() { assert.NoError(t, s.Put(ctx, jobstoretest.FullRecord(testID(i), base))) })
 	}
 	require.Eventually(t, func() bool { return s.generation() == 4 }, time.Second, time.Millisecond)
 	close(release)
@@ -266,19 +318,19 @@ func TestJSONLCloseFlushes(t *testing.T) {
 		return os.Rename(oldpath, newpath)
 	}))
 	require.NoError(t, err)
-	require.Error(t, s.Put(ctx, jobstoretest.FullRecord("a", base)))
+	require.Error(t, s.Put(ctx, jobstoretest.FullRecord(idA, base)))
 	assert.NoFileExists(t, path)
 
 	fail.Store(false)
 	require.NoError(t, s.Close())
 	require.NoError(t, s.Close(), "closing twice is fine")
-	require.ErrorIs(t, s.Put(ctx, jobstoretest.FullRecord("b", base)), ErrClosed)
-	require.ErrorIs(t, s.Delete(ctx, "a"), ErrClosed)
+	require.ErrorIs(t, s.Put(ctx, jobstoretest.FullRecord(idB, base)), ErrClosed)
+	require.ErrorIs(t, s.Delete(ctx, idA), ErrClosed)
 
 	again := openStore(t, path)
-	got, err := again.Get(ctx, "a")
+	got, err := again.Get(ctx, idA)
 	require.NoError(t, err)
-	assert.Equal(t, "a", got.ID)
+	assert.Equal(t, idA, got.ID)
 }
 
 func TestJSONLFailedWriteReportsTheTempCleanupError(t *testing.T) {
@@ -310,7 +362,7 @@ func TestJSONLFailedWriteReportsTheTempCleanupError(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = s.Close() })
 			fail.Store(true)
-			err = s.Put(ctx, jobstoretest.FullRecord("a", base))
+			err = s.Put(ctx, jobstoretest.FullRecord(idA, base))
 			require.ErrorIs(t, err, boom)
 			assert.ErrorIs(t, err, stuck)
 		})

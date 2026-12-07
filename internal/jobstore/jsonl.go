@@ -90,13 +90,33 @@ func (s *JSONL) load(data []byte) []int {
 	}
 	for i, line := range lines {
 		var r jobs.Record
-		if err := json.Unmarshal(line, &r); err != nil || r.ID == "" {
+		if err := json.Unmarshal(line, &r); err != nil || !canonicalUUID(r.ID) {
 			skipped = append(skipped, i+1)
 			continue
 		}
 		s.records[r.ID] = r
 	}
 	return skipped
+}
+
+func canonicalUUID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i := range len(id) {
+		c := id[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (s *JSONL) keepCorrupt(data []byte) (string, error) {
