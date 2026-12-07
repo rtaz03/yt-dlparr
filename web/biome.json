@@ -35,6 +35,9 @@
     "includes": ["**", "!src/components/ui/**", "!src/api/gen/**"],
     "rules": {
       "preset": "recommended",
+      "suspicious": {
+        "noDeprecatedImports": "error"
+      },
       "nursery": {
         "noFloatingPromises": "error"
       }

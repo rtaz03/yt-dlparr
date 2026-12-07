@@ -1,7 +1,7 @@
 import { ChevronDownIcon, LinkIcon, LoaderCircleIcon } from "lucide-react";
 import {
-  type FormEvent,
   type KeyboardEvent,
+  type SubmitEvent,
   useId,
   useRef,
   useState,
@@ -223,7 +223,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
     (next ?? page[0])?.focus();
   }
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     // The button is aria-disabled, not disabled, so it keeps focus while
     // busy; submits (click or Enter) are ignored here instead.
