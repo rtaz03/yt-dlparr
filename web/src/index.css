@@ -108,6 +108,10 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+  :lang(ja) {
+    word-break: auto-phrase;
+    line-break: strict;
+  }
 }
 
 @utility bg-glow {

@@ -128,6 +128,18 @@ describe("job card metadata", () => {
     expect(within(after).getByText("Video · 1080p MP4")).toBeVisible();
   });
 
+  it("isolates the source line from the surrounding text direction", async () => {
+    await mount([
+      {
+        ...running,
+        meta: { title: "Talk", uploader: "Someone", site: "Site" },
+      },
+    ]);
+    const c = await screen.findByRole("article", { name: "Talk" });
+    const line = within(c).getByText("Site · Someone");
+    expect(line.tagName).toBe("BDI");
+  });
+
   it("uses h:mm:ss past an hour and drops missing parts", async () => {
     await mount([
       { ...running, meta: { title: "Long talk", durationSeconds: 3723 } },

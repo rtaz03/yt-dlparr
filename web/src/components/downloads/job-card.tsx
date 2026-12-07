@@ -139,8 +139,8 @@ function CardShell({
         <div className="min-w-0">
           <CardTitle id={titleId} title={title} url={url} site={source?.site} />
           {from && (
-            <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {from}
+            <div className="text-xs text-muted-foreground">
+              <bdi>{from}</bdi>
             </div>
           )}
           <div className="text-xs text-muted-foreground">{meta}</div>
@@ -156,7 +156,7 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
   const { t } = useLingui();
   const location = savedLocation(folder, path);
   return (
-    <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+    <div className="text-xs text-muted-foreground">
       {withValue(t`Saved to ${location}`, location, (v) => (
         <span
           dir="ltr"
@@ -263,11 +263,7 @@ function StepLines({ progress }: { progress: Progress }) {
       {detail && (
         <span className="text-muted-foreground tabular-nums">{detail}</span>
       )}
-      {done && (
-        <span className="text-muted-foreground [overflow-wrap:anywhere]">
-          {done}
-        </span>
-      )}
+      {done && <span className="text-muted-foreground">{done}</span>}
     </div>
   );
 }
