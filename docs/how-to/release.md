@@ -71,23 +71,34 @@ The first release has no earlier tag to compare with, so its link points at the 
 
 The release job copies this section into the release notes and fails if the version has no entry. Commit it as `docs(docs): release 0.2.0` and merge it to `main`.
 
-## 3. Tag the release
+## 3. Smoke-test the release commit
 
-From an up-to-date `main` with a passing `check`:
+CI smoke-tests only the probes, because YouTube often refuses GitHub's runners as bots. Run the downloads on your own machine, on the commit you are about to tag, for both platforms:
 
 ```sh
 git switch main && git pull
+just image --platform linux/arm64 && just smoke --full
+just image --platform linux/amd64 && just smoke --full
+```
+
+The second platform runs under emulation, so it is slower. Every check must print `ok`; if a site is down or refuses you, try again later rather than tagging around it.
+
+## 4. Tag the release
+
+From the same `main`, with a passing `check`:
+
+```sh
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The `image` workflow then builds both platforms once, pushes them by digest, and smoke-tests that digest with `--full`, which downloads real videos. A network failure there stops the release; re-run the job once the cause is gone.
+The `image` workflow then builds both platforms once, pushes them by digest, and smoke-tests that digest's probes: health, `/livez`, `/readyz`, the host check, the user and the licence files.
 
-## 4. Approve the image
+## 5. Approve the image
 
 The `publish` job waits for the `release` environment. In the workflow run on GitHub, check that `smoke` passed, then choose **Review deployments**, select `release`, and approve. The job adds the `0.2.0`, `0.2` and `latest` tags to the smoke-tested digest and attests it.
 
-## 5. Publish the draft release
+## 6. Publish the draft release
 
 The `release` job then creates a draft GitHub release for the tag, with the changelog section as its notes and these assets:
 
@@ -98,7 +109,7 @@ The `release` job then creates a draft GitHub release for the tag, with the chan
 
 Open the draft under **Releases**, check that the notes read well and all six assets are attached, then publish it. If you fix the changelog after tagging, re-run the `release` job: it refreshes a draft and never touches a published release.
 
-## 6. Check the published image
+## 7. Check the published image
 
 ```sh
 docker pull ghcr.io/rtaz03/yt-dlparr:0.2.0

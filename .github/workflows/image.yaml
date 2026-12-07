@@ -82,12 +82,7 @@ jobs:
           cache-from: type=gha
 
       - name: Smoke test the probes
-        if: github.event_name != 'workflow_dispatch'
         run: scripts/smoke.sh yt-dlparr:smoke
-
-      - name: Smoke test the probes and downloads
-        if: github.event_name == 'workflow_dispatch'
-        run: scripts/smoke.sh --full yt-dlparr:smoke
 
       - name: Load arm64
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -212,12 +207,7 @@ jobs:
           docker tag "${IMAGE}@${DIGEST}" yt-dlparr:smoke
 
       - name: Smoke test the probes
-        if: github.ref_type != 'tag'
         run: scripts/smoke.sh yt-dlparr:smoke
-
-      - name: Smoke test the probes and downloads
-        if: github.ref_type == 'tag'
-        run: scripts/smoke.sh --full yt-dlparr:smoke
 
   publish:
     needs: [build, smoke]
