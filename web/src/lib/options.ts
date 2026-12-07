@@ -147,6 +147,15 @@ export type TabNotes = {
   signin?: string;
 };
 
+/** An Advanced options tab. */
+export type AdvancedTab = keyof TabNotes;
+
+/** The tabs a job of this kind shows, in order. */
+export function visibleTabs(s: FormState): AdvancedTab[] {
+  const all: AdvancedTab[] = ["subtitles", "embed", "sponsorblock", "signin"];
+  return s.audioOnly ? all.filter((t) => t !== "subtitles") : all;
+}
+
 /** A short note for each Advanced tab whose settings aren't the defaults. */
 export function tabNotes(s: FormState): TabNotes {
   const notes: TabNotes = {};

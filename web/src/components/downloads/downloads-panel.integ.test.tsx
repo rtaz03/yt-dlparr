@@ -21,6 +21,19 @@ import {
 } from "@/test-fakes.ts";
 import { DownloadsPanel } from "./downloads-panel.tsx";
 
+const cardRenders = vi.hoisted(() => new Map<string, number>());
+
+vi.mock("./job-card.tsx", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./job-card.tsx")>();
+  const { countRenders } = await import("@/test-fakes.ts");
+  return {
+    ...real,
+    JobCard: countRenders<{ job: Job }>(real.JobCard, ({ job }) =>
+      cardRenders.set(job.id, (cardRenders.get(job.id) ?? 0) + 1),
+    ),
+  };
+});
+
 const saveFolders = { video: "/media/video", audio: "/media/music" };
 
 const running = makeJob({
@@ -169,6 +182,17 @@ describe("DownloadsPanel", () => {
       "aria-valuetext",
       "80%, about 5 seconds left",
     );
+  });
+
+  it("re-renders only the card whose job a progress event changed", async () => {
+    const other = makeJob({ ...running, id: "other", url: "https://a.test/b" });
+    const { es } = await mount([running, other, queued]);
+    await screen.findByRole("article", { name: /big-buck-bunny/ });
+    cardRenders.clear();
+    await act(async () => {
+      es?.emit("progress", { ...running.progress, percent: 70 });
+    });
+    expect(Object.fromEntries(cardRenders)).toEqual({ run: 1 });
   });
 
   it("cancels a running job", async () => {

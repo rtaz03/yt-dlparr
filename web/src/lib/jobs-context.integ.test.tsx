@@ -15,7 +15,9 @@ import { clearHistory, listHistory, recordJob } from "./history.ts";
 import {
   JobsProvider,
   type JobsProviderProps,
+  useJobActions,
   useJobs,
+  useJobsState,
 } from "./jobs-context.tsx";
 
 type Api = ReturnType<typeof useJobs>;
@@ -34,6 +36,14 @@ function Probe({ onApi }: { onApi: (api: Api) => void }) {
       <p data-testid="sign-in">{api.signInRequest}</p>
     </div>
   );
+}
+
+type Seen = { actions: unknown; state: unknown };
+
+// Records each render's actions and state, to compare their identities.
+function Split({ seen }: { seen: Seen[] }) {
+  seen.push({ actions: useJobActions(), state: useJobsState() });
+  return null;
 }
 
 function mount(props: Partial<JobsProviderProps> = {}) {
@@ -499,6 +509,27 @@ describe("JobsProvider", () => {
       await waitFor(() => expect(text("jobs")).toBe("b:queued"));
     });
 
+    it("never lets an older list overwrite a newer one", async () => {
+      const first = deferredList();
+      const second = deferredList();
+      const lists = [first, second];
+      routeFetch({
+        "GET /api/jobs": () => (lists.shift() ?? second).route(),
+      });
+      const { es } = mount();
+      await openStream(es);
+      es.fail(false);
+      await openStream(es);
+      await act(async () => {
+        second.answer([makeJob({ id: "new", state: "running" })]);
+      });
+      await waitFor(() => expect(text("jobs")).toBe("new:running"));
+      await act(async () => {
+        first.answer([makeJob({ id: "old" })]);
+      });
+      expect(text("jobs")).toBe("new:running");
+    });
+
     it("changes nothing once the page has gone", async () => {
       const created = makeJob({ options: { downloadToBrowser: true } });
       const list = deferredList();
@@ -525,6 +556,25 @@ describe("JobsProvider", () => {
       expect(download).not.toHaveBeenCalled();
       expect(await listHistory()).toMatchObject([{ state: "queued" }]);
     });
+  });
+
+  it("keeps the actions' identities while the jobs change", async () => {
+    routeFetch({ "GET /api/jobs": () => jsonResponse(200, []) });
+    const seen: Seen[] = [];
+    render(
+      <JobsProvider loadCookies={async () => undefined}>
+        <Split seen={seen} />
+      </JobsProvider>,
+    );
+    const es = FakeEventSource.instances.at(-1);
+    if (!es) throw new Error("no EventSource");
+    await openStream(es);
+    await emit(es, "job", makeJob({ state: "running", phase: "downloading" }));
+    const actions = new Set(seen.map((s) => s.actions));
+    const states = new Set(seen.map((s) => s.state));
+    expect(actions.size).toBe(1);
+    expect(states.size).toBeGreaterThan(1);
+    expect(seen.at(-1)?.state).toMatchObject({ activeCount: 1, expired: [] });
   });
 
   it("closes the stream on unmount", () => {

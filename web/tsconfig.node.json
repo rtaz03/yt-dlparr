@@ -24,6 +24,7 @@
     "vitest.config.ts",
     "orval.config.ts",
     "playwright.config.ts",
+    "plugins",
     "e2e"
   ]
 }

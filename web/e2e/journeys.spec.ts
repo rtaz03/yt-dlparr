@@ -181,7 +181,7 @@ test("a download with the default options reaches the browser and the save folde
   await openPanel(page);
   const done = card(page, stem).first();
   await expect(done).toContainText("Done");
-  await expect(done).toContainText("Video · Best MP4");
+  await expect(done).toContainText("Video · Best quality MP4");
   await expect(done).toContainText(`Saved to ${e2eDir("video", videoName)}`);
   await expect(
     done.getByRole("link", { name: `Download ${videoName}` }),

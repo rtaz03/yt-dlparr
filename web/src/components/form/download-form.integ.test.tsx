@@ -1,7 +1,15 @@
 import "fake-indexeddb/auto";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   type CreateJobRequest,
   type Job,
@@ -20,14 +28,13 @@ const jobs = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/jobs-context.tsx", () => ({
-  useJobs: () => ({
-    jobs: [],
-    activeCount: 0,
+  useJobActions: () => ({
     submit: jobs.submit,
     signInRequest: jobs.signInRequest,
     cancel: vi.fn(),
     remove: vi.fn(),
     retry: vi.fn(),
+    clearHistory: vi.fn(),
   }),
 }));
 
@@ -62,6 +69,12 @@ function problem(fields?: Record<string, string>, status = 400) {
     fields,
   });
 }
+
+beforeAll(async () => {
+  // The form loads the request schema on first submit; loaded here, the
+  // import answers within a test's act().
+  await import("@/api/gen/zod/jobs/jobs.ts");
+});
 
 beforeEach(() => {
   jobs.signInRequest = 0;
@@ -458,6 +471,37 @@ function setPhone(phone: boolean) {
   );
 }
 
+// Answers min-width and min-height queries (joined by "and") for a screen
+// of the given size.
+function setScreen(width: number, height: number) {
+  const size = { width, height };
+  const listeners = new Set<() => void>();
+  const holds = (query: string) =>
+    query.split(" and ").every((part) => {
+      const m = /\((min-width|min-height): (\d+)px\)/.exec(part);
+      if (!m) throw new Error(`unexpected media query ${query}`);
+      return (m[1] === "min-width" ? size.width : size.height) >= Number(m[2]);
+    });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      get matches() {
+        return holds(query);
+      },
+      media: query,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    })),
+  );
+  return {
+    resize(w: number, h: number) {
+      size.width = w;
+      size.height = h;
+      for (const fn of listeners) fn();
+    },
+  };
+}
+
 function advancedButton() {
   return screen.getByRole("button", { name: "Advanced options" });
 }
@@ -553,6 +597,82 @@ describe.each([
   });
 });
 
+describe("Advanced options by screen size", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [1280, 900, "popover"],
+    [390, 844, "sheet"],
+    [844, 390, "sheet"],
+  ])("open at %d×%d as a %s", async (width, height, kind) => {
+    setScreen(width, height);
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    expect(advancedDialog()).toHaveAttribute("data-advanced", kind);
+  });
+});
+
+describe("Advanced options on rotation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("switches from the popover to the Sheet when the screen turns short", async () => {
+    const screenSize = setScreen(1280, 900);
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    expect(advancedDialog()).toHaveAttribute("data-advanced", "popover");
+    await user.keyboard("{Escape}");
+    act(() => screenSize.resize(844, 390));
+    await openAdvanced(user);
+    expect(advancedDialog()).toHaveAttribute("data-advanced", "sheet");
+  });
+});
+
+describe("Advanced options popover focus order", () => {
+  beforeEach(() => setPhone(false));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function renderWithNext() {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <DownloadForm saveFolders={bothFolders} />
+        <button type="button">Next on the page</button>
+      </TooltipProvider>,
+    );
+    await act(async () => {});
+    await openAdvanced(user);
+    return user;
+  }
+
+  it("goes back to its button on Shift+Tab from its first control", async () => {
+    const user = await renderWithNext();
+    const first = screen.getByRole("tab", { name: /Subtitles/ });
+    expect(first).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(advancedButton()).toHaveFocus();
+    expect(advancedDialog()).toBeInTheDocument();
+    await user.tab();
+    expect(first).toHaveFocus();
+  });
+
+  it("moves on to what follows its button on Tab from its last control", async () => {
+    const user = await renderWithNext();
+    const langs = screen.getByRole("textbox", { name: "Languages" });
+    langs.focus();
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Next on the page" }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("yt-dlp flags", () => {
   it("shows no flag names on any tab", async () => {
     const { user } = await renderForm();
@@ -602,6 +722,17 @@ describe("yt-dlp flags", () => {
       target: screen.getByRole("button", { name: "About Thumbnail" }),
     });
     expect(await screen.findByRole("tooltip")).toHaveTextContent(/cover art/);
+  });
+
+  it("closes the tooltip on a second tap", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Embed/);
+    const info = screen.getByRole("button", { name: "About Thumbnail" });
+    await user.pointer({ keys: "[TouchA]", target: info });
+    expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+    await user.pointer({ keys: "[TouchA]", target: info });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });
 
@@ -786,6 +917,36 @@ describe("Sign-in", () => {
 });
 
 describe("submitting", () => {
+  it.each([
+    ["succeeds", true],
+    ["fails", false],
+  ])(
+    "stays busy until the create request %s, refusing more submits",
+    async (_, ok) => {
+      let settle: () => void = () => {};
+      jobs.submit.mockReturnValueOnce(
+        new Promise<Job>((resolve, reject) => {
+          settle = () => (ok ? resolve(job) : reject(problem({}, 429)));
+        }),
+      );
+      const { user } = await renderForm();
+      await user.type(urlInput(), "https://example.com/watch?v=1");
+      const button = screen.getByRole("button", { name: "Download" });
+      await user.click(button);
+
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAttribute("aria-busy", "true");
+      expect(button).toHaveAccessibleName("Download");
+      await user.click(button);
+      await user.click(urlInput());
+      await user.keyboard("{Enter}");
+      expect(jobs.submit).toHaveBeenCalledTimes(1);
+      await act(async () => settle());
+      expect(button).not.toHaveAttribute("aria-disabled");
+      expect(button).not.toHaveAttribute("aria-busy");
+    },
+  );
+
   it("keeps focus on the button and marks it busy while the job is created", async () => {
     let resolve: (j: Job) => void = () => {};
     jobs.submit.mockReturnValueOnce(

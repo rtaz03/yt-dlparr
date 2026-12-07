@@ -1,8 +1,80 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import App from "./App.tsx";
 import type { Info, Job } from "./api/client.ts";
-import { jsonResponse, sampleJob } from "./test-fakes.ts";
+import {
+  FakeEventSource,
+  jsonResponse,
+  makeJob,
+  routeFetch,
+  sampleJob,
+} from "./test-fakes.ts";
+
+// Render counts per component, so the tests can check a progress event
+// re-renders only what shows it.
+const renders = vi.hoisted(() => new Map<string, number>());
+
+function counted(name: string) {
+  renders.set(name, (renders.get(name) ?? 0) + 1);
+}
+
+vi.mock("@/components/form/download-form.tsx", async (importOriginal) => {
+  const real =
+    await importOriginal<
+      typeof import("@/components/form/download-form.tsx")
+    >();
+  const { countRenders } = await import("./test-fakes.ts");
+  return {
+    ...real,
+    DownloadForm: countRenders(real.DownloadForm, () => counted("form")),
+  };
+});
+
+vi.mock("@/components/header.tsx", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/header.tsx")>();
+  const { countRenders } = await import("./test-fakes.ts");
+  return {
+    ...real,
+    Header: countRenders(real.Header, () => counted("header")),
+  };
+});
+
+vi.mock(
+  "@/components/downloads/downloads-panel.tsx",
+  async (importOriginal) => {
+    const real =
+      await importOriginal<
+        typeof import("@/components/downloads/downloads-panel.tsx")
+      >();
+    const { countRenders } = await import("./test-fakes.ts");
+    return {
+      ...real,
+      DownloadsPanel: countRenders(real.DownloadsPanel, () => counted("panel")),
+    };
+  },
+);
+
+vi.mock("@/components/downloads/job-card.tsx", async (importOriginal) => {
+  const real =
+    await importOriginal<
+      typeof import("@/components/downloads/job-card.tsx")
+    >();
+  const { countRenders } = await import("./test-fakes.ts");
+  return {
+    ...real,
+    JobCard: countRenders<{ job: Job }>(real.JobCard, ({ job }) =>
+      counted(`card ${job.id}`),
+    ),
+  };
+});
 
 const info: Info = {
   version: "0.1.0",
@@ -67,6 +139,12 @@ async function tick(ms = 1000) {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
+
+beforeAll(async () => {
+  // The form loads the request schema on first submit; loaded here, the
+  // import answers within a test's act().
+  await import("@/api/gen/zod/jobs/jobs.ts");
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -193,5 +271,103 @@ describe("App", () => {
     expect(postCalls(fetchMock)).toHaveLength(1);
     expectURLError(playlistError);
     expect(document.activeElement).toBe(screen.getByLabelText("Video URL"));
+  });
+});
+
+describe("App renders", () => {
+  it("re-renders only the moving job's card on progress events", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.instances = [];
+    const running = ["a", "b", "c"].map((id) =>
+      makeJob({ id, state: "running", phase: "downloading" }),
+    );
+    routeFetch({
+      "GET /api/info": () => jsonResponse(200, info),
+      "GET /api/jobs": () => jsonResponse(200, running),
+    });
+    render(<App />);
+    const es = FakeEventSource.instances.at(-1);
+    await act(async () => {
+      es?.open();
+    });
+    await tick(0);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Downloads/ }));
+    });
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    renders.clear();
+    for (let percent = 1; percent <= 10; percent++) {
+      await act(async () => {
+        es?.emit("progress", {
+          jobId: "a",
+          phase: "downloading",
+          percent,
+          downloadedBytes: percent,
+          totalBytes: 100,
+          speed: 1,
+          eta: 5,
+          pass: 1,
+        });
+      });
+    }
+    expect(Object.fromEntries(renders)).toEqual({ "card a": 10 });
+  });
+});
+
+describe("App title", () => {
+  it("counts active downloads in the tab title, and restores it on unmount", async () => {
+    document.title = "yt-dlparr";
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.instances = [];
+    const queued = makeJob({ options: { downloadToBrowser: false } });
+    routeFetch({
+      "GET /api/info": () => jsonResponse(200, info),
+      "GET /api/jobs": () => jsonResponse(200, []),
+      "POST /api/jobs": () => jsonResponse(201, queued),
+    });
+    const view = render(<App />);
+    const es = FakeEventSource.instances.at(-1);
+    await act(async () => {
+      es?.open();
+    });
+    await tick(0);
+    expect(document.title).toBe("yt-dlparr");
+
+    await submit(queued.url);
+    await tick(0);
+    expect(document.title).toBe("(1) yt-dlparr");
+    await act(async () => {
+      es?.emit("job", { ...queued, state: "running", phase: "downloading" });
+      es?.emit("job", makeJob({ id: "job-2", state: "queued" }));
+    });
+    expect(document.title).toBe("(2) yt-dlparr");
+    await act(async () => {
+      es?.emit("progress", {
+        jobId: queued.id,
+        phase: "downloading",
+        percent: 50,
+        downloadedBytes: 5,
+        totalBytes: 10,
+        speed: 1,
+        eta: 5,
+        pass: 1,
+      });
+    });
+    expect(document.title).toBe("(2) yt-dlparr");
+    await act(async () => {
+      es?.emit("job", { ...queued, state: "completed" });
+    });
+    expect(document.title).toBe("(1) yt-dlparr");
+    await act(async () => {
+      es?.emit("job-removed", { id: "job-2" });
+    });
+    expect(document.title).toBe("yt-dlparr");
+
+    await act(async () => {
+      es?.emit("job", makeJob({ id: "job-3", state: "queued" }));
+    });
+    expect(document.title).toBe("(1) yt-dlparr");
+    view.unmount();
+    expect(document.title).toBe("yt-dlparr");
   });
 });

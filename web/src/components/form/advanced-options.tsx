@@ -14,11 +14,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { SavedCookies } from "@/lib/cookies.ts";
+import { audioFormats, labelOf, videoContainers } from "@/lib/option-labels.ts";
 import {
+  type AdvancedTab,
   type FormState,
-  type TabNotes,
   tabNotes,
   thumbnailSupported,
+  visibleTabs,
 } from "@/lib/options.ts";
 import { CookiesDialog } from "./cookies-dialog.tsx";
 import { pill, pillOff, pillOn, SwitchField } from "./fields.tsx";
@@ -27,20 +29,12 @@ import { pill, pillOff, pillOn, SwitchField } from "./fields.tsx";
 // (video only), Embed, SponsorBlock and Sign-in, one tab at a time, each
 // noting when its settings aren't the defaults.
 
-export type AdvancedTab = keyof TabNotes;
-
 const tabLabels: Record<AdvancedTab, string> = {
   subtitles: "Subtitles",
   embed: "Embed",
   sponsorblock: "SponsorBlock",
   signin: "Sign-in",
 };
-
-/** The tabs a job of this kind shows, in order. */
-export function visibleTabs(s: FormState): AdvancedTab[] {
-  const all: AdvancedTab[] = ["subtitles", "embed", "sponsorblock", "signin"];
-  return s.audioOnly ? all.filter((t) => t !== "subtitles") : all;
-}
 
 const modes: { value: SponsorblockMode; label: string; help: string }[] = [
   { value: "off", label: "Off", help: "Off: the video is downloaded as is." },
@@ -211,10 +205,8 @@ function SubtitlesTab({ state, onChange, errors }: AdvancedOptionsProps) {
 
 function EmbedTab({ state, onChange, errors }: AdvancedOptionsProps) {
   const format = state.audioOnly
-    ? state.audioFormat.toUpperCase()
-    : state.videoContainer === "webm"
-      ? "WebM"
-      : state.videoContainer.toUpperCase();
+    ? labelOf(audioFormats, state.audioFormat)
+    : labelOf(videoContainers, state.videoContainer);
   return (
     <>
       <span className="text-xs text-muted-foreground">

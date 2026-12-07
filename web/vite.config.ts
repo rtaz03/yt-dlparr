@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import license, { type Dependency } from "rollup-plugin-license";
 import { defineConfig, type Plugin } from "vite";
+import { devNotices } from "./plugins/dev-notices.ts";
 
 const outDir = "dist";
 const nodeModules = path.resolve(import.meta.dirname, "node_modules");
@@ -95,7 +96,12 @@ function thirdPartyNotices(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), thirdPartyNotices()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    thirdPartyNotices(),
+    devNotices(path.resolve(import.meta.dirname, outDir)),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
@@ -120,5 +126,15 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
+    rolldownOptions: {
+      // usehooks-ts imports lodash.debounce at its top level for its debounce
+      // hooks, which the app doesn't use. lodash.debounce is CommonJS and
+      // doesn't declare itself side-effect free, so without this its code
+      // stays in the bundle unused.
+      treeshake: {
+        moduleSideEffects: (id) =>
+          !id.includes("/node_modules/lodash.debounce/"),
+      },
+    },
   },
 });

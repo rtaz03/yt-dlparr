@@ -74,11 +74,11 @@ describe("optionsSummary", () => {
     expect(optionsSummary("audio", { audioOnly: true })).toBe("Audio · MP3");
     expect(
       optionsSummary("audio", { audioOnly: true, audioFormat: "best" }),
-    ).toBe("Audio · Best format");
+    ).toBe("Audio · Best available");
   });
 
   it("names video jobs by quality and container", () => {
-    expect(optionsSummary("video", {})).toBe("Video · Best MP4");
+    expect(optionsSummary("video", {})).toBe("Video · Best quality MP4");
     expect(
       optionsSummary("video", { videoQuality: "1080", videoContainer: "mkv" }),
     ).toBe("Video · 1080p MKV");

@@ -71,10 +71,6 @@ export function createJob(req: CreateJobRequest): Promise<Job> {
   return unwrap<Job>(jobs.createJob(req));
 }
 
-export function getJob(id: string): Promise<Job> {
-  return unwrap<Job>(jobs.getJob(encodeURIComponent(id)));
-}
-
 export function getInfo(): Promise<Info> {
   return unwrap<Info>(info.getInfo());
 }

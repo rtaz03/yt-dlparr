@@ -1,7 +1,8 @@
 // Test doubles shared by the web tests: an EventSource the test drives by
-// hand, a sample job, a cookies.txt entry, and a fetch router answering JSON
-// per method and path.
+// hand, a sample job, a cookies.txt entry, a fetch router answering JSON
+// per method and path, and a render counter for components.
 
+import { type FunctionComponent, memo, type ReactNode } from "react";
 import { vi } from "vitest";
 import type { Job } from "@/api/client.ts";
 import type { EventSourceLike } from "@/lib/events.ts";
@@ -112,4 +113,40 @@ export function callsTo(
   return fetchMock.mock.calls.filter(
     ([p, init]) => p === path && (init?.method ?? "GET") === method,
   );
+}
+
+type Render<P> = (props: P) => ReactNode;
+
+type Memoised<P> = {
+  $$typeof: symbol;
+  type: Render<P>;
+  compare: ((a: P, b: P) => boolean) | null;
+};
+
+function isMemo<P>(c: unknown): c is Memoised<P> {
+  return (
+    typeof c === "object" &&
+    c !== null &&
+    (c as Memoised<P>).$$typeof === Symbol.for("react.memo")
+  );
+}
+
+/**
+ * Stands in for a component (for vi.mock), calling onRender each time it
+ * renders. A memoised component stays memoised with the same comparison, so
+ * the count is the real one's.
+ */
+export function countRenders<P extends object>(
+  component: unknown,
+  onRender: (props: P) => void,
+): FunctionComponent<P> {
+  const inner = isMemo<P>(component)
+    ? component.type
+    : (component as Render<P>);
+  const counted = (props: P) => {
+    onRender(props);
+    return inner(props);
+  };
+  if (!isMemo<P>(component)) return counted;
+  return memo(counted, component.compare ?? undefined) as FunctionComponent<P>;
 }

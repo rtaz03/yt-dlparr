@@ -1,5 +1,5 @@
 import { DownloadIcon } from "lucide-react";
-import type { Ref } from "react";
+import { memo, type Ref } from "react";
 
 export type Versions = {
   /** yt-dlparr's version, from /api/info. */
@@ -31,7 +31,7 @@ function versionLabel(version: string): string {
  * to the third-party notices, and the Downloads button, whose name reads
  * "Downloads 2 active" while jobs are.
  */
-export function Header({
+export const Header = memo(function Header({
   versions,
   activeCount,
   panelOpen,
@@ -80,4 +80,4 @@ export function Header({
       </button>
     </header>
   );
-}
+});

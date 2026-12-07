@@ -1,0 +1,61 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { useLoadOnce } from "./use-load-once.ts";
+
+function deferred<T>() {
+  let resolve: (v: T) => void = () => {};
+  let reject: (e: unknown) => void = () => {};
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("useLoadOnce", () => {
+  it("loads once and holds the value", async () => {
+    const d = deferred<string>();
+    const load = vi.fn(() => d.promise);
+    const { result, rerender } = renderHook(() => useLoadOnce(load));
+    expect(result.current[0]).toBeUndefined();
+    await act(async () => {
+      d.resolve("loaded");
+    });
+    expect(result.current[0]).toBe("loaded");
+    rerender();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a value set before the load answers", async () => {
+    const d = deferred<string>();
+    const { result } = renderHook(() => useLoadOnce(() => d.promise));
+    act(() => {
+      result.current[1]("saved");
+    });
+    await act(async () => {
+      d.resolve("stale");
+    });
+    expect(result.current[0]).toBe("saved");
+  });
+
+  it("ignores a failed load", async () => {
+    const d = deferred<string>();
+    const { result } = renderHook(() => useLoadOnce(() => d.promise));
+    await act(async () => {
+      d.reject(new Error("no"));
+    });
+    expect(result.current[0]).toBeUndefined();
+  });
+
+  it("ignores the answer after unmount", async () => {
+    const d = deferred<string>();
+    const errors = vi.spyOn(console, "error");
+    const { result, unmount } = renderHook(() => useLoadOnce(() => d.promise));
+    unmount();
+    await act(async () => {
+      d.resolve("late");
+    });
+    expect(result.current[0]).toBeUndefined();
+    expect(errors).not.toHaveBeenCalled();
+  });
+});

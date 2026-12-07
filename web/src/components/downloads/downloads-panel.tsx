@@ -1,6 +1,6 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useEventCallback, useMediaQuery } from "usehooks-ts";
 import type { Job, JobState } from "@/api/client.ts";
 import {
   Sheet,
@@ -8,7 +8,8 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { type RetrySource, useJobs } from "@/lib/jobs-context.tsx";
+import { useJobsState } from "@/lib/jobs-context.tsx";
+import { useCardActions } from "./card-actions.ts";
 import { jobTitle } from "./format.ts";
 import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
 
@@ -20,25 +21,6 @@ import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
 
 const wideQuery = "(min-width: 1024px)";
 
-function wideMedia(): MediaQueryList | undefined {
-  return typeof window.matchMedia === "function"
-    ? window.matchMedia(wideQuery)
-    : undefined;
-}
-
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => wideMedia()?.matches ?? true);
-  useEffect(() => {
-    const m = wideMedia();
-    if (!m) return;
-    const onChange = () => setWide(m.matches);
-    onChange();
-    m.addEventListener("change", onChange);
-    return () => m.removeEventListener("change", onChange);
-  }, []);
-  return wide;
-}
-
 export type DownloadsPanelProps = {
   id: string;
   open: boolean;
@@ -47,14 +29,7 @@ export type DownloadsPanelProps = {
   saveFolders?: SaveFolders;
 };
 
-const needsCookies =
-  "Load your cookies in Advanced options, Sign-in, then retry.";
-
-function errorText(err: unknown): string {
-  return err instanceof Error && err.message
-    ? err.message
-    : "Something went wrong. Try again.";
-}
+function noop() {}
 
 function summary(running: number, queued: number): string {
   if (running === 0 && queued === 0) return "Nothing running";
@@ -94,23 +69,10 @@ function PanelBody({
   saveFolders?: SaveFolders;
   onNeedCookies: () => void;
 }) {
-  const { jobs, expired, cancel, remove, retry, clearHistory } = useJobs();
+  const { jobs, expired } = useJobsState();
+  const { onCancel, onRetry, onRemove, onClear } =
+    useCardActions(onNeedCookies);
   const changes = useStateChanges(jobs);
-
-  const run = (action: Promise<unknown>) => {
-    action.catch((err: unknown) => toast.error(errorText(err)));
-  };
-  const onRetry = (source: RetrySource) =>
-    run(
-      retry(source).then((result) => {
-        if (result === "needs-cookies") {
-          toast.info(needsCookies);
-          onNeedCookies();
-        }
-      }),
-    );
-  const onCancel = (id: string) => run(cancel(id));
-  const onRemove = (id: string) => run(remove(id));
 
   const empty = jobs.length === 0 && expired.length === 0;
   return (
@@ -156,7 +118,7 @@ function PanelBody({
         <div className="mt-auto border-t px-4 py-3">
           <button
             type="button"
-            onClick={() => run(clearHistory())}
+            onClick={onClear}
             className="inline-flex h-11 items-center rounded-full px-3 text-[13px] text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-8"
           >
             Clear history
@@ -168,7 +130,7 @@ function PanelBody({
 }
 
 function Summary() {
-  const { jobs } = useJobs();
+  const { jobs } = useJobsState();
   const running = jobs.filter((j) => j.state === "running").length;
   const queued = jobs.filter((j) => j.state === "queued").length;
   return <>{summary(running, queued)}</>;
@@ -193,11 +155,11 @@ function CloseButton({ onClick }: { onClick: () => void }) {
 function PanelHeader({
   title,
   subtitle,
-  close,
+  onClose,
 }: {
   title: ReactNode;
   subtitle: ReactNode;
-  close: ReactNode;
+  onClose: () => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b px-5 py-4">
@@ -205,7 +167,7 @@ function PanelHeader({
         {title}
         {subtitle}
       </div>
-      {close}
+      <CloseButton onClick={onClose} />
     </div>
   );
 }
@@ -216,9 +178,9 @@ export function DownloadsPanel({
   onOpenChange,
   saveFolders,
 }: DownloadsPanelProps) {
-  const wide = useWide();
+  const wide = useMediaQuery(wideQuery);
   const headingId = useId();
-  const close = () => onOpenChange(false);
+  const close = useEventCallback(() => onOpenChange(false));
 
   if (!wide) {
     return (
@@ -240,7 +202,7 @@ export function DownloadsPanel({
                 <Summary />
               </SheetDescription>
             }
-            close={<CloseButton onClick={close} />}
+            onClose={close}
           />
           <PanelBody saveFolders={saveFolders} onNeedCookies={close} />
         </SheetContent>
@@ -266,9 +228,9 @@ export function DownloadsPanel({
             <Summary />
           </p>
         }
-        close={<CloseButton onClick={close} />}
+        onClose={close}
       />
-      <PanelBody saveFolders={saveFolders} onNeedCookies={() => {}} />
+      <PanelBody saveFolders={saveFolders} onNeedCookies={noop} />
     </aside>
   );
 }

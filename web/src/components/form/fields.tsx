@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { InfoIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
@@ -34,20 +34,26 @@ export type InfoTipProps = {
 };
 
 /**
- * An info button whose tooltip opens on hover, focus and tap (Radix closes
- * a tooltip on pointer down, so a click opens it again).
+ * An info button whose tooltip opens on hover, focus and tap, and closes on
+ * a second tap. Radix closes a tooltip on pointer down, so a click opens it
+ * again, except after a touch that found it open.
  */
 export function InfoTip({ label, text }: InfoTipProps) {
   const [open, setOpen] = useState(false);
+  const tappedOpen = useRef(false);
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
         <button
           type="button"
           aria-label={`About ${label}`}
+          onPointerDown={(e) => {
+            tappedOpen.current = e.pointerType !== "mouse" && open;
+          }}
           onClick={(e) => {
             e.preventDefault();
-            setOpen(true);
+            setOpen(!tappedOpen.current);
+            tappedOpen.current = false;
           }}
           className="-my-2.5 inline-flex size-11 flex-none items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:my-0 md:size-6"
         >
@@ -123,7 +129,8 @@ export function SwitchField({
         <p
           id={descId}
           className={cn(
-            "text-xs",
+            // Lines up with the label: the switch's width plus the gap.
+            "pl-[42px] text-xs",
             error ? "text-destructive" : "text-muted-foreground",
           )}
         >
@@ -134,9 +141,18 @@ export function SwitchField({
   );
 }
 
-export function FieldError({ id, children }: { id: string; children: string }) {
+export function FieldError({
+  id,
+  className,
+  children,
+}: {
+  id: string;
+  /** An inset, so the error lines up with its field's label. */
+  className?: string;
+  children: string;
+}) {
   return (
-    <p id={id} className="text-sm text-destructive">
+    <p id={id} className={cn("text-sm text-destructive", className)}>
       {children}
     </p>
   );

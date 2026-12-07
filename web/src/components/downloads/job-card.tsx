@@ -1,6 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import { Progress as ProgressPrimitive } from "radix-ui";
-import { type ReactNode, useId } from "react";
+import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
 import type { HistoryRecord } from "@/lib/history.ts";
 import {
@@ -123,7 +123,8 @@ export type JobCardProps = {
   onRemove: (id: string) => void;
 };
 
-export function JobCard({
+/** A server job's card; memoised, so it re-renders only when its job does. */
+export const JobCard = memo(function JobCard({
   job,
   saveFolders,
   onCancel,
@@ -225,7 +226,7 @@ export function JobCard({
       </div>
     </CardShell>
   );
-}
+});
 
 export type ExpiredCardProps = {
   record: HistoryRecord;
@@ -235,7 +236,7 @@ export type ExpiredCardProps = {
 };
 
 /** A job the server no longer holds, from this browser's history. */
-export function ExpiredCard({
+export const ExpiredCard = memo(function ExpiredCard({
   record,
   saveFolders,
   onRetry,
@@ -256,4 +257,4 @@ export function ExpiredCard({
       </div>
     </CardShell>
   );
-}
+});

@@ -2,14 +2,16 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-// The ui-check skill's states: each is screenshotted at a phone and a desktop
-// width into test-results/ui-check/<state>-<width>.png and checked with axe
+// The ui-check skill's states: each is screenshotted at a phone, a landscape
+// phone and a desktop width into test-results/ui-check/<state>-<width>.png
+// and checked with axe
 // for WCAG 2.2 AA. Serious and critical violations fail the check. Add a
 // state by calling check() with the steps that reach it.
 
 const outDir = path.join(import.meta.dirname, "..", "test-results", "ui-check");
 const viewports = [
   { width: 390, height: 844 },
+  { width: 844, height: 390 },
   { width: 1280, height: 900 },
 ];
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -230,7 +232,8 @@ for (const [name, tab] of advancedTabs) {
 }
 
 // Advanced options float over the page (a popover, or a bottom Sheet on
-// phones), so opening them moves none of the main controls. The popover
+// phones and short screens), so opening them moves none of the main
+// controls. The popover
 // stays below its button even on a short window, so it covers none either.
 for (const viewport of [...viewports, { width: 1280, height: 720 }]) {
   test(`opening Advanced moves no main control at ${viewport.width}×${viewport.height}`, async ({
@@ -257,7 +260,7 @@ for (const viewport of [...viewports, { width: 1280, height: 720 }]) {
       await settled(page);
       const after = await Promise.all(controls.map((c) => c.boundingBox()));
       expect(after).toEqual(before);
-      if (viewport.width >= 640) {
+      if (viewport.width >= 640 && viewport.height >= 600) {
         const panel = await page.getByRole("dialog").boundingBox();
         const button = before[3];
         expect(panel?.y).toBeGreaterThanOrEqual(
@@ -358,6 +361,16 @@ test("form: no save folders", async ({ page }) => {
   });
 });
 
+// Where an element's text starts, so a label and its error can be compared
+// whatever their padding.
+function textLeft(locator: ReturnType<Page["getByText"]>) {
+  return locator.evaluate((el) => {
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().left;
+  });
+}
+
 test("form: validation error", async ({ page }) => {
   await check(page, "form-validation-error", async (p) => {
     await p.getByLabel("Video URL").fill("ftp://example.com/a.mp3");
@@ -366,8 +379,48 @@ test("form: validation error", async ({ page }) => {
       "aria-invalid",
       "true",
     );
+    const label = await textLeft(p.getByText("Video URL", { exact: true }));
+    const error = await textLeft(
+      p.getByText("Enter a full http:// or https:// URL."),
+    );
+    expect(error).toBeCloseTo(label, 0);
     await settled(p);
   });
+});
+
+test("form: empty submit lines the URL error up with its label", async ({
+  page,
+}) => {
+  await check(page, "form-empty-submit", async (p) => {
+    await p.getByRole("button", { name: "Download", exact: true }).click();
+    const error = p.getByText("Enter a video URL.");
+    await expect(error).toBeVisible();
+    const label = await textLeft(p.getByText("Video URL", { exact: true }));
+    expect(await textLeft(error)).toBeCloseTo(label, 0);
+    await settled(p);
+  });
+});
+
+test("Advanced popover: Tab order follows its button", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+  const button = page.getByRole("button", { name: "Advanced options" });
+  const first = page.getByRole("tab", { name: /^Subtitles/ });
+  // From the keyboard only: Radix's tab list skips its focus hand-off to
+  // the selected tab after a click on an already focused tab.
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await page.getByLabel("Languages").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("keyboard focus shows a visible ring on the header's link and button", async ({

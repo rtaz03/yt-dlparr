@@ -1,8 +1,15 @@
 // Text for the Downloads panel's cards: titles, option summaries, sizes and
 // progress, including the progress bar's aria-valuetext.
 
+import { formatDistanceStrict } from "date-fns";
 import type { Options, Progress } from "@/api/client.ts";
 import type { JobKind } from "@/api/gen/api.schemas.ts";
+import {
+  audioFormats,
+  labelOf,
+  videoContainers,
+  videoQualities,
+} from "@/lib/option-labels.ts";
 
 const units = ["B", "kB", "MB", "GB", "TB"];
 
@@ -30,15 +37,10 @@ export function formatEta(seconds: number): string {
   return min ? `${h} ${min} min` : h;
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 function etaWords(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return plural(s, "second");
-  if (s < 3600) return plural(Math.round(s / 60), "minute");
-  return plural(Math.round(s / 3600), "hour");
+  return formatDistanceStrict(0, Math.max(0, seconds) * 1000, {
+    roundingMethod: "round",
+  });
 }
 
 function percentText(percent: number): string {
@@ -60,29 +62,14 @@ export function progressLine(p: Progress): string {
   return parts.join(" · ");
 }
 
-const audioNames: Record<string, string> = {
-  mp3: "MP3",
-  m4a: "M4A",
-  opus: "Opus",
-  flac: "FLAC",
-  wav: "WAV",
-  best: "Best format",
-};
-
-const containerNames: Record<string, string> = {
-  mp4: "MP4",
-  mkv: "MKV",
-  webm: "WebM",
-};
-
 /** "Video · 1080p MP4" or "Audio · MP3", from the options and defaults. */
 export function optionsSummary(kind: JobKind, o: Options): string {
   if (kind === "audio") {
-    return `Audio · ${audioNames[o.audioFormat ?? "mp3"]}`;
+    return `Audio · ${labelOf(audioFormats, o.audioFormat ?? "mp3")}`;
   }
-  const q = o.videoQuality ?? "best";
-  const quality = q === "best" ? "Best" : `${q}p`;
-  return `Video · ${quality} ${containerNames[o.videoContainer ?? "mp4"]}`;
+  const quality = labelOf(videoQualities, o.videoQuality ?? "best");
+  const container = labelOf(videoContainers, o.videoContainer ?? "mp4");
+  return `Video · ${quality} ${container}`;
 }
 
 /** The file's name without its extension, else the URL without its scheme. */

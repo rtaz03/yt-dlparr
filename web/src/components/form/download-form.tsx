@@ -1,19 +1,19 @@
-import { ChevronDownIcon, LinkIcon } from "lucide-react";
+import { ChevronDownIcon, LinkIcon, LoaderCircleIcon } from "lucide-react";
 import {
   type FormEvent,
-  useCallback,
-  useEffect,
+  type KeyboardEvent,
   useId,
   useRef,
   useState,
 } from "react";
-import { type CreateJobRequest, ProblemError } from "@/api/client.ts";
+import { flushSync } from "react-dom";
+import { useMediaQuery } from "usehooks-ts";
+import { ProblemError } from "@/api/client.ts";
 import type {
   AudioFormat,
   VideoContainer,
   VideoQuality,
 } from "@/api/gen/api.schemas.ts";
-import { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -35,26 +35,33 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { loadCookies, removeCookies } from "@/lib/cookies.ts";
+import { errorMessage } from "@/lib/error-message.ts";
 import {
-  loadCookies,
-  removeCookies,
-  type SavedCookies,
-} from "@/lib/cookies.ts";
-import { useJobs } from "@/lib/jobs-context.tsx";
+  type ErrorRoute,
+  localFieldErrors,
+  type RequestSchema,
+  routeErrors,
+} from "@/lib/form-errors.ts";
+import { useJobActions } from "@/lib/jobs-context.tsx";
 import {
+  audioFormats,
+  type Choice,
+  videoContainers,
+  videoQualities,
+} from "@/lib/option-labels.ts";
+import {
+  type AdvancedTab,
   audioQualitySupported,
   buildRequest,
   defaultFormState,
   type FormState,
   hasSaveFolder,
   type SaveFolders,
-} from "@/lib/options.ts";
-import { useMediaQuery } from "@/lib/use-media-query.ts";
-import {
-  AdvancedOptions,
-  type AdvancedTab,
   visibleTabs,
-} from "./advanced-options.tsx";
+} from "@/lib/options.ts";
+import { useLoadOnce } from "@/lib/use-load-once.ts";
+import { AdvancedOptions } from "./advanced-options.tsx";
 import {
   FieldError,
   pill,
@@ -67,43 +74,21 @@ import {
 // The download form (design brief: Form and Advanced options): the URL pill
 // with the Download button inside it, Type pills, Quality and Format
 // selects, the delivery switches when the kind has a save folder, and the
-// Advanced options, in a popover (a bottom Sheet on phones) so opening them
-// never moves the URL field. The popover stays below its button, scrolling
-// inside, so it never covers the URL field either. It submits through useJobs(); the Downloads
-// panel shows the job from there on.
+// Advanced options. On wide, tall screens they open in a popover that stays
+// below its button, scrolling inside, so it never moves or covers the URL
+// field; on phones and short screens, in a bottom Sheet. The popover isn't
+// portalled, so Tab and Shift+Tab move through it in the page's order, right
+// after its button. It submits through useJobActions(); the Downloads panel
+// shows the job from there on.
 
 export type DownloadFormProps = {
   /** From /api/info; undefined until it answers. */
   saveFolders?: SaveFolders;
 };
 
-const videoQualities: { value: VideoQuality; label: string }[] = [
-  { value: "best", label: "Best quality" },
-  { value: "2160", label: "2160p" },
-  { value: "1440", label: "1440p" },
-  { value: "1080", label: "1080p" },
-  { value: "720", label: "720p" },
-  { value: "480", label: "480p" },
-];
-
-const videoContainers: { value: VideoContainer; label: string }[] = [
-  { value: "mp4", label: "MP4" },
-  { value: "mkv", label: "MKV" },
-  { value: "webm", label: "WebM" },
-];
-
-const audioFormats: { value: AudioFormat; label: string }[] = [
-  { value: "mp3", label: "MP3" },
-  { value: "m4a", label: "M4A" },
-  { value: "opus", label: "Opus" },
-  { value: "flac", label: "FLAC" },
-  { value: "wav", label: "WAV" },
-  { value: "best", label: "Best available" },
-];
-
 const defaultAudioQuality = "default";
 
-const audioQualities: { value: string; label: string }[] = [
+const audioQualities: Choice<string>[] = [
   { value: defaultAudioQuality, label: "Default quality" },
   ...Array.from({ length: 11 }, (_, q) => ({
     value: String(q),
@@ -116,78 +101,26 @@ const audioQualities: { value: string; label: string }[] = [
   })),
 ];
 
-const langsMessage =
-  "Use all, or up to 10 comma-separated language codes such as en or pt-BR.";
-
-// Fields with a place of their own in the form; any other field's error
-// goes in the form-level message.
-const inlineFields = new Set([
-  "url",
-  "audioQuality",
-  "saveToServer",
-  "downloadToBrowser",
-  "subtitles",
-  "subtitleLangs",
-  "embedThumbnail",
-  "embedMetadata",
-  "embedChapters",
-  "sponsorblockMode",
-  "sponsorblockCategories",
-  "useCookies",
-  "cookies",
-]);
-
-// Fields whose error takes focus, so it is read with the field. Any other
-// Advanced options field's error takes focus too, but also gets the
-// form-level message.
-const focusedFields = new Set(["url", "subtitleLangs"]);
-
-const fieldTabs: Record<string, AdvancedTab> = {
-  subtitles: "subtitles",
-  subtitleLangs: "subtitles",
-  embedThumbnail: "embed",
-  embedMetadata: "embed",
-  embedChapters: "embed",
-  sponsorblockMode: "sponsorblock",
-  sponsorblockCategories: "sponsorblock",
-  useCookies: "signin",
-  cookies: "signin",
-};
-
-// The server's messages for the fields zod checks, so an error reads the
-// same whether the form or the server catches it.
-function urlMessage(url: string, tooLong: boolean): string {
-  if (url === "") return "Enter a video URL.";
-  if (tooLong) return "The URL is too long (at most 2048 bytes).";
-  return "Enter a full http:// or https:// URL.";
+// The spec's zod schema is loaded on first submit (and prefetched when the
+// URL field takes focus), so zod stays out of the main bundle.
+function loadSchema(): Promise<RequestSchema> {
+  return import("@/api/gen/zod/jobs/jobs.ts").then((m) => m.CreateJobBody);
 }
 
-/** The request's invalid fields per the spec's zod schema, keyed by JSON name. */
-function localFieldErrors(req: CreateJobRequest): Record<string, string> {
-  const issues = CreateJobBody.safeParse(req).error?.issues ?? [];
-  const fields: Record<string, string> = {};
-  for (const issue of issues) {
-    const name = issue.path.filter((p) => typeof p === "string").at(-1);
-    if (typeof name !== "string" || name in fields) continue;
-    fields[name] = issue.message;
-  }
-  if (fields.url !== undefined) {
-    const tooLong = issues.some(
-      (i) => i.code === "too_big" && i.path.at(-1) === "url",
-    );
-    fields.url = urlMessage(req.url, tooLong);
-  }
-  if (fields.subtitleLangs !== undefined) fields.subtitleLangs = langsMessage;
-  return fields;
+// The Sheet also serves short screens (landscape phones), where a popover
+// below its button would have almost no room.
+const popoverQuery = "(min-width: 640px) and (min-height: 600px)";
+
+/** The elements inside root that Tab stops at, in order. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>("*")].filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(":disabled") &&
+      el.closest("[hidden]") === null &&
+      getComputedStyle(el).visibility !== "hidden",
+  );
 }
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Something went wrong.";
-}
-
-type FocusRequest = { field: "url" | "advanced"; n: number };
-
-const popoverQuery = "(min-width: 640px)";
 
 /** Focuses the first invalid control inside the Advanced options. */
 function focusFirstInvalid(root: HTMLElement) {
@@ -201,60 +134,37 @@ function focusFirstInvalid(root: HTMLElement) {
 }
 
 export function DownloadForm({ saveFolders }: DownloadFormProps) {
-  const { submit, signInRequest } = useJobs();
+  const { submit, signInRequest } = useJobActions();
   const inputId = useId();
   const urlErrorId = useId();
   const rowHintId = useId();
-  const wide = useMediaQuery(popoverQuery, true);
+  const wide = useMediaQuery(popoverQuery);
   const urlRef = useRef<HTMLInputElement>(null);
-  const advancedEl = useRef<HTMLDivElement | null>(null);
-  const focusAdvancedOnMount = useRef(false);
-  const advancedRef = useCallback((el: HTMLDivElement | null) => {
-    advancedEl.current = el;
-    if (el && focusAdvancedOnMount.current) {
-      focusAdvancedOnMount.current = false;
-      focusFirstInvalid(el);
-    }
-  }, []);
+  const advancedRef = useRef<HTMLDivElement>(null);
+  const advancedButton = useRef<HTMLButtonElement>(null);
+  const afterAdvanced = useRef<HTMLSpanElement>(null);
+  // Set while the Advanced options open to show an error: their opening
+  // focuses the first invalid control instead of the first tab.
+  const focusOnOpen = useRef(false);
   const [url, setUrl] = useState("");
   const [state, setState] = useState<FormState>(defaultFormState);
-  const [cookies, setCookies] = useState<SavedCookies>();
+  const [cookies, setCookies] = useLoadOnce(loadCookies);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tab, setTab] = useState<AdvancedTab>("subtitles");
   const [submitting, setSubmitting] = useState(false);
+  // Set from submit until the request settles, so a second Enter or click
+  // that lands before the re-render can't submit twice.
+  const busy = useRef(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [focus, setFocus] = useState<FocusRequest>();
-
-  useEffect(() => {
-    let cancelled = false;
-    loadCookies().then(
-      (saved) => {
-        if (!cancelled) setCookies(saved);
-      },
-      // Nothing saved as far as the form can tell.
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const [shownSignIn, setShownSignIn] = useState(signInRequest);
 
   // Retry asks for the Sign-in tab when it needs cookies this browser lacks.
-  useEffect(() => {
-    if (signInRequest === 0) return;
+  if (signInRequest !== shownSignIn) {
+    setShownSignIn(signInRequest);
     setAdvancedOpen(true);
     setTab("signin");
-  }, [signInRequest]);
-
-  // Focus moves once the error has rendered, so the field is read with it.
-  // The Advanced options may mount a render later, as their portal opens.
-  useEffect(() => {
-    if (focus === undefined) return;
-    if (focus.field === "url") urlRef.current?.focus();
-    else if (advancedEl.current) focusFirstInvalid(advancedEl.current);
-    else focusAdvancedOnMount.current = true;
-  }, [focus]);
+  }
 
   const tabs = visibleTabs(state);
   const shownTab = tabs.includes(tab) ? tab : (tabs[0] ?? "embed");
@@ -264,49 +174,71 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
     setState((s) => ({ ...s, ...patch }));
   }
 
-  function showErrors(fields: Record<string, string>) {
-    setErrors(fields);
-    const names = Object.keys(fields);
-    // A URL error comes first: focus stays on the URL, the popover closed.
-    const tabbed = fields.url
-      ? undefined
-      : visibleTabs(state).find((t) => names.some((n) => fieldTabs[n] === t));
-    if (tabbed) {
-      setAdvancedOpen(true);
-      setTab(tabbed);
+  // The errors render before focus moves, so the field is read with them.
+  function showErrors(fields: Record<string, string>, route: ErrorRoute) {
+    const open = advancedRef.current !== null;
+    focusOnOpen.current = route.focus === "advanced" && !open;
+    flushSync(() => {
+      setErrors(fields);
+      setFormError(route.formError ?? null);
+      if (route.tab) {
+        setAdvancedOpen(true);
+        setTab(route.tab);
+      }
+    });
+    if (route.focus === "url") urlRef.current?.focus();
+    if (route.focus === "advanced" && open && advancedRef.current) {
+      focusFirstInvalid(advancedRef.current);
     }
-    const target = fields.url ? "url" : tabbed ? "advanced" : undefined;
-    if (target) setFocus((f) => ({ field: target, n: (f?.n ?? 0) + 1 }));
+  }
+
+  function onAdvancedOpened(e: Event) {
+    if (!focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    e.preventDefault();
+    if (advancedRef.current) focusFirstInvalid(advancedRef.current);
+  }
+
+  // Radix's popover loops Tab inside itself. Tab past its last control goes
+  // on from the placeholder right after it instead, so the popover closes
+  // and focus moves to whatever follows on the page; Shift+Tab from its
+  // first control goes back to its button.
+  function tabOutOfPopover(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const stops = tabStops(e.currentTarget);
+    const edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (edge === undefined || document.activeElement !== edge) return;
+    if (e.shiftKey) {
+      e.preventDefault();
+      advancedButton.current?.focus();
+    } else {
+      afterAdvanced.current?.focus();
+    }
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     // The button is aria-disabled, not disabled, so it keeps focus while
     // busy; submits (click or Enter) are ignored here instead.
-    if (submitting) return;
+    if (busy.current) return;
+    busy.current = true;
+    setSubmitting(true);
     setErrors({});
     setFormError(null);
     const req = buildRequest(url, state, saveFolders, cookies?.text);
-    const invalid = localFieldErrors(req);
-    if (Object.keys(invalid).length > 0) {
-      showErrors(invalid);
-      if (!Object.keys(invalid).every((n) => inlineFields.has(n))) {
-        setFormError("Some fields are invalid.");
-      }
-      return;
-    }
-    setSubmitting(true);
     try {
+      const invalid = localFieldErrors(req, await loadSchema());
+      if (Object.keys(invalid).length > 0) {
+        showErrors(invalid, routeErrors(invalid, state));
+        return;
+      }
       await submit(req);
       setUrl("");
     } catch (err) {
       const fields = err instanceof ProblemError ? err.fields : {};
-      const names = Object.keys(fields);
-      showErrors(fields);
-      if (names.length === 0 || !names.every((n) => focusedFields.has(n))) {
-        setFormError(errorMessage(err));
-      }
+      showErrors(fields, routeErrors(fields, state, errorMessage(err)));
     } finally {
+      busy.current = false;
       setSubmitting(false);
     }
   }
@@ -336,6 +268,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const deliveryError = errors.downloadToBrowser ?? errors.saveToServer;
   const advancedTrigger = (
     <button
+      ref={advancedButton}
       type="button"
       className="group flex h-11 items-center gap-1.5 rounded-full px-3 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:h-9"
     >
@@ -388,6 +321,9 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
               placeholder="https://www.youtube.com/watch?v=…"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
+              onFocus={() => {
+                loadSchema().catch(() => {});
+              }}
               aria-invalid={urlError ? true : undefined}
               aria-describedby={urlError ? urlErrorId : undefined}
               className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-input"
@@ -395,12 +331,27 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
             <Button
               type="submit"
               aria-disabled={submitting ? true : undefined}
-              className="h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 md:px-5"
+              aria-busy={submitting ? true : undefined}
+              className="relative h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 aria-busy:cursor-progress aria-busy:hover:bg-action md:px-5"
             >
-              Download
+              {/* The label stays (transparent) under the spinner, so the
+                  button keeps its width and its name. */}
+              <span className={submitting ? "opacity-0" : undefined}>
+                Download
+              </span>
+              {submitting && (
+                <LoaderCircleIcon
+                  className="absolute size-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
             </Button>
           </div>
-          {urlError && <FieldError id={urlErrorId}>{urlError}</FieldError>}
+          {urlError && (
+            <FieldError id={urlErrorId} className="pl-5">
+              {urlError}
+            </FieldError>
+          )}
         </div>
 
         <div className="flex flex-col items-center gap-2">
@@ -517,26 +468,33 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
         )}
 
         {wide ? (
-          <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
-            <PopoverTrigger asChild>{advancedTrigger}</PopoverTrigger>
-            <PopoverContent
-              ref={advancedRef}
-              data-advanced="popover"
-              aria-label="Advanced options"
-              side="bottom"
-              sideOffset={8}
-              avoidCollisions={false}
-              collisionPadding={16}
-              className="max-h-(--radix-popover-content-available-height) w-[min(680px,calc(100vw-2rem))] gap-0 overflow-y-auto overscroll-contain rounded-[20px] border border-divider bg-surface p-0 shadow-[0_16px_48px_rgba(0,0,0,.55)] ring-0"
-            >
-              {advancedOptions}
-            </PopoverContent>
-          </Popover>
+          <>
+            <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              <PopoverTrigger asChild>{advancedTrigger}</PopoverTrigger>
+              <PopoverContent
+                ref={advancedRef}
+                portalled={false}
+                onOpenAutoFocus={onAdvancedOpened}
+                onKeyDown={tabOutOfPopover}
+                data-advanced="popover"
+                aria-label="Advanced options"
+                side="bottom"
+                sideOffset={8}
+                avoidCollisions={false}
+                collisionPadding={16}
+                className="max-h-(--radix-popover-content-available-height) w-[min(680px,calc(100vw-2rem))] gap-0 overflow-y-auto overscroll-contain rounded-[20px] border border-divider bg-surface p-0 shadow-[0_16px_48px_rgba(0,0,0,.55)] ring-0"
+              >
+                {advancedOptions}
+              </PopoverContent>
+            </Popover>
+            <span ref={afterAdvanced} tabIndex={-1} className="sr-only" />
+          </>
         ) : (
           <Sheet open={advancedOpen} onOpenChange={setAdvancedOpen}>
             <SheetTrigger asChild>{advancedTrigger}</SheetTrigger>
             <SheetContent
               ref={advancedRef}
+              onOpenAutoFocus={onAdvancedOpened}
               side="bottom"
               data-advanced="sheet"
               aria-describedby={undefined}
@@ -560,7 +518,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
 type PillSelectProps = {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: Choice<string>[];
   onChange: (value: string) => void;
   disabled?: boolean;
   describedBy?: string;

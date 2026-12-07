@@ -3,7 +3,6 @@ import {
   createJob,
   fileUrl,
   getInfo,
-  getJob,
   type Info,
   type Job,
   NetworkError,
@@ -194,12 +193,14 @@ describe("createJob", () => {
 });
 
 describe("network failures", () => {
+  const request = { url: "https://x.test", options: {} };
+
   it("turns a fetch TypeError into a plain message", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
     );
-    const err = await getJob("x").catch((e: unknown) => e);
+    const err = await createJob(request).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(NetworkError);
     expect((err as Error).message).toBe(
       "Can't reach the server. Check it's running.",
@@ -210,42 +211,13 @@ describe("network failures", () => {
     const res = jsonResponse(200, sampleJob);
     vi.spyOn(res, "text").mockRejectedValue(new TypeError("network error"));
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res));
-    await expect(getJob("x")).rejects.toBeInstanceOf(NetworkError);
+    await expect(createJob(request)).rejects.toBeInstanceOf(NetworkError);
   });
 
   it("passes an abort through unchanged", async () => {
     const abort = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
-    await expect(getJob("x")).rejects.toBe(abort);
-  });
-});
-
-describe("getJob", () => {
-  it("fetches one job by id, encoding it", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, sampleJob));
-    vi.stubGlobal("fetch", fetchMock);
-
-    expect(await getJob("a b")).toEqual(sampleJob);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/jobs/a%20b");
-  });
-
-  it("throws a ProblemError on 404", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        problemResponse(404, {
-          type: "about:blank",
-          title: "Not Found",
-          status: 404,
-          detail: "Job not found.",
-        }),
-      ),
-    );
-    await expect(getJob("x")).rejects.toMatchObject({
-      status: 404,
-      message: "Job not found.",
-      fields: {},
-    });
+    await expect(createJob(request)).rejects.toBe(abort);
   });
 });
 

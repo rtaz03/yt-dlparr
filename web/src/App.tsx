@@ -1,17 +1,31 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { getInfo, type Info } from "@/api/client.ts";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useDocumentTitle } from "usehooks-ts";
+import { getInfo } from "@/api/client.ts";
 import { DownloadsPanel } from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { Header, type Versions } from "@/components/header.tsx";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { JobsProvider, useJobs } from "@/lib/jobs-context.tsx";
+import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
+import { useLoadOnce } from "@/lib/use-load-once.ts";
 
 // The page shell: header, the form centred in the glow, the Downloads panel
 // and the toasts. JobsProvider holds the jobs the form submits and the panel
-// shows; the header's count is its activeCount. When the docked panel
-// closes with focus inside it, focus returns to the header's Downloads
-// button (the narrow Sheet's dialog does that itself).
+// shows. Shell reads no job state, so a progress event never re-renders it
+// or the form: ShellHeader reads the active count for the header's button
+// and the tab title ("(2) yt-dlparr"). When the docked panel closes with
+// focus inside it, focus returns to the header's Downloads button (the
+// narrow Sheet's dialog does that itself).
+
+const appName = "yt-dlparr";
 
 export default function App() {
   return (
@@ -23,12 +37,18 @@ export default function App() {
 
 function Shell() {
   const panelId = useId();
-  const [versions, setVersions] = useState<Versions>();
-  const [saveFolders, setSaveFolders] = useState<Info["saveFolders"]>();
+  const [info] = useLoadOnce(getInfo);
   const [panelOpen, setPanelOpen] = useState(false);
-  const { activeCount } = useJobs();
   const downloadsButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
+  // The header leaves the versions out until /api/info answers, or when it
+  // fails.
+  const versions = useMemo<Versions | undefined>(
+    () => info && { app: info.version, ytDlp: info.tools.ytDlp },
+    [info],
+  );
+  const saveFolders = info?.saveFolders;
 
   useEffect(() => {
     const focusLost =
@@ -40,31 +60,14 @@ function Shell() {
     wasOpen.current = panelOpen;
   }, [panelOpen]);
 
-  useEffect(() => {
-    let cancelled = false;
-    getInfo().then(
-      (info) => {
-        if (cancelled) return;
-        setVersions({ app: info.version, ytDlp: info.tools.ytDlp });
-        setSaveFolders(info.saveFolders);
-      },
-      // The header leaves the versions out when /api/info fails.
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   return (
     <TooltipProvider>
       <div className="flex min-h-svh flex-wrap">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col bg-glow">
-          <Header
+          <ShellHeader
             versions={versions}
-            activeCount={activeCount}
             panelOpen={panelOpen}
-            onTogglePanel={() => setPanelOpen((o) => !o)}
+            onTogglePanel={togglePanel}
             panelId={panelId}
             buttonRef={downloadsButton}
           />
@@ -84,4 +87,21 @@ function Shell() {
       <Toaster />
     </TooltipProvider>
   );
+}
+
+type ShellHeaderProps = {
+  versions?: Versions;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
+  panelId: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+};
+
+/** The header with the active count, which also goes in the tab title. */
+function ShellHeader(props: ShellHeaderProps) {
+  const { activeCount } = useJobsState();
+  useDocumentTitle(activeCount > 0 ? `(${activeCount}) ${appName}` : appName, {
+    preserveTitleOnUnmount: false,
+  });
+  return <Header activeCount={activeCount} {...props} />;
 }

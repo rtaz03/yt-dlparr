@@ -11,6 +11,19 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
+// jsdom has no matchMedia: every query matches (a wide, tall screen) unless
+// a test stubs it. A plain assignment, so vi.unstubAllGlobals() keeps it.
+window.matchMedia ??= (query: string) =>
+  ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: undefined,
+    removeListener: undefined,
+    dispatchEvent: () => false,
+  }) as unknown as MediaQueryList;
 
 afterEach(() => {
   cleanup();
