@@ -280,13 +280,14 @@ func (m *Manager) saved(id string, copied, total int64) {
 func (m *Manager) showProgressLocked(e *entry, p ytdlp.Progress) {
 	p.JobID = e.rec.ID
 	stepChanged := e.progress == nil || e.progress.Step != p.Step
+	retryChanged := e.progress != nil && p.Retry != nil && (e.progress.Retry == nil || *e.progress.Retry != *p.Retry)
 	if stepChanged && p.Step != "" {
 		m.log.DebugContext(m.ctx, "job step", m.jobAttrs(e, slog.String(logattr.Step, string(p.Step)))...)
 	}
 	e.progress = &p
 	m.setPhaseLocked(e, Phase(p.Phase))
 	now := m.d.Now()
-	if !stepChanged && !e.lastProgress.IsZero() && now.Sub(e.lastProgress) < m.d.ProgressThrottle {
+	if !stepChanged && !retryChanged && !e.lastProgress.IsZero() && now.Sub(e.lastProgress) < m.d.ProgressThrottle {
 		return
 	}
 	e.lastProgress = now

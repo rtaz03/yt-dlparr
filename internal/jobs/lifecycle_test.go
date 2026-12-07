@@ -615,6 +615,35 @@ func TestProgressEventsAreThrottled(t *testing.T) {
 	assert.Equal(t, []int64{0, 50}, downloaded, "at most 2 progress events per second per job")
 }
 
+func TestRetryChangesBypassTheThrottle(t *testing.T) {
+	h := newHarness(t, runnerFunc(func(_ context.Context, _ []string, on func(ytdlp.Event)) ytdlp.Result {
+		on(ytdlp.ProgressEvent{Status: "downloading", Downloaded: floatPtr(1), Total: floatPtr(100), Format: "251"})
+		on(ytdlp.RetryEvent{Attempt: 1, Max: 3})
+		on(ytdlp.RetryEvent{Attempt: 2, Max: 3})
+		on(ytdlp.RetryEvent{Attempt: 2, Max: 3})
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}))
+	h.clock.Freeze()
+	events := h.subscribe(t)
+	id := h.create(t, audioOptions()).ID
+
+	var attempts []int
+	for {
+		ev := nextEvent(t, events)
+		if ev.Kind == jobs.EventProgress {
+			n := 0
+			if ev.Progress.Retry != nil {
+				n = ev.Progress.Retry.Attempt
+			}
+			attempts = append(attempts, n)
+		}
+		if ev.Kind == jobs.EventJob && ev.Job.ID == id && ev.Job.State.Terminal() {
+			break
+		}
+	}
+	assert.Equal(t, []int{0, 1, 2}, attempts, "each new retry is sent at once; a repeat is throttled")
+}
+
 func TestSlowSubscriberIsDisconnected(t *testing.T) {
 	b := newBlocker()
 	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 100 })
