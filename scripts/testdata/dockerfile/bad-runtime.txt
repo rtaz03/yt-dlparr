@@ -1,0 +1,8 @@
+# syntax=docker/dockerfile:1
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS app
+USER root
+ENTRYPOINT ["yt-dlparr"]
+
+FROM app AS runtime
+
+FROM gcr.io/distroless/cc-debian13:debug@sha256:2e282ba15d7fb2facb5ab3cc97af5a5a61b3e1fdb79531e788c8294a19da1d4e AS debug

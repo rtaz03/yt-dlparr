@@ -181,3 +181,17 @@ The image bundles its own yt-dlp, so updating the image is also how you get a ne
 Your save folders are part of your library; back them up with it.
 
 `/data` holds nothing you can't lose. The yt-dlp and Deno caches refill themselves, staging folders only hold files that haven't been saved, and `jobs.jsonl` is the list of recent jobs, which expire after `YTDLPARR_STAGING_TTL` (24 hours by default). Cookies are never written there for longer than one job, or until the next start after a crash; leave `data/cookies` out of backups. If you back it up anyway, copying `jobs.jsonl` while the container runs is safe, because the server replaces it atomically.
+
+## 8. Look inside the container
+
+The image has no shell, package manager or everyday tools, so `docker exec <container> sh` fails. To look around, start a throwaway container from distroless's `:debug` image beside it. It shares the container's processes and network, sees its volumes read-only, and runs as the same user:
+
+```sh
+c="$(docker compose ps -q yt-dlparr)"
+docker run --rm -it --pid "container:$c" --network "container:$c" \
+  --volumes-from "$c:ro" --user 1000:1000 gcr.io/distroless/cc-debian13:debug
+```
+
+In its busybox shell, `ps` lists yt-dlparr and any yt-dlp, FFmpeg and Deno it runs, `wget -qO- 'http://127.0.0.1:8080/readyz?verbose'` shows each readiness check, and `ls /proc/1/root/` shows the container's own files. Leave with `exit`; the helper is removed and yt-dlparr keeps running.
+
+Docker Desktop's `docker debug` gives a similar shell, but only Docker Desktop has it.

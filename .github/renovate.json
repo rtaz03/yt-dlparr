@@ -73,6 +73,13 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "The Debian images in one PR: distroless and its :debug helper, and the trixie-slim the added .debs, FFmpeg's checks and the source bundle come from. A digest without a release timestamp (gcr.io gives none) waits for approval on the Dependency Dashboard rather than skipping the release age",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["gcr.io/distroless/cc-debian13", "debian"],
+      "groupName": "Debian base images",
+      "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
       "description": "npm minor and patch updates in one PR",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],

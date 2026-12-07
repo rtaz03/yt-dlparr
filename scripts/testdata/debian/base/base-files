@@ -1,0 +1,5 @@
+Package: base-files
+Version: 13.8+deb13u8
+Architecture: arm64
+Description: Debian base system miscellaneous files
+ This package contains the basic filesystem hierarchy.

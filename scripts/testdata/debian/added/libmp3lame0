@@ -1,0 +1,5 @@
+Package: libmp3lame0
+Source: lame (3.100-6)
+Version: 3.100-6+b3
+Architecture: arm64
+Depends: libc6 (>= 2.38)

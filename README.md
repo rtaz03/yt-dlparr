@@ -93,6 +93,7 @@ yt-dlparr is a thin front end. The real work is done by these projects, each und
 | [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [LGPL-2.1-or-later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html): the image builds a minimal FFmpeg from the signed release tarball, with only what yt-dlp needs for yt-dlparr's options, linking LAME, Opus, libxml2, OpenSSL and zlib from Debian |
 | [Deno](https://deno.com/) | JavaScript runtime yt-dlp uses for YouTube's challenges | [MIT](https://github.com/denoland/deno/blob/main/LICENSE.md) |
 | [tini](https://github.com/krallin/tini) | PID 1 in the container | [MIT](https://github.com/krallin/tini/blob/master/LICENSE) |
+| [distroless](https://github.com/GoogleContainerTools/distroless) and [Debian](https://www.debian.org/) | The image's base: glibc, OpenSSL, CA certificates and time zones from Debian trixie, with no shell or package manager; tini and FFmpeg's other libraries are Debian's packages too | Each Debian package under its own licence, listed in `/usr/share/doc/*/copyright`; distroless's build files under [Apache-2.0](https://github.com/GoogleContainerTools/distroless/blob/main/LICENSE) |
 | [Go](https://go.dev/) and the server's modules | The server | [BSD-3-Clause](https://go.dev/LICENSE), Apache-2.0 and MIT |
 | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), [Radix](https://www.radix-ui.com/) and the [Geist](https://vercel.com/font) fonts | The web UI | MIT, ISC, Apache-2.0 and 0BSD; the fonts under OFL-1.1 |
 
@@ -100,7 +101,14 @@ yt-dlparr is a thin front end. The real work is done by these projects, each und
 
 yt-dlparr's own licence covers only its own code. The Docker image also contains the programs above, each under its own licence, and the GPL components keep their GPL terms.
 
-- **In the image**, `/usr/share/licenses/yt-dlparr/` holds yt-dlparr's licence, the notices for the Go server's modules (`THIRD_PARTY_NOTICES.go.txt`) and the web UI (`third-party-notices.web.txt`), yt-dlp's, Deno's and FFmpeg's licence files, and `SOURCES`, which lists every Debian package's exact source version, the yt-dlp and Deno releases, and FFmpeg's release tarball with the configure line it was built with. Debian's own notices are in `/usr/share/doc/*/copyright`. To read one: `docker run --rm --entrypoint cat ghcr.io/rtaz03/yt-dlparr /usr/share/licenses/yt-dlparr/SOURCES`.
+- **In the image**, `/usr/share/licenses/yt-dlparr/` holds yt-dlparr's licence, the notices for the Go server's modules (`THIRD_PARTY_NOTICES.go.txt`) and the web UI (`third-party-notices.web.txt`), yt-dlp's, Deno's and FFmpeg's licence files, and `SOURCES`, which lists every Debian package's exact source version, the yt-dlp and Deno releases, and FFmpeg's release tarball with the configure line it was built with. Debian's own notices are in `/usr/share/doc/*/copyright`. The image has no shell, so copy them out to read them:
+
+  ```sh
+  id="$(docker create ghcr.io/rtaz03/yt-dlparr)"
+  docker cp "$id:/usr/share/licenses/yt-dlparr" ./yt-dlparr-licences
+  docker rm "$id"
+  ```
+
 - **In the UI**, the Licences link in the header opens the web UI's notices.
 - **With each GitHub release**, `yt-dlparr-<version>-debian-sources.tar.gz` holds the complete source of the image's GPL-family (GPL, LGPL, AGPL) Debian packages, `ffmpeg-<version>.tar.xz` and its `.asc` signature are FFmpeg's source (built with the configure line in `SOURCES`), and `yt-dlparr-<version>-notices.tar.gz` holds the notices above. yt-dlp's and Deno's source is at the release tags `SOURCES` names.
 

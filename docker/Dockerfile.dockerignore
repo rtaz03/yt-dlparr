@@ -1,6 +1,7 @@
 # Allowlist: the build reads the Go module, the web app, our LICENSE, what
-# the Go notices need (go-licenses' pin in tools/ and the script), FFmpeg's
-# signature check and its key, and FFmpeg's checks and fixtures.
+# the Go notices need (go-licenses' pin in tools/ and the script), the
+# status.d reader SOURCES uses, FFmpeg's signature check and its key, and
+# FFmpeg's checks and fixtures.
 *
 !go.mod
 !go.sum
@@ -11,6 +12,7 @@
 !tools/go.mod
 !tools/go.sum
 !scripts/notices.sh
+!docker/debian-packages.sh
 !docker/ffmpeg/verify-signature.sh
 !docker/ffmpeg/ffmpeg-devel.asc
 !docker/ffmpeg/check.sh
