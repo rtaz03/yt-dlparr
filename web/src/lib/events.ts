@@ -1,9 +1,3 @@
-// The server's event stream (design: Events): `job`, `progress` and
-// `job-removed` on GET /api/events. connectEvents calls onOpen on every
-// (re)connect so the caller refetches the job list, since events sent while
-// disconnected are lost. When the browser gives up (an HTTP error, or the
-// server dropping a subscriber that fell behind), a new stream opens later.
-
 import type { Job, Progress } from "@/api/client.ts";
 import { newestFirst } from "@/lib/history.ts";
 
@@ -12,7 +6,6 @@ export type JobEvent =
   | { type: "progress"; progress: Progress }
   | { type: "removed"; id: string };
 
-/** The part of EventSource that connectEvents uses. */
 export type EventSourceLike = {
   readonly readyState: number;
   onopen: (() => void) | null;
@@ -26,16 +19,38 @@ export type EventHandlers = {
   onEvent: (event: JobEvent) => void;
 };
 
+export type EventSchemas = {
+  parseJob: (value: unknown) => Job | undefined;
+  parseProgress: (value: unknown) => Progress | undefined;
+};
+
 export type ConnectOptions = {
   create?: (url: string) => EventSourceLike;
-  /** The wait before a new stream, read each time one drops. */
   retryMs?: () => number;
+  schemas?: EventSchemas | Promise<EventSchemas>;
 };
 
 const eventsURL = "/api/events";
-/** The wait until /api/info's `eventsRetryMs` arrives. */
 export const defaultRetryMs = 3000;
 const closed = 2;
+
+let loadedSchemas: EventSchemas | undefined;
+let loadingSchemas: Promise<EventSchemas> | undefined;
+
+function loadSchemas(): EventSchemas | Promise<EventSchemas> {
+  if (loadedSchemas) return loadedSchemas;
+  loadingSchemas ??= import("./record-schemas.ts").then(
+    (s) => {
+      loadedSchemas = s;
+      return s;
+    },
+    (err: unknown) => {
+      loadingSchemas = undefined;
+      throw err;
+    },
+  );
+  return loadingSchemas;
+}
 
 function parse(data: unknown): unknown {
   if (typeof data !== "string") return undefined;
@@ -50,14 +65,20 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function toEvent(type: string, data: unknown): JobEvent | undefined {
+function toEvent(
+  schemas: EventSchemas,
+  type: string,
+  data: unknown,
+): JobEvent | undefined {
   const body = parse(data);
   if (!isObject(body)) return undefined;
-  if (type === "job" && typeof body.id === "string") {
-    return { type: "job", job: body as unknown as Job };
+  if (type === "job") {
+    const job = schemas.parseJob(body);
+    return job && { type: "job", job };
   }
-  if (type === "progress" && typeof body.jobId === "string") {
-    return { type: "progress", progress: body as unknown as Progress };
+  if (type === "progress") {
+    const progress = schemas.parseProgress(body);
+    return progress && { type: "progress", progress };
   }
   if (type === "job-removed" && typeof body.id === "string") {
     return { type: "removed", id: body.id };
@@ -73,9 +94,31 @@ export function connectEvents(
     options.create ??
     ((url: string) => new EventSource(url) as EventSourceLike);
   const retryMs = options.retryMs ?? (() => defaultRetryMs);
+  const given = options.schemas ?? loadSchemas();
+  let schemas = given instanceof Promise ? undefined : given;
+  const held: [string, unknown][] = [];
   let source: EventSourceLike | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+
+  const deliver = (s: EventSchemas, type: string, data: unknown) => {
+    const event = toEvent(s, type, data);
+    if (event) handlers.onEvent(event);
+  };
+
+  if (given instanceof Promise) {
+    given.then(
+      (s) => {
+        schemas = s;
+        for (const [type, data] of held.splice(0)) {
+          if (!stopped) deliver(s, type, data);
+        }
+      },
+      () => {
+        held.length = 0;
+      },
+    );
+  }
 
   const open = () => {
     const es = create(eventsURL);
@@ -88,8 +131,8 @@ export function connectEvents(
     };
     for (const type of ["job", "progress", "job-removed"]) {
       es.addEventListener(type, (e) => {
-        const event = toEvent(type, e.data);
-        if (event) handlers.onEvent(event);
+        if (schemas) deliver(schemas, type, e.data);
+        else held.push([type, e.data]);
       });
     }
   };
@@ -102,7 +145,6 @@ export function connectEvents(
   };
 }
 
-/** The job list after an event; the same array when nothing changes. */
 export function applyEvent(jobs: Job[], event: JobEvent): Job[] {
   switch (event.type) {
     case "job": {

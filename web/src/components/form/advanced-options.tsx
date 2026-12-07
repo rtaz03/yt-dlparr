@@ -27,10 +27,6 @@ import {
 import { CookiesDialog } from "./cookies-dialog.tsx";
 import { pill, pillOff, pillOn, SwitchField } from "./fields.tsx";
 
-// The Advanced options panel (design brief: Advanced options): Subtitles
-// (video only), Embed, SponsorBlock and Sign-in, one tab at a time, each
-// noting when its settings aren't the defaults.
-
 const tabLabels: Record<AdvancedTab, string> = {
   subtitles: "Subtitles",
   embed: "Embed",
@@ -43,12 +39,12 @@ const modes: { value: SponsorblockMode; label: string; help: string }[] = [
   {
     value: "cut",
     label: "Cut out",
-    help: "Cut out: the chosen segments are removed from the file. YouTube only, crowd-sourced.",
+    help: "Cut out: the chosen segments are removed from the file. YouTube only, crowd-sourced. The video's ID is sent to the SponsorBlock API.",
   },
   {
     value: "mark",
     label: "Mark as chapters",
-    help: "Mark as chapters: nothing is removed; the segments become chapters you can skip. YouTube only, crowd-sourced.",
+    help: "Mark as chapters: the segments become chapters you can skip. YouTube only, crowd-sourced. The video's ID is sent to the SponsorBlock API.",
   },
 ];
 
@@ -106,16 +102,12 @@ const categories: {
 
 export type AdvancedOptionsProps = {
   control: Control<FormValues>;
-  /** The form's current values, for the notes and the disabled controls. */
   state: FormState;
   tab: AdvancedTab;
   onTabChange: (tab: AdvancedTab) => void;
   errors: Record<string, string>;
-  /** Undefined when this browser has no saved cookies. */
   cookies: SavedCookies | undefined;
-  /** Also turns Use cookies on. */
   onCookiesSaved: (saved: SavedCookies) => void;
-  /** Also turns Use cookies off. */
   onCookiesRemoved: () => void;
 };
 

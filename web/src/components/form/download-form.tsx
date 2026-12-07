@@ -8,6 +8,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { useMediaQuery } from "usehooks-ts";
 import { ProblemError } from "@/api/client.ts";
 import type {
@@ -39,6 +40,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   loadCookies,
   removeCookies,
+  restoreCookies,
   type SavedCookies,
 } from "@/lib/cookies.ts";
 import { errorMessage } from "@/lib/error-message.ts";
@@ -80,23 +82,8 @@ import {
   selectPill,
 } from "./fields.tsx";
 
-// The download form (design brief: Form and Advanced options): the URL pill
-// with the Download button inside it, Type pills, Quality and Format
-// selects, the delivery switches when the kind has a save folder, and the
-// Advanced options. On wide, tall screens they open in a popover that stays
-// below its button, scrolling inside, so it never moves or covers the URL
-// field; on phones and short screens, in a bottom Sheet. The popover isn't
-// portalled, so Tab and Shift+Tab move through it in the page's order, right
-// after its button. react-hook-form holds the values and the errors, local
-// and the server's; routeErrors decides which tab opens and what takes
-// focus, since a field in the closed Advanced options isn't mounted. It
-// submits through useJobActions(); the Downloads panel shows the job from
-// there on, and onQueued tells the shell the server took it.
-
 export type DownloadFormProps = {
-  /** From /api/info; undefined until it answers. */
   saveFolders?: SaveFolders;
-  /** Called after the server accepts a job, with the URL field. */
   onQueued?: (urlField: HTMLInputElement | null) => void;
 };
 
@@ -115,8 +102,6 @@ const audioQualities: Choice<string>[] = [
   })),
 ];
 
-// The spec's zod schema is loaded on first submit (and prefetched when the
-// URL field takes focus), so zod stays out of the main bundle.
 function loadSchema(): Promise<RequestSchema> {
   return import("@/lib/request-schema.ts").then((m) => m.CreateJobBody);
 }
@@ -127,10 +112,6 @@ function defaultValues(): FormValues {
   return { url: "", ...defaultFormState() };
 }
 
-/**
- * The elements inside root that Tab stops at, in order, leaving out the
- * invisible guards Radix puts at the page's edges to catch focus.
- */
 function tabStops(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>("*")].filter(
     (el) =>
@@ -140,7 +121,6 @@ function tabStops(root: HTMLElement): HTMLElement[] {
   );
 }
 
-/** Focuses the first invalid control inside the Advanced options. */
 function focusFirstInvalid(root: HTMLElement) {
   const invalid = root.querySelector<HTMLElement>(
     '[aria-invalid="true"], [data-invalid]',
@@ -160,12 +140,8 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const urlRef = useRef<HTMLInputElement>(null);
   const advancedRef = useRef<HTMLDivElement>(null);
   const advancedButton = useRef<HTMLButtonElement>(null);
-  // Set while the Advanced options open to show an error: their opening
-  // focuses the first invalid control instead of the first tab.
   const focusOnOpen = useRef(false);
   const [cookies, setCookies] = useLoadOnce(loadCookies);
-  // Errors show only on submit and stay until the next one, as the server's
-  // do; routeErrors moves focus, since most fields aren't always mounted.
   const {
     control,
     register,
@@ -187,8 +163,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tab, setTab] = useState<AdvancedTab>("subtitles");
   const [submitting, setSubmitting] = useState(false);
-  // Set from submit until the request settles, so a second Enter or click
-  // that lands before the re-render can't submit twice.
   const busy = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [shownSignIn, setShownSignIn] = useState(signInRequest);
@@ -196,7 +170,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const errors = fieldMessages(formState.errors);
   const urlField = register("url");
 
-  // Retry asks for the Sign-in tab when it needs cookies this browser lacks.
   if (signInRequest !== shownSignIn) {
     setShownSignIn(signInRequest);
     setAdvancedOpen(true);
@@ -207,7 +180,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const shownTab = tabs.includes(tab) ? tab : (tabs[0] ?? "embed");
   const folder = hasSaveFolder(state, saveFolders);
 
-  // The errors render before focus moves, so the field is read with them.
   function showErrors(
     fields: Record<string, string>,
     route: ErrorRoute,
@@ -239,10 +211,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
     if (advancedRef.current) focusFirstInvalid(advancedRef.current);
   }
 
-  // Radix's popover loops Tab inside itself. Tab past its last control
-  // moves to the next control on the page after the popover instead (or
-  // wraps to the page's first, when nothing follows), so the popover
-  // closes; Shift+Tab from its first control goes back to its button.
   function tabOutOfPopover(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
     const popover = e.currentTarget;
@@ -271,8 +239,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
     );
   }
 
-  // It shows busy only once the local checks pass, so a refused submit
-  // doesn't flash the spinner.
   const submitValid = handleSubmit(
     async (values) => {
       setSubmitting(true);
@@ -296,8 +262,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
 
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    // The button is aria-disabled, not disabled, so it keeps focus while
-    // busy; submits (click or Enter) are ignored here instead.
     if (busy.current) return;
     busy.current = true;
     setFormError(null);
@@ -316,13 +280,22 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   }
 
   async function onCookiesRemoved() {
+    const before = cookies;
+    const wasUsed = getValues("useCookies");
     try {
       await removeCookies();
-    } catch {
-      // Forget them in this form even if the browser kept them.
-    }
+    } catch {}
     setCookies(undefined);
     setValue("useCookies", false);
+    if (!before) return;
+    const undo = async () => {
+      await restoreCookies(before);
+      setCookies(before);
+      setValue("useCookies", wasUsed);
+    };
+    toast("Removed the saved cookies.", {
+      action: { label: "Undo", onClick: () => void undo() },
+    });
   }
 
   const urlError = errors.url;
@@ -364,8 +337,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
     />
   );
 
-  // The form's column is a size container, so the popover can be as wide
-  // as the column (100cqw) and never reach under the docked panel.
   return (
     <div className="@container flex flex-col gap-4">
       <form

@@ -156,9 +156,24 @@ describe("job card metadata", () => {
     const title = faker.string.alpha({ length: 300 });
     await mount([{ ...running, meta: { title } }]);
     const c = await screen.findByRole("article", { name: title });
-    const heading = within(c).getByText(title).closest("[title]");
-    expect(heading).toHaveClass("line-clamp-2");
-    expect(heading).toHaveAttribute("title", title);
+    expect(within(c).getByText(title)).toHaveClass("line-clamp-2");
+    expect(within(c).getByText(title).closest("[title]")).toHaveAttribute(
+      "title",
+      title,
+    );
+  });
+
+  it("keeps the external-link icon outside the clamped title, so it is never cut off", async () => {
+    const title = faker.string.alpha({ length: 300 });
+    await mount([{ ...running, meta: { title, site: "YouTube" } }]);
+    const c = await screen.findByRole("article", { name: title });
+    const link = within(c).getByRole("link", {
+      name: `${title}, opens on YouTube`,
+    });
+    const icon = link.querySelector("svg");
+    expect(icon).not.toBeNull();
+    expect(icon?.closest(".line-clamp-2")).toBeNull();
+    expect(within(c).getByText(title)).toHaveClass("line-clamp-2");
   });
 
   it("links the meta title to its page, named after the site", async () => {

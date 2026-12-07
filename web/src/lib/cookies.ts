@@ -1,21 +1,12 @@
-// The browser's saved cookies (design: Cookies, "In the browser"): one
-// Netscape cookies.txt under the IndexedDB key `cookies`, in its own
-// database so it never shares a store with the job history. The text leaves
-// this module only for a job's request; the UI shows the summary, never the
-// values, and no message here ever echoes the text.
-
 import { createStore, del, get, set, type UseStore } from "idb-keyval";
 
 export type CookiesSummary = {
-  /** Cookie lines, including `#HttpOnly_` ones. */
   entryCount: number;
-  /** Their domains, without a leading dot, sorted. */
   domains: string[];
 };
 
 export type SavedCookies = CookiesSummary & {
   text: string;
-  /** ISO 8601. */
   savedAt: string;
 };
 
@@ -26,8 +17,6 @@ const httpOnly = "#HttpOnly_";
 
 let store: UseStore | undefined;
 
-// Created on first use: jsdom and old browsers have no indexedDB, and the
-// form must still render there (as if nothing were saved).
 function cookiesStore(): UseStore | undefined {
   if (typeof indexedDB === "undefined") return undefined;
   store ??= createStore("yt-dlparr-cookies", "cookies");
@@ -53,10 +42,6 @@ export function summarise(text: string): CookiesSummary {
   return { entryCount, domains: [...domains].sort() };
 }
 
-/**
- * The server's checks (design: Cookies, "Format"), plus a file with no
- * entries; returns the message to show, or undefined when the text is fine.
- */
 export function checkCookies(text: string): string | undefined {
   if (new TextEncoder().encode(text).length > maxBytes) {
     return "Cookies must be at most 200 KiB.";
@@ -79,7 +64,14 @@ export function checkCookies(text: string): string | undefined {
 export async function loadCookies(): Promise<SavedCookies | undefined> {
   const s = cookiesStore();
   if (!s) return undefined;
-  return get<SavedCookies>(key, s);
+  const [{ parseSavedCookies }, stored] = await Promise.all([
+    import("./record-schemas.ts"),
+    get<unknown>(key, s),
+  ]);
+  if (stored === undefined) return undefined;
+  const saved = parseSavedCookies(stored);
+  if (!saved) await del(key, s);
+  return saved;
 }
 
 export async function saveCookies(
@@ -94,6 +86,11 @@ export async function saveCookies(
   const s = cookiesStore();
   if (s) await set(key, saved, s);
   return saved;
+}
+
+export async function restoreCookies(saved: SavedCookies): Promise<void> {
+  const s = cookiesStore();
+  if (s) await set(key, saved, s);
 }
 
 export async function removeCookies(): Promise<void> {

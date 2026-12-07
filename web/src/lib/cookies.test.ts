@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { createStore, get, set } from "idb-keyval";
 import { afterEach, describe, expect, it } from "vitest";
 import { cookieEntry as entry } from "@/test-fakes.ts";
 import {
@@ -83,6 +84,13 @@ describe("storage", () => {
       domains: ["accounts.google.com", "google.com", "youtube.com"],
     });
     expect(await loadCookies()).toEqual(saved);
+  });
+
+  it("drops a stored record that doesn't have the saved cookies' shape", async () => {
+    const raw = createStore("yt-dlparr-cookies", "cookies");
+    await set("cookies", { text: jar, savedAt: 1, entryCount: "4" }, raw);
+    expect(await loadCookies()).toBeUndefined();
+    expect(await get("cookies", raw)).toBeUndefined();
   });
 
   it("replaces and removes them", async () => {

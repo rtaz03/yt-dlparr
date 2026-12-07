@@ -436,6 +436,28 @@ describe("DownloadsPanel", () => {
     expect(await listHistory()).toEqual([]);
   });
 
+  it("brings the history back from the toast's Undo", async () => {
+    await recordJob(
+      job({ id: "old", url: "https://example.com/gone", files: [] }),
+    );
+    await mount([]);
+    await screen.findByRole("article", { name: /gone/ });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("article")).not.toBeInTheDocument(),
+    );
+    const toasts = await screen.findAllByText("Cleared the history.");
+    const newest = toasts[0]?.closest("[data-sonner-toast]");
+    if (!(newest instanceof HTMLElement)) throw new Error("no toast");
+    await act(async () => {
+      fireEvent.click(within(newest).getByRole("button", { name: "Undo" }));
+    });
+    expect(await screen.findByRole("article", { name: /gone/ })).toBeVisible();
+    expect((await listHistory()).map((r) => r.id)).toEqual(["old"]);
+  });
+
   it("closes from its close button", async () => {
     const onOpenChange = vi.fn();
     await mount([], { onOpenChange });

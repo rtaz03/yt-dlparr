@@ -52,8 +52,6 @@ function Action({
   );
 }
 
-// The heading links to the job's original page in a new tab, with no
-// referrer; the card's name stays the heading's text alone.
 function CardTitle({
   id,
   title,
@@ -75,17 +73,22 @@ function CardTitle({
     );
   }
   return (
-    <div title={title} className={clamp}>
+    <div title={title} className="flex min-w-0">
       <a
         href={page.href}
         target="_blank"
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
-        className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        className="group inline-flex min-w-0 items-start gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
-        <span id={id}>{title}</span>
+        <span
+          id={id}
+          className={`${clamp} underline-offset-2 group-hover:underline group-focus-visible:underline`}
+        >
+          {title}
+        </span>
         <ExternalLinkIcon
-          className="ml-1 inline-block size-3.5 align-[-2px] text-muted-foreground"
+          className="mt-[3px] size-3.5 shrink-0 text-muted-foreground"
           aria-hidden="true"
         />
         <span className="sr-only">, {page.label}</span>
@@ -176,7 +179,6 @@ export type JobCardProps = {
   onRemove: (id: string) => void;
 };
 
-/** A server job's card; memoised, so it re-renders only when its job does. */
 export const JobCard = memo(function JobCard({
   job,
   saveFolders,
@@ -296,7 +298,6 @@ export type ExpiredCardProps = {
   onRemove: (id: string) => void;
 };
 
-/** A job the server no longer holds, from this browser's history. */
 export const ExpiredCard = memo(function ExpiredCard({
   record,
   saveFolders,

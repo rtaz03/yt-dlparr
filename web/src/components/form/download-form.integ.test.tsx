@@ -1,5 +1,12 @@
 import "fake-indexeddb/auto";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import {
   afterEach,
@@ -16,8 +23,9 @@ import {
   NetworkError,
   ProblemError,
 } from "@/api/client.ts";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { removeCookies, saveCookies } from "@/lib/cookies.ts";
+import { loadCookies, removeCookies, saveCookies } from "@/lib/cookies.ts";
 import type { SaveFolders } from "@/lib/options.ts";
 import { cookieEntry as entry, job as fakeJob } from "@/test-fakes.ts";
 import { DownloadForm } from "./download-form.tsx";
@@ -71,8 +79,6 @@ function problem(fields?: Record<string, string>, status = 400) {
 }
 
 beforeAll(async () => {
-  // The form loads the request schema on first submit; loaded here, the
-  // import answers within a test's act().
   await import("@/lib/request-schema.ts");
 });
 
@@ -86,15 +92,14 @@ afterEach(async () => {
   await removeCookies();
 });
 
-// null renders the form before /api/info has answered.
 async function renderForm(saveFolders: SaveFolders | null = bothFolders) {
   const user = userEvent.setup();
   const view = render(
     <TooltipProvider>
       <DownloadForm saveFolders={saveFolders ?? undefined} />
+      <Toaster />
     </TooltipProvider>,
   );
-  // Let the saved-cookies lookup settle.
   await act(async () => {});
   return { user, ...view };
 }
@@ -414,7 +419,9 @@ describe("Advanced options", () => {
     expect(screen.queryByRole("group", { name: "Segments" })).toBeNull();
 
     await user.click(screen.getByRole("radio", { name: "Cut out" }));
-    expect(screen.getByText(/segments are removed/)).toBeVisible();
+    expect(screen.getByText(/segments are removed/)).toHaveTextContent(
+      "The video's ID is sent to the SponsorBlock API.",
+    );
     expect(screen.getByRole("tab", { name: /SponsorBlock/ })).toHaveTextContent(
       "Cut",
     );
@@ -431,6 +438,9 @@ describe("Advanced options", () => {
 
     await openAdvanced(user);
     await user.click(screen.getByRole("radio", { name: "Mark as chapters" }));
+    expect(screen.getByText(/become chapters/)).toHaveTextContent(
+      "The video's ID is sent to the SponsorBlock API.",
+    );
     expect(screen.getByRole("tab", { name: /SponsorBlock/ })).toHaveTextContent(
       "Mark",
     );
@@ -471,8 +481,6 @@ function setPhone(phone: boolean) {
   );
 }
 
-// Answers min-width and min-height queries (joined by "and") for a screen
-// of the given size.
 function setScreen(width: number, height: number) {
   const size = { width, height };
   const listeners = new Set<() => void>();
@@ -922,6 +930,30 @@ describe("Sign-in", () => {
     expect(lastRequest()).not.toHaveProperty("cookies");
   });
 
+  it("brings removed cookies back from the toast's Undo", async () => {
+    await saveCookies(cookieText);
+    const { user } = await renderForm();
+    await openSignIn(user);
+    await user.click(
+      await screen.findByRole("switch", { name: /Use cookies/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const toasts = await screen.findAllByText("Removed the saved cookies.");
+    const newest = toasts[0]?.closest("[data-sonner-toast]");
+    if (!(newest instanceof HTMLElement)) throw new Error("no toast");
+    await user.click(within(newest).getByRole("button", { name: "Undo" }));
+    await waitFor(async () =>
+      expect(await loadCookies()).toMatchObject({ text: cookieText }),
+    );
+    if (!screen.queryByRole("switch", { name: /Use cookies/ })) {
+      await openSignIn(user);
+    }
+    const use = await screen.findByRole("switch", { name: /Use cookies/ });
+    await waitFor(() => expect(use).toBeChecked());
+    await download(user);
+    expect(lastRequest().cookies).toBe(cookieText);
+  });
+
   it("replaces saved cookies through the dialog", async () => {
     await saveCookies(cookieText);
     const { user } = await renderForm();
@@ -1035,12 +1067,10 @@ describe("submitting", () => {
   });
 
   it("renders a server url error the same way as a local one", async () => {
-    // The markup without what differs between renders: React's ids.
     const markup = (el: HTMLElement) =>
       el.innerHTML.replace(/_r_[0-9a-z]+_/g, "id");
     jobs.submit.mockRejectedValueOnce(problem({ url: notHTTPError }));
     const server = await renderForm();
-    // A URL zod accepts, refused by the server.
     await download(server.user);
     expectFieldError(urlInput(), notHTTPError);
     await server.user.clear(urlInput());

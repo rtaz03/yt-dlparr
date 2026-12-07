@@ -1,12 +1,3 @@
-// The page's job state (design: Browser history, Events): the server's jobs,
-// kept live by the event stream and refetched on every (re)connect; this
-// browser's records the server no longer holds (Expired); and the actions
-// the form and the Downloads panel call. State and actions are two contexts,
-// so a progress event re-renders only what shows jobs, never the form.
-// Side effects of a job update (history record, toast, auto-download) run
-// in observe(), once per update. Only the tab that created a job downloads
-// its file to the browser; other tabs and other browsers just show it.
-
 import {
   createContext,
   type ReactNode,
@@ -44,35 +35,26 @@ import {
   newestFirst,
   recordJob,
   removeRecord,
+  restoreRecords,
   toRecord,
 } from "@/lib/history.ts";
 
-/** What Retry needs from a job or a history record. */
 export type RetrySource = { url: string; options: Options };
 
-/** "needs-cookies" when the job used cookies and none are saved. */
 export type RetryResult = "submitted" | "needs-cookies";
 
 export type JobsState = {
-  /** The server's jobs, newest first. */
   jobs: Job[];
-  /** This browser's records the server no longer holds, newest first. */
   expired: HistoryRecord[];
-  /** Jobs queued or running. */
   activeCount: number;
 };
 
-/**
- * The action functions keep their identities for the provider's life;
- * signInRequest is a value, and the context changes only when it does.
- */
 export type JobActions = {
   submit: (request: CreateJobRequest) => Promise<Job>;
   cancel: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   retry: (record: RetrySource) => Promise<RetryResult>;
   clearHistory: () => Promise<void>;
-  /** Goes up by one each time Retry needs the Sign-in tab opened. */
   signInRequest: number;
 };
 
@@ -81,9 +63,7 @@ export type JobsContextValue = JobsState & JobActions;
 export type JobsProviderProps = {
   children: ReactNode;
   loadCookies?: () => Promise<{ text: string } | undefined>;
-  /** Starts a browser download of the file URL. */
   startDownload?: (url: string) => void;
-  /** /api/info's `eventsRetryMs`, once it has answered. */
   eventsRetryMs?: number;
 };
 
@@ -122,14 +102,12 @@ const stateRank: Record<JobState, number> = {
   cancelled: 2,
 };
 
-/** A request's answer, unless the job's events have already overtaken it. */
 function newer(answer: Job, known: Job | undefined): Job {
   return known && stateRank[known.state] >= stateRank[answer.state]
     ? known
     : answer;
 }
 
-/** What the page learnt while a job list was on its way. */
 type InFlight = { touched: Set<string>; removed: Set<string> };
 
 function eventJobId(event: JobEvent): string {
@@ -157,8 +135,6 @@ export function JobsProvider({
   const createdHere = useRef(new Set<string>());
   const seen = useRef(new Set<string>());
   const lastState = useRef(new Map<string, JobState>());
-  // The newest version of each job seen, so a POST answering after the
-  // job's own events doesn't roll it back.
   const latest = useRef(new Map<string, Job>());
   const inFlight = useRef<InFlight | undefined>(undefined);
 
@@ -207,16 +183,9 @@ export function JobsProvider({
   }, []);
 
   useEffect(() => {
-    // jsdom and very old browsers have no EventSource: the panel then shows
-    // only what this tab submits.
     if (typeof EventSource === "undefined") return;
     let stopped = false;
     let lastRefetch = 0;
-    // A snapshot can be older than events that arrive while it is on its
-    // way: for the jobs those events or this tab's requests touched, the
-    // later state (by rank) wins, a touched job the snapshot doesn't hold
-    // yet stays, and jobs removed meanwhile stay removed. A snapshot
-    // answering after a later refetch's is dropped.
     const refetch = async () => {
       const n = ++lastRefetch;
       const flight: InFlight = { touched: new Set(), removed: new Set() };
@@ -284,9 +253,6 @@ export function JobsProvider({
     createdHere.current.add(job.id);
     seen.current.add(job.id);
     inFlight.current?.touched.add(job.id);
-    // The job's events may have overtaken this answer: replay the newest
-    // from the state it was created in, so this tab records, announces
-    // and downloads it.
     const newest = newer(job, latest.current.get(job.id));
     lastState.current.set(job.id, job.state);
     observe(newest);
@@ -335,9 +301,18 @@ export function JobsProvider({
   );
 
   const clearHistory = useEventCallback(async () => {
+    const before = await listHistory();
     await clearRecords();
     seen.current.clear();
     setRecords([]);
+    const undo = async () => {
+      await restoreRecords(before);
+      for (const r of before) seen.current.add(r.id);
+      setRecords((current) => before.reduce(upsert, current));
+    };
+    toast("Cleared the history.", {
+      action: { label: "Undo", onClick: () => void undo() },
+    });
   });
 
   const expired = useMemo(
@@ -376,7 +351,6 @@ export function useJobActions(): JobActions {
   return v;
 }
 
-/** Both contexts at once, for code that needs state and actions. */
 export function useJobs(): JobsContextValue {
   return { ...useJobsState(), ...useJobActions() };
 }

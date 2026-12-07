@@ -1,8 +1,3 @@
-// Test doubles shared by the web tests: an EventSource the test drives by
-// hand, jobs from the generated faker factory, a cookies.txt entry, problem
-// responses, a failing /readyz, a log of the requests MSW answered, and a
-// render counter for components.
-
 import { HttpResponse, http } from "msw";
 import { type FunctionComponent, memo, type ReactNode } from "react";
 import type { Job } from "@/api/client.ts";
@@ -51,25 +46,20 @@ export class FakeEventSource implements EventSourceLike {
   }
 }
 
-/**
- * A job from Orval's faker factory with `patch` on top. Anything a test
- * checks it sets here; the rest is random (seeded per test in test-msw.ts),
- * except `meta`, which is left out unless `patch` sets it, since it replaces
- * the title. Nothing it holds is shared with `patch`.
- */
 export function job(patch: Partial<Job> = {}): Job {
   const { meta, ...rest } = getGetJobResponseMock(patch);
+  if (patch.options === undefined) {
+    rest.options = { ...rest.options, subtitleLangs: "en" };
+  }
   return structuredClone(patch.meta === undefined ? rest : { ...rest, meta });
 }
 
-/** One cookies.txt entry for `domain` with a fixed expiry and value. */
 export function cookieEntry(domain: string, name: string): string {
   return [domain, "TRUE", "/", "TRUE", "1798761600", name, "secret-value"].join(
     "\t",
   );
 }
 
-/** An RFC 9457 problem response, as the server sends errors. */
 export function problem(status: number, body: Record<string, unknown> = {}) {
   return HttpResponse.json(
     { type: "about:blank", title: "Error", status, detail: "", ...body },
@@ -77,20 +67,12 @@ export function problem(status: number, body: Record<string, unknown> = {}) {
   );
 }
 
-/**
- * A /readyz 503 with `body` (one `[+]` or `[-]` line per check), as the
- * server answers while a check fails. Orval's handler only answers 200.
- */
 export function notReady(body: string) {
   return http.get("*/readyz", () =>
     HttpResponse.text(body, { status: 503, headers: { "Retry-After": "5" } }),
   );
 }
 
-/**
- * Records every request the MSW server sees from now until the test ends,
- * each a clone whose body can still be read.
- */
 export function trackRequests() {
   const seen: Request[] = [];
   server.events.on("request:start", ({ request }) => {
@@ -124,11 +106,6 @@ function isMemo<P>(c: unknown): c is Memoised<P> {
   );
 }
 
-/**
- * Stands in for a component (for vi.mock), calling onRender each time it
- * renders. A memoised component stays memoised with the same comparison, so
- * the count is the real one's.
- */
 export function countRenders<P extends object>(
   component: unknown,
   onRender: (props: P) => void,

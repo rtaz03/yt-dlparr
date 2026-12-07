@@ -1,14 +1,10 @@
-// This browser's job history (design: Browser history): one record per job
-// it has seen, in the IndexedDB store `jobs` via idb-keyval, keyed by job ID.
-// Records keep `useCookies` but never cookie text: toRecord copies only the
-// design's fields, and Options are rebuilt from their known keys.
-
 import {
   clear,
   createStore,
   del,
   entries,
   set,
+  setMany,
   type UseStore,
 } from "idb-keyval";
 import type { Job, JobState, Options } from "@/api/client.ts";
@@ -105,7 +101,6 @@ export function newestFirst<T extends { id: string; createdAt: string }>(
   return a.id < b.id ? 1 : -1;
 }
 
-/** The records the server no longer holds, shown as Expired. */
 export function expiredRecords(
   serverJobs: readonly Job[],
   records: readonly HistoryRecord[],
@@ -114,8 +109,6 @@ export function expiredRecords(
   return records.filter((r) => !live.has(r.id)).sort(newestFirst);
 }
 
-// Opened on first use, so importing this module where IndexedDB is missing
-// (jsdom) is harmless; there every call is a no-op.
 let store: UseStore | undefined;
 
 function jobsStore(): UseStore | undefined {
@@ -134,13 +127,30 @@ export async function recordJob(job: Job): Promise<HistoryRecord> {
 export async function listHistory(): Promise<HistoryRecord[]> {
   const s = jobsStore();
   if (!s) return [];
-  const all = await entries<string, HistoryRecord>(s);
-  return all.map(([, r]) => r).sort(newestFirst);
+  const [{ parseHistoryRecord }, all] = await Promise.all([
+    import("./record-schemas.ts"),
+    entries<string, unknown>(s),
+  ]);
+  return all
+    .map(([, r]) => parseHistoryRecord(r))
+    .filter((r) => r !== undefined)
+    .sort(newestFirst);
 }
 
 export async function removeRecord(id: string): Promise<void> {
   const s = jobsStore();
   if (s) await del(id, s);
+}
+
+export async function restoreRecords(
+  records: readonly HistoryRecord[],
+): Promise<void> {
+  const s = jobsStore();
+  if (s)
+    await setMany(
+      records.map((r) => [r.id, r]),
+      s,
+    );
 }
 
 export async function clearHistory(): Promise<void> {

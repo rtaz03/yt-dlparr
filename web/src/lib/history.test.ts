@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { createStore, set } from "idb-keyval";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Job } from "@/api/client.ts";
 import { job as fakeJob } from "@/test-fakes.ts";
@@ -97,6 +98,16 @@ describe("history store", () => {
     const [r] = await listHistory();
     expect(r?.state).toBe("completed");
     expect(r?.files).toHaveLength(1);
+  });
+
+  it("skips a stored record that doesn't have the record's shape", async () => {
+    await recordJob(base);
+    const raw = createStore("yt-dlparr-history", "jobs");
+    const { files: _, ...noFiles } = toRecord(job({ id: "job-2" }));
+    await set("job-2", noFiles, raw);
+    await set("job-3", { ...toRecord(job({ id: "job-3" })), state: 7 }, raw);
+    await set("job-4", "not a record", raw);
+    expect((await listHistory()).map((r) => r.id)).toEqual(["job-1"]);
   });
 
   it("stores the meta with the record", async () => {

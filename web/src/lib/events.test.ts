@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, Progress } from "@/api/client.ts";
 import { FakeEventSource, job as fakeJob } from "@/test-fakes.ts";
 import { applyEvent, connectEvents, type JobEvent } from "./events.ts";
+import * as schemas from "./record-schemas.ts";
+
+const id = "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b";
 
 const base = fakeJob({
-  id: "job-1",
+  id,
   options: { audioOnly: true },
   state: "running",
   phase: "downloading",
@@ -16,7 +19,7 @@ function job(patch: Partial<Job>): Job {
 }
 
 const progress: Progress = {
-  jobId: "job-1",
+  jobId: id,
   phase: "downloading",
   percent: 42.1,
   downloadedBytes: 1000,
@@ -62,7 +65,7 @@ describe("applyEvent", () => {
   });
 
   it("drops a removed job", () => {
-    expect(applyEvent([base], { type: "removed", id: "job-1" })).toEqual([]);
+    expect(applyEvent([base], { type: "removed", id })).toEqual([]);
   });
 });
 
@@ -81,7 +84,7 @@ describe("connectEvents", () => {
     const events: JobEvent[] = [];
     const close = connectEvents(
       { onOpen, onEvent: (e) => events.push(e) },
-      { create: (url) => new FakeEventSource(url) },
+      { create: (url) => new FakeEventSource(url), schemas },
     );
     return { onOpen, events, close };
   }
@@ -92,11 +95,46 @@ describe("connectEvents", () => {
     expect(es?.url).toBe("/api/events");
     es?.emit("job", JSON.stringify(base));
     es?.emit("progress", JSON.stringify(progress));
-    es?.emit("job-removed", JSON.stringify({ id: "job-1" }));
+    es?.emit("job-removed", JSON.stringify({ id }));
     expect(events).toEqual([
       { type: "job", job: base },
       { type: "progress", progress },
-      { type: "removed", id: "job-1" },
+      { type: "removed", id },
+    ]);
+  });
+
+  it("drops events that don't match the spec's schemas", () => {
+    const { events } = connect();
+    const es = FakeEventSource.instances[0];
+    const { files: _, ...noFiles } = base;
+    es?.emit("job", JSON.stringify(noFiles));
+    es?.emit("job", JSON.stringify({ ...base, state: "exploded" }));
+    es?.emit("progress", JSON.stringify({ ...progress, percent: "42" }));
+    es?.emit("job-removed", JSON.stringify({ id: 7 }));
+    expect(events).toEqual([]);
+  });
+
+  it("holds events until the schemas load, then delivers them in order", async () => {
+    let load: (s: typeof schemas) => void = () => {};
+    const events: JobEvent[] = [];
+    connectEvents(
+      { onOpen: vi.fn(), onEvent: (e) => events.push(e) },
+      {
+        create: (url) => new FakeEventSource(url),
+        schemas: new Promise((resolve) => {
+          load = resolve;
+        }),
+      },
+    );
+    const es = FakeEventSource.instances[0];
+    es?.emit("job", JSON.stringify(base));
+    es?.emit("job-removed", JSON.stringify({ id }));
+    expect(events).toEqual([]);
+    load(schemas);
+    await vi.waitFor(() => expect(events).toHaveLength(2));
+    expect(events).toEqual([
+      { type: "job", job: base },
+      { type: "removed", id },
     ]);
   });
 
@@ -129,7 +167,11 @@ describe("connectEvents", () => {
     let delay = 5000;
     connectEvents(
       { onOpen: vi.fn(), onEvent: vi.fn() },
-      { create: (url) => new FakeEventSource(url), retryMs: () => delay },
+      {
+        create: (url) => new FakeEventSource(url),
+        retryMs: () => delay,
+        schemas,
+      },
     );
     delay = 7000;
     FakeEventSource.instances[0]?.fail(true);

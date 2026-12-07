@@ -3,13 +3,6 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./csp.ts";
 
-// The ui-check skill's states: each is screenshotted at a phone, a landscape
-// phone and a desktop width into test-results/ui-check/<state>-<width>.png
-// and checked with axe for WCAG 2.2 AA. Serious and critical violations fail
-// the check. Add a state by calling check() with the steps that reach it.
-// The landscape phone's shot is the viewport only: a full-page shot of a
-// short screen stretches the page and shows a layout no one sees.
-
 const outDir = path.join(import.meta.dirname, "..", "test-results", "ui-check");
 type Viewport = { width: number; height: number; fullPage: boolean };
 const viewports: Viewport[] = [
@@ -30,7 +23,6 @@ async function check(
   for (const { fullPage, ...viewport } of sizes) {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    // The header's versions arrive from /api/info: wait so the shot is whole.
     await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
     await steps(page);
     await page.screenshot({
@@ -59,8 +51,6 @@ test("empty form", async ({ page }) => {
   });
 });
 
-// Wide screens start with the panel docked open; the closed state is the
-// user's choice, kept across reloads.
 test("Downloads panel closed by the user at 1280", async ({ page }) => {
   await mockJobs(page, []);
   await check(
@@ -91,9 +81,6 @@ test("Downloads panel open and empty", async ({ page }) => {
   });
 });
 
-// Panel states run on mocked /api/jobs and /api/events, so they need no
-// real jobs: the stream opens empty (asking the browser not to reconnect for
-// a while) and the list answers with the state's job.
 const baseJob = {
   id: "00000000-0000-4000-8000-000000000001",
   url: "https://vimeo.com/76979871",
@@ -207,10 +194,6 @@ async function mockJobs(page: Page, jobs: unknown[]) {
   );
 }
 
-// At 1024 px and wider the panel docks and starts open. Below that it is a
-// modal Sheet, which hides the page (and the header's button) from
-// assistive tech while open. Waits for the Sheet's slide-in to end, so the
-// shot and axe see its final colours.
 async function openPanel(page: Page) {
   const button = page.getByRole("button", {
     name: /^Downloads/,
@@ -223,8 +206,6 @@ async function openPanel(page: Page) {
   await expect(
     page.getByRole("heading", { level: 2, name: "Downloads" }),
   ).toBeVisible();
-  // page.evaluate, not waitForFunction: a string predicate runs through eval,
-  // which the page's Content-Security-Policy blocks.
   await expect
     .poll(() => page.evaluate("document.getAnimations().length"))
     .toBe(0);
@@ -242,7 +223,6 @@ for (const [state, patch] of Object.entries(panelJobs)) {
 
 test("Downloads panel: expired card", async ({ page }) => {
   await mockJobs(page, []);
-  // This browser's history holds a job the server has forgotten.
   const record = {
     id: baseJob.id,
     url: "https://example.com/sintel-trailer",
@@ -260,7 +240,6 @@ test("Downloads panel: expired card", async ({ page }) => {
     createdAt: "2026-12-05T10:00:00Z",
     finishedAt: "2026-12-05T10:01:00Z",
   };
-  // Runs in the page (as text: this file has no DOM types), before the app.
   await page.addInitScript({
     content: `{
       const record = ${JSON.stringify(record)};
@@ -277,13 +256,17 @@ test("Downloads panel: expired card", async ({ page }) => {
     await openPanel(p);
     await expect(p.getByText("Expired", { exact: true })).toBeVisible();
   });
+  await check(page, "panel-cleared-undo", async (p) => {
+    await openPanel(p);
+    await expect(p.getByText("Expired", { exact: true })).toBeVisible();
+    await p.getByRole("button", { name: "Clear history" }).click();
+    await expect(p.getByText("Cleared the history.")).toBeVisible();
+    await expect(p.getByRole("button", { name: "Undo" })).toBeVisible();
+    await settled(p);
+  });
 });
 
-// Form states. Advanced options open on each tab; SponsorBlock with Cut
-// out, so its chips show. Each waits for colour transitions to end, so the
-// shot and axe see the final state.
 async function settled(page: Page) {
-  // A spinner turns forever; only animations that end are waited for.
   await expect
     .poll(() =>
       page.evaluate(
@@ -322,10 +305,6 @@ for (const [name, tab] of advancedTabs) {
   });
 }
 
-// Advanced options float over the page (a popover, or a bottom Sheet on
-// phones and short screens), so opening them moves none of the main
-// controls. The popover
-// stays below its button even on a short window, so it covers none either.
 for (const { width, height } of [...viewports, { width: 1280, height: 720 }]) {
   const viewport = { width, height };
   test(`opening Advanced moves no main control at ${width}×${height}`, async ({
@@ -334,7 +313,6 @@ for (const { width, height } of [...viewports, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
-    // The phone Sheet is modal: it hides the page from assistive tech.
     const includeHidden = true;
     const controls = [
       page.getByRole("textbox", { name: "Video URL", includeHidden }),
@@ -424,6 +402,21 @@ test("form: cookies loaded", async ({ page }) => {
   });
 });
 
+test("form: cookies removed, with Undo", async ({ page }) => {
+  await check(page, "form-cookies-removed-undo", async (p) => {
+    await openAdvancedTab(p, /^Sign-in/);
+    await p
+      .getByRole("button", { name: /^(Load cookies\.txt|Replace)$/ })
+      .click();
+    await p.getByLabel("Or paste it here").fill(cookiesTxt);
+    await p.getByRole("button", { name: "Save cookies" }).click();
+    await p.getByRole("button", { name: "Remove" }).click();
+    await expect(p.getByText("Removed the saved cookies.")).toBeVisible();
+    await expect(p.getByRole("button", { name: "Undo" })).toBeVisible();
+    await settled(p);
+  });
+});
+
 test("form: thumbnail disabled with a reason (WAV)", async ({ page }) => {
   await check(page, "form-disabled-thumbnail", async (p) => {
     await p.getByRole("radio", { name: "Audio only" }).click();
@@ -453,8 +446,6 @@ test("form: no save folders", async ({ page }) => {
   });
 });
 
-// The health banner on a failing /readyz, as the server answers while the
-// save folders and the job store fail.
 async function failReadyz(page: Page) {
   await page.route(/\/readyz(\?|$)/, (route) =>
     route.fulfill({
@@ -483,8 +474,6 @@ test("health banner", async ({ page }) => {
   });
 });
 
-// On wide, tall screens (where Advanced options open in a popover) the
-// banner floats and moves nothing; on the others it pushes the form down.
 for (const { width, height } of viewports) {
   const roomy = width >= 640 && height >= 600;
   const what = roomy ? "moves no main control" : "covers no main control";
@@ -518,7 +507,6 @@ for (const { width, height } of viewports) {
 }
 
 test("yt-dlp age hint", async ({ page }) => {
-  // A fixed day, so the shot reads the same every run; timers still run.
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12, 0));
   await page.route("/api/info", async (route) => {
     const response = await route.fetch();
@@ -536,8 +524,6 @@ test("yt-dlp age hint", async ({ page }) => {
   });
 });
 
-// Where an element's text starts, so a label and its error can be compared
-// whatever their padding.
 function textLeft(locator: ReturnType<Page["getByText"]>) {
   return locator.evaluate((el) => {
     const range = el.ownerDocument.createRange();
@@ -564,7 +550,6 @@ test("form: validation error", async ({ page }) => {
 });
 
 test("form: submitting", async ({ page }) => {
-  // The create request is held, so the button stays busy for the shot.
   await page.route("/api/jobs", (route) =>
     route.request().method() === "POST" ? undefined : route.fallback(),
   );
@@ -584,9 +569,6 @@ test("form: submitting", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-// The first download the server accepts opens the closed panel. Docked, it
-// leaves focus in the URL field for the next link; as a Sheet, it takes
-// focus as a dialog does.
 test("after first submit", async ({ page }) => {
   await mockJobs(page, []);
   await page.route("/api/jobs", (route) =>
@@ -626,8 +608,6 @@ test("form: empty submit lines the URL error up with its label", async ({
 
 async function openAdvancedFromKeyboard(page: Page) {
   const button = page.getByRole("button", { name: "Advanced options" });
-  // From the keyboard only: Radix's tab list skips its focus hand-off to
-  // the selected tab after a click on an already focused tab.
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tab", { name: /^Subtitles/ })).toBeFocused();
@@ -649,8 +629,6 @@ test("Advanced popover: Tab order follows its button", async ({ page }) => {
   await page.getByLabel("Languages").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Nothing follows the form with the panel closed: Tab wraps to the page's
-  // first control.
   await expect(page.getByRole("link", { name: "Licences" })).toBeFocused();
 });
 
@@ -666,7 +644,6 @@ test("Advanced popover: Tab from its last control reaches the docked panel", asy
   await page.getByLabel("Languages").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // The panel's resize handle, on its left edge, comes first.
   await expect(
     page.getByRole("separator", { name: "Resize downloads panel" }),
   ).toBeFocused();
@@ -698,8 +675,6 @@ test("Advanced popover beside the docked panel at 1024", async ({ page }) => {
   );
 });
 
-// The docked panel's resize handle, from the keyboard: Home is the widest
-// the window allows, End the narrowest.
 async function resizePanel(page: Page, key: "Home" | "End") {
   const handle = page.getByRole("separator", {
     name: "Resize downloads panel",
@@ -734,8 +709,6 @@ for (const [state, key] of [
   });
 }
 
-// At the panel's widest, the form and the Advanced popover still fit in
-// the column beside it.
 for (const width of [1024, 1280]) {
   test(`the form fits beside the widest panel at ${width}`, async ({
     page,
@@ -769,7 +742,6 @@ test("keyboard focus shows a visible ring on the header's link and button", asyn
 }) => {
   await page.goto("/");
   const licences = page.getByRole("link", { name: "Licences" });
-  // The link arrives with /api/info; a Tab before it would skip to the button.
   await expect(licences).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(licences).toBeFocused();
