@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/rtaz03/yt-dlparr/security/policy
+    about: Report it privately, as SECURITY.md describes, never in a public issue.
+  - name: yt-dlp site support
+    url: https://github.com/yt-dlp/yt-dlp/issues
+    about: If yt-dlp on its own fails for a URL too, report it to yt-dlp.

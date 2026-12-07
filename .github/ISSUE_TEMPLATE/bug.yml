@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in yt-dlparr doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to a private report, as SECURITY.md describes, never here.
+        Leave out cookies, tokens and anything personal from what you paste.
+  - type: input
+    id: image
+    attributes:
+      label: Image tag
+      description: The tag you run, such as `ghcr.io/rtaz03/yt-dlparr:0.1.0` or `latest` with its digest.
+    validations:
+      required: true
+  - type: input
+    id: ytdlp
+    attributes:
+      label: yt-dlp version
+      description: Shown in the page header, beside yt-dlparr's own version.
+      placeholder: "2026.12.06"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead. Include the URL if it is public.
+    validations:
+      required: true
+  - type: dropdown
+    id: ytdlp-alone
+    attributes:
+      label: Does yt-dlp on its own fail too?
+      description: |
+        For a download that fails, run the image's yt-dlp directly:
+        `docker run --rm --entrypoint yt-dlp <image> <url>`
+        If that fails the same way, the problem is in yt-dlp or the site; report it to yt-dlp.
+      options:
+        - Not a download problem
+        - "No: yt-dlp on its own works"
+        - "Yes: it fails too"
+        - I couldn't run it
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs at debug
+      description: |
+        Set `YTDLPARR_LOG_LEVEL: debug`, restart, reproduce the problem, then paste `docker compose logs yt-dlparr`.
+        Debug logs carry yt-dlp's output, never cookies; check them for anything personal anyway.
+      render: text
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Host and platform (amd64 or arm64), how you run it (Compose, Unraid, Synology, TrueNAS), and any reverse proxy.
