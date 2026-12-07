@@ -205,3 +205,14 @@ func TestHugeMetaPrintsOneMetadataLineOverOneMebibyte(t *testing.T) {
 	assert.True(t, strings.HasPrefix(r.stdout, `YTDLPARR_M {"title": "Huge", "description": "SENTINEL-huge-description-5e1d `))
 	assert.Greater(t, len(r.stdout), 1<<20)
 }
+
+func TestPathsFolderIsCreatedOnlyWhenAFileIsWritten(t *testing.T) {
+	staging := filepath.Join(t.TempDir(), "job", "_")
+	r := run(t, "yt-dlp", "--paths="+staging, "--", "https://fixtures.invalid/failure")
+	require.Equal(t, 1, r.code)
+	assert.NoDirExists(t, staging)
+
+	r = run(t, "yt-dlp", "--paths="+staging, "--output=%(title)s [%(id)s].%(ext)s", "-x", "--", "https://fixtures.invalid/audio")
+	require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+	assert.FileExists(t, filepath.Join(staging, "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3"))
+}

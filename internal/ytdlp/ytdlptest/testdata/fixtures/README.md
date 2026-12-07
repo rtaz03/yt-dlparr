@@ -49,3 +49,14 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 | `echo-url` | Prints the URL back the way yt-dlp's generic extractor can: whole, cut at its last `.`, one query pair per line and the fragment alone, then an `ERROR:` line quoting it, exit 1 (for log redaction) |
 | `escape` | Writes `Escaped [escape].mp3` (or `.mp4` without `-x`) one folder above `--paths`, as a template folder named `..` would, prints it as the file and exits 101 |
 | `huge-meta` | Prints one `YTDLPARR_M` line over 1 MiB whose description starts with a sentinel, nothing else, and exits 1 (for dropping a tagged line that doesn't parse) |
+
+## What the fake simplifies
+
+The fake is close enough for the runner, the jobs and the publish tests, not a second yt-dlp:
+
+- It creates the `--paths` folder only when it writes a file there, as yt-dlp does, so a run that fails first leaves no folder.
+- A recorded file name of the form `<title> [<id>].<ext>` is rendered again through `--output`. Only `%(a,b|default)s` fields are understood; other conversions, `&` replacements and format specs are left as written.
+- A field's value comes from the recording (`title`, `id`, `ext`), else from the URL's query string (`?channel=a%2Fb&uploader=Up`); an empty value falls to the next alternative, then the default, then `NA`.
+- Only `/` (to `⧸`) and `:` (to `：`) are sanitised; yt-dlp replaces more characters.
+- Only `--parse-metadata=_%(<field>)s:^(?P<<field>>_)...` rules are applied, by matching `_<value>` against the rule's pattern; other `--parse-metadata` and every `--replace-in-metadata` are ignored.
+- Every other flag is ignored, so a test can't rely on the fake to reject a flag yt-dlp would refuse; the argv golden and boundary tests cover that.

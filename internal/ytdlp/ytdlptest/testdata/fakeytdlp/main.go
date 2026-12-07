@@ -114,12 +114,6 @@ func ytdlp(args []string) int {
 		return 1
 	}
 	o.query = u.Query()
-	if o.paths != "" {
-		if err := os.MkdirAll(o.paths, 0o750); err != nil {
-			fmt.Fprintf(os.Stderr, "ERROR: fake: %v\n", err)
-			return 1
-		}
-	}
 	scenario := path.Base(u.Path)
 	switch scenario {
 	case "hang":
@@ -370,7 +364,7 @@ func hang(o options) int {
 	}
 	if o.paths != "" {
 		pids := fmt.Sprintf("%d %d\n", os.Getpid(), child.Process.Pid)
-		if err := os.WriteFile(filepath.Join(o.paths, hangPIDsFile), []byte(pids), 0o600); err != nil {
+		if err := writeInPaths(o.paths, hangPIDsFile, pids); err != nil {
 			fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 			return 2
 		}
@@ -407,7 +401,7 @@ func orphan(o options) int {
 	}
 	if o.paths != "" {
 		pids := fmt.Sprintf("%d %d\n", os.Getpid(), child.Process.Pid)
-		if err := os.WriteFile(filepath.Join(o.paths, orphanPIDsFile), []byte(pids), 0o600); err != nil {
+		if err := writeInPaths(o.paths, orphanPIDsFile, pids); err != nil {
 			fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 			return 2
 		}
@@ -437,6 +431,10 @@ func slowPostprocess(o options) int {
 func slowMerge(o options) int {
 	base := filepath.Join(o.paths, "Slow Merge [slowmerge]")
 	video, audio, temp := base+".f299.mp4", base+".f140.m4a", base+".temp.mp4"
+	if err := os.MkdirAll(o.paths, 0o750); err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
 	for name, size := range map[string]int{video: 8 * mergeChunkBytes, audio: 2 * mergeChunkBytes} {
 		if err := os.WriteFile(name, make([]byte, size), 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
