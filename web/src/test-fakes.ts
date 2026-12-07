@@ -64,8 +64,9 @@ export const sampleJob: Job = {
   files: [],
 };
 
+/** A fresh job: nothing it holds is shared with `sampleJob` or `patch`. */
 export function makeJob(patch: Partial<Job>): Job {
-  return { ...sampleJob, ...patch };
+  return structuredClone({ ...sampleJob, ...patch });
 }
 
 /** One cookies.txt entry for `domain` with a fixed expiry and value. */
