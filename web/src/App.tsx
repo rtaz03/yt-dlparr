@@ -7,9 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useDocumentTitle } from "usehooks-ts";
+import { useDocumentTitle, useLocalStorage, useMediaQuery } from "usehooks-ts";
 import { getInfo } from "@/api/client.ts";
-import { DownloadsPanel } from "@/components/downloads/downloads-panel.tsx";
+import {
+  DownloadsPanel,
+  wideQuery,
+} from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { Header, type Versions } from "@/components/header.tsx";
 import { HealthBanner } from "@/components/health-banner.tsx";
@@ -26,13 +29,28 @@ import { useLoadOnce } from "@/lib/use-load-once.ts";
 // or the form: ShellHeader reads the active count for the header's button
 // and the tab title ("(2) yt-dlparr"). When the docked panel closes with
 // focus inside it, focus returns to the header's Downloads button (the
-// narrow Sheet's dialog does that itself). The first download the server
-// accepts in a page load opens a closed panel, once, so a user who then
-// closes it keeps it closed. The docked panel takes no focus, so the next
-// URL can be pasted; the narrow Sheet takes focus as a dialog does, and when
-// it was opened this way its close returns focus to the URL field.
+// narrow Sheet's dialog does that itself).
+//
+// The docked panel (1024 px and wider) starts open and remembers the user's
+// open or closed choice in localStorage; it takes no focus. The Sheet below
+// that starts closed, ignores the stored choice and closes when the screen
+// turns narrow. On a narrow screen, the first download the server accepts in
+// a page load opens the Sheet, once; its close then returns focus to the URL
+// field, so the next link can be pasted.
 
 const appName = "yt-dlparr";
+const openKey = "yt-dlparr:panel-open";
+
+const openStorage = {
+  deserializer: (raw: string): boolean => {
+    try {
+      const value: unknown = JSON.parse(raw);
+      return typeof value === "boolean" ? value : true;
+    } catch {
+      return true;
+    }
+  },
+};
 
 export default function App() {
   return (
@@ -46,24 +64,40 @@ function Shell() {
   const panelId = useId();
   const [info] = useLoadOnce(getInfo);
   const [today] = useState(() => new Date());
-  const [panelOpen, setPanelOpen] = useState(false);
+  const wide = useMediaQuery(wideQuery);
+  const [dockedOpen, setDockedOpen] = useLocalStorage(
+    openKey,
+    true,
+    openStorage,
+  );
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [wasWide, setWasWide] = useState(wide);
+  if (wide !== wasWide) {
+    setWasWide(wide);
+    if (!wide) setSheetOpen(false);
+  }
+  const panelOpen = wide ? dockedOpen : sheetOpen;
+  const setPanelOpen = useCallback(
+    (open: boolean) => (wide ? setDockedOpen(open) : setSheetOpen(open)),
+    [wide, setDockedOpen],
+  );
   const downloadsButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const autoOpened = useRef(false);
   const focusOnClose = useRef<HTMLElement | null>(null);
   const togglePanel = useCallback(() => {
     focusOnClose.current = null;
-    setPanelOpen((o) => !o);
-  }, []);
+    setPanelOpen(!panelOpen);
+  }, [panelOpen, setPanelOpen]);
   const onQueued = useCallback(
     (urlField: HTMLInputElement | null) => {
-      if (autoOpened.current) return;
+      if (wide || autoOpened.current) return;
       autoOpened.current = true;
-      if (panelOpen) return;
+      if (sheetOpen) return;
       focusOnClose.current = urlField;
-      setPanelOpen(true);
+      setSheetOpen(true);
     },
-    [panelOpen],
+    [wide, sheetOpen],
   );
   const onCloseAutoFocus = useCallback((e: Event) => {
     const target = focusOnClose.current;

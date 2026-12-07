@@ -52,9 +52,34 @@ async function check(
 }
 
 test("empty form", async ({ page }) => {
+  await mockJobs(page, []);
   await check(page, "empty", async (p) => {
     await expect(p.getByLabel("Video URL")).toBeVisible();
   });
+});
+
+// Wide screens start with the panel docked open; the closed state is the
+// user's choice, kept across reloads.
+test("Downloads panel closed by the user at 1280", async ({ page }) => {
+  await mockJobs(page, []);
+  await check(
+    page,
+    "panel-closed",
+    async (p) => {
+      const button = p.getByRole("button", { name: /^Downloads/ });
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await p.getByRole("button", { name: "Close downloads" }).click();
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      await p.reload();
+      await expect(p.getByRole("banner")).toContainText(/yt-dlp \d/);
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      await expect(
+        p.getByRole("complementary", { name: "Downloads" }),
+      ).toHaveCount(0);
+      await settled(p);
+    },
+    [{ width: 1280, height: 900, fullPage: true }],
+  );
 });
 
 test("Downloads panel open and empty", async ({ page }) => {
@@ -137,15 +162,18 @@ async function mockJobs(page: Page, jobs: unknown[]) {
   );
 }
 
-// Below 1024 px the panel is a modal Sheet, which hides the page (and the
-// header's button) from assistive tech while open. Waits for the Sheet's
-// slide-in to end, so the shot and axe see its final colours.
+// At 1024 px and wider the panel docks and starts open. Below that it is a
+// modal Sheet, which hides the page (and the header's button) from
+// assistive tech while open. Waits for the Sheet's slide-in to end, so the
+// shot and axe see its final colours.
 async function openPanel(page: Page) {
   const button = page.getByRole("button", {
     name: /^Downloads/,
     includeHidden: true,
   });
-  await button.click();
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("heading", { level: 2, name: "Downloads" }),
@@ -556,6 +584,7 @@ test("Advanced popover: Tab order follows its button", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+  await page.getByRole("button", { name: "Close downloads" }).click();
   const button = page.getByRole("button", { name: "Advanced options" });
   const first = page.getByRole("tab", { name: /^Subtitles/ });
   await openAdvancedFromKeyboard(page);

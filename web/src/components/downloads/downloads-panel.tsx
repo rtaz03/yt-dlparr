@@ -28,7 +28,8 @@ import { ResizeHandle, usePanelWidth } from "./resize-handle.tsx";
 // so progress doesn't flood a screen reader. The docked panel's left edge
 // is a handle that resizes it (resize-handle.tsx); the Sheet is full width.
 
-const wideQuery = "(min-width: 1024px)";
+/** Where the panel docks; below it, the panel is a Sheet. */
+export const wideQuery = "(min-width: 1024px)";
 
 export type DownloadsPanelProps = {
   id: string;
