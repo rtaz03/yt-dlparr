@@ -310,3 +310,15 @@ func TestCookieTextNeverReachesTheLog(t *testing.T) {
 	assert.True(t, os.IsNotExist(statErr))
 	assert.NotContains(t, c.String(), "cookies.txt")
 }
+
+func TestTheRunContextCarriesTheRequestID(t *testing.T) {
+	seen := make(chan string, 1)
+	h := newHarness(t, runnerFunc(func(ctx context.Context, _ []string, _ func(ytdlp.Event)) ytdlp.Result {
+		seen <- logattr.RequestIDFrom(ctx)
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}))
+	j, err := h.m.Create(logattr.WithRequestID(t.Context(), "req-7"), testURL, audioOptions(), "")
+	require.NoError(t, err)
+	h.waitTerminal(t, j.ID)
+	assert.Equal(t, "req-7", <-seen, "yt-dlp's debug lines carry the request that created the job")
+}

@@ -524,7 +524,7 @@ func (m *Manager) dispatchLocked() {
 		e.tracker = ytdlp.ProgressTracker{}
 		e.lastProgress = time.Time{}
 		e.cancelAsked, e.timedOut, e.stalled = false, false, false
-		runYtdlp, cancel := m.newRun(id)
+		runYtdlp, cancel := m.newRun(id, e.requestID)
 		e.cancelRun = cancel
 		m.putLocked(e)
 		m.log.InfoContext(m.ctx, "job started", m.jobAttrs(e, slog.Int(logattr.Attempt, e.rec.Attempts+1))...)
@@ -537,8 +537,8 @@ func (m *Manager) dispatchLocked() {
 	m.queueChangedLocked()
 }
 
-func (m *Manager) newRun(id string) (func(argv []string, on func(ytdlp.Event)) ytdlp.Result, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(ytdlp.WithJobID(m.ctx, id))
+func (m *Manager) newRun(id, requestID string) (func(argv []string, on func(ytdlp.Event)) ytdlp.Result, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(logattr.WithRequestID(ytdlp.WithJobID(m.ctx, id), requestID))
 	return func(argv []string, on func(ytdlp.Event)) ytdlp.Result {
 		return m.d.Runner.Run(ctx, argv, on)
 	}, cancel
