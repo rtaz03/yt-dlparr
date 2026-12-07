@@ -707,3 +707,26 @@ func TestShutdownRemovesCookiesEvenWhenARunOutlivesIt(t *testing.T) {
 	assert.NoFileExists(t, cookiePath(h, created.ID))
 	assert.NoDirExists(t, filepath.Join(h.dataDir, "cookies"))
 }
+
+type unsafeCookiePath struct{ jobs.CookieJar }
+
+func (unsafeCookiePath) Path(string) (string, error) {
+	return "", errors.New("unsafe job ID")
+}
+
+func TestCookiePathErrorFailsTheJobWithoutRunning(t *testing.T) {
+	var ran atomic.Bool
+	h := newHarness(t, runnerFunc(func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {
+		ran.Store(true)
+		return ytdlp.Result{}
+	}), func(d *jobs.Deps) { d.Cookies = unsafeCookiePath{d.Cookies} })
+
+	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	require.NoError(t, err)
+	done := h.waitTerminal(t, j.ID)
+	assert.Equal(t, jobs.StateFailed, done.State)
+	assert.Equal(t, jobs.ErrorCodeStorage, done.ErrorCode)
+	assert.False(t, ran.Load(), "yt-dlp never runs without its cookies file")
+	assert.NoFileExists(t, cookiePath(h, j.ID))
+	assert.NoDirExists(t, filepath.Join(h.dataDir, "staging", j.ID))
+}

@@ -65,6 +65,8 @@ func build(dir string) error {
 	return ytdlptest.Build(ctx, fakeDir)
 }
 
+var client = &http.Client{Timeout: 5 * time.Second}
+
 type process struct {
 	t      *testing.T
 	cmd    *exec.Cmd
@@ -168,7 +170,7 @@ func (p *process) do(method, path, body string) (int, string) {
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err.Error()
 	}

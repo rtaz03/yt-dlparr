@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
@@ -19,8 +18,8 @@ type Jar struct {
 	Dir string
 }
 
-func (j Jar) Path(jobID string) string {
-	return filepath.Join(j.Dir, jobID+".txt")
+func (j Jar) Path(jobID string) (string, error) {
+	return j.safePath(jobID)
 }
 
 func (j Jar) safePath(jobID string) (string, error) {

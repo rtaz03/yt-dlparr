@@ -1,6 +1,7 @@
 package jobstore
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,49 @@ func TestJSONL(t *testing.T) {
 		t.Helper()
 		return openStore(t, storePath(t))
 	})
+}
+
+type reopened struct {
+	*JSONL
+	t    *testing.T
+	path string
+}
+
+func (r reopened) fresh() *JSONL {
+	r.t.Helper()
+	s, err := Open(r.path)
+	require.NoError(r.t, err)
+	require.Empty(r.t, s.LoadReport().SkippedLines, "a record Put stored was dropped on Open")
+	return s
+}
+
+func (r reopened) Get(ctx context.Context, id string) (jobs.Record, error) {
+	return r.fresh().Get(ctx, id)
+}
+
+func (r reopened) List(ctx context.Context) ([]jobs.Record, error) {
+	return r.fresh().List(ctx)
+}
+
+func TestJSONLWhatPutStoredSurvivesOpen(t *testing.T) {
+	jobstoretest.Run(t, func(t *testing.T) jobstoretest.Store {
+		t.Helper()
+		path := storePath(t)
+		return reopened{JSONL: openStore(t, path), t: t, path: path}
+	})
+}
+
+func TestJSONLPutRefusesANonCanonicalID(t *testing.T) {
+	ctx := t.Context()
+	path := storePath(t)
+	s := openStore(t, path)
+	for _, id := range []string{"", "a", "../../etc", strings.ToUpper(idA), "{" + idA + "}", idA + "0"} {
+		require.ErrorIs(t, s.Put(ctx, jobstoretest.FullRecord(id, base)), ErrInvalidID, "id %q", id)
+	}
+	got, err := s.List(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.NoFileExists(t, path)
 }
 
 func TestJSONLMissingFileIsEmpty(t *testing.T) {

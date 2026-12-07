@@ -26,7 +26,7 @@ type Stager interface {
 }
 
 type CookieJar interface {
-	Path(jobID string) string
+	Path(jobID string) (string, error)
 	Write(jobID, text string) error
 	Remove(jobID string) error
 	Sweep() error

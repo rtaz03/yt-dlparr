@@ -21,6 +21,12 @@ type Store interface {
 	Delete(ctx context.Context, id string) error
 }
 
+const (
+	idA = "00000000-0000-4000-8000-00000000000a"
+	idB = "00000000-0000-4000-8000-00000000000b"
+	idC = "00000000-0000-4000-8000-00000000000c"
+)
+
 func Run(t *testing.T, newStore func(t *testing.T) Store) {
 	t.Helper()
 	ctx := t.Context()
@@ -28,16 +34,16 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 
 	t.Run("get returns what was put", func(t *testing.T) {
 		s := newStore(t)
-		r := FullRecord("a", base)
+		r := FullRecord(idA, base)
 		require.NoError(t, s.Put(ctx, r))
-		got, err := s.Get(ctx, "a")
+		got, err := s.Get(ctx, idA)
 		require.NoError(t, err)
 		assert.Equal(t, r, got)
 	})
 
 	t.Run("get unknown is ErrNotFound", func(t *testing.T) {
 		s := newStore(t)
-		_, err := s.Get(ctx, "missing")
+		_, err := s.Get(ctx, "00000000-0000-4000-8000-0000000000ff")
 		assert.ErrorIs(t, err, jobs.ErrNotFound)
 	})
 
@@ -50,34 +56,34 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 
 	t.Run("list is newest first", func(t *testing.T) {
 		s := newStore(t)
-		require.NoError(t, s.Put(ctx, FullRecord("b", base.Add(time.Minute))))
-		require.NoError(t, s.Put(ctx, FullRecord("a", base)))
-		require.NoError(t, s.Put(ctx, FullRecord("c", base.Add(2*time.Minute))))
+		require.NoError(t, s.Put(ctx, FullRecord(idB, base.Add(time.Minute))))
+		require.NoError(t, s.Put(ctx, FullRecord(idA, base)))
+		require.NoError(t, s.Put(ctx, FullRecord(idC, base.Add(2*time.Minute))))
 		got, err := s.List(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"c", "b", "a"}, ids(got))
+		assert.Equal(t, []string{idC, idB, idA}, ids(got))
 	})
 
 	t.Run("list breaks createdAt ties by ID, highest first", func(t *testing.T) {
 		s := newStore(t)
-		for _, id := range []string{"b", "c", "a"} {
+		for _, id := range []string{idB, idC, idA} {
 			require.NoError(t, s.Put(ctx, FullRecord(id, base)))
 		}
 		got, err := s.List(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"c", "b", "a"}, ids(got))
+		assert.Equal(t, []string{idC, idB, idA}, ids(got))
 	})
 
 	t.Run("put replaces by ID", func(t *testing.T) {
 		s := newStore(t)
-		r := FullRecord("a", base)
+		r := FullRecord(idA, base)
 		require.NoError(t, s.Put(ctx, r))
 		r.State = jobs.StateFailed
 		r.Phase = nil
 		r.Error = "ERROR: gone"
 		r.Files = []jobs.File{}
 		require.NoError(t, s.Put(ctx, r))
-		got, err := s.Get(ctx, "a")
+		got, err := s.Get(ctx, idA)
 		require.NoError(t, err)
 		assert.Equal(t, r, got)
 		all, err := s.List(ctx)
@@ -87,26 +93,26 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 
 	t.Run("delete removes and is idempotent", func(t *testing.T) {
 		s := newStore(t)
-		require.NoError(t, s.Put(ctx, FullRecord("a", base)))
-		require.NoError(t, s.Put(ctx, FullRecord("b", base)))
-		require.NoError(t, s.Delete(ctx, "a"))
-		require.NoError(t, s.Delete(ctx, "a"))
-		require.NoError(t, s.Delete(ctx, "never"))
-		_, err := s.Get(ctx, "a")
+		require.NoError(t, s.Put(ctx, FullRecord(idA, base)))
+		require.NoError(t, s.Put(ctx, FullRecord(idB, base)))
+		require.NoError(t, s.Delete(ctx, idA))
+		require.NoError(t, s.Delete(ctx, idA))
+		require.NoError(t, s.Delete(ctx, "00000000-0000-4000-8000-0000000000fe"))
+		_, err := s.Get(ctx, idA)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
 		all, err := s.List(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"b"}, ids(all))
+		assert.Equal(t, []string{idB}, ids(all))
 	})
 
 	t.Run("records are copies", func(t *testing.T) {
 		s := newStore(t)
-		r := FullRecord("a", base)
-		want := FullRecord("a", base)
+		r := FullRecord(idA, base)
+		want := FullRecord(idA, base)
 		require.NoError(t, s.Put(ctx, r))
 		mutate(&r)
 
-		got, err := s.Get(ctx, "a")
+		got, err := s.Get(ctx, idA)
 		require.NoError(t, err)
 		assert.Equal(t, want, got, "changing a record after Put changed the store")
 
@@ -114,7 +120,7 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		listed, err := s.List(ctx)
 		require.NoError(t, err)
 		mutate(&listed[0])
-		again, err := s.Get(ctx, "a")
+		again, err := s.Get(ctx, idA)
 		require.NoError(t, err)
 		assert.Equal(t, want, again, "changing a returned record changed the store")
 	})
@@ -124,7 +130,7 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		var wg sync.WaitGroup
 		for i := range 16 {
 			wg.Go(func() {
-				id := fmt.Sprintf("job-%02d", i)
+				id := fmt.Sprintf("00000000-0000-4000-8000-%012x", i)
 				r := FullRecord(id, base.Add(time.Duration(i)*time.Second))
 				assert.NoError(t, s.Put(ctx, r))
 				r.State = jobs.StateCompleted

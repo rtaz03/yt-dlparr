@@ -630,6 +630,19 @@ func TestFilePathRefusesEscape(t *testing.T) {
 	require.ErrorIs(t, err, jobs.ErrMissing)
 }
 
+func TestFilePathRefusesAJobIDThatLeavesStaging(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) {
+		d.AudioDir = ""
+		d.NewID = func() string { return ".." }
+	})
+	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
+	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+	require.FileExists(t, filepath.Join(h.dataDir, stagedName))
+
+	_, err := h.m.FilePath(t.Context(), j.ID, j.Files[0].ID)
+	require.ErrorIs(t, err, jobs.ErrMissing)
+}
+
 func TestFilePathWhileRunning(t *testing.T) {
 	block := make(chan struct{})
 	h := newHarness(t, runnerFunc(func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {

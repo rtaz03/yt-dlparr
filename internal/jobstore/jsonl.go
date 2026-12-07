@@ -17,7 +17,10 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 )
 
-var ErrClosed = errors.New("job store closed")
+var (
+	ErrClosed    = errors.New("job store closed")
+	ErrInvalidID = errors.New("job ID is not a canonical lowercase UUID")
+)
 
 type LoadReport struct {
 	SkippedLines []int
@@ -141,6 +144,9 @@ func (s *JSONL) keepCorrupt(data []byte) (string, error) {
 }
 
 func (s *JSONL) Put(ctx context.Context, r jobs.Record) error {
+	if !canonicalUUID(r.ID) {
+		return fmt.Errorf("put job %q: %w", r.ID, ErrInvalidID)
+	}
 	return s.mutate(ctx, func() { s.records[r.ID] = r.Clone() })
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
@@ -505,7 +506,11 @@ func (e *entry) job() Job {
 }
 
 func (m *Manager) stagingDir(jobID string) string {
-	return filepath.Join(m.d.DataDir, "staging", jobID)
+	dir, err := pathsafe.Join(filepath.Join(m.d.DataDir, "staging"), jobID)
+	if err != nil {
+		return ""
+	}
+	return dir
 }
 
 func (m *Manager) saveDir(k ytdlp.Kind) string {

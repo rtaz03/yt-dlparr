@@ -41,6 +41,18 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	m.mu.Unlock()
 	id, useCookies := rec.ID, rec.Options.UseCookies
 
+	var cookiesFile string
+	if useCookies && m.d.Cookies != nil {
+		p, err := m.d.Cookies.Path(id)
+		if err != nil {
+			m.removeCookies(id, useCookies)
+			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+			m.fail(id, ErrorCodeStorage, string(errStorage))
+			return
+		}
+		cookiesFile = p
+	}
+
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
 		m.removeCookies(id, useCookies)
@@ -56,9 +68,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		Template:          m.template(rec.Kind),
 		RestrictFilenames: m.d.RestrictFilenames,
 		MaxFilesize:       m.d.MaxFilesize,
-	}
-	if useCookies && m.d.Cookies != nil {
-		cfg.CookiesFile = m.d.Cookies.Path(id)
+		CookiesFile:       cookiesFile,
 	}
 	stop := func() bool { return false }
 	if m.d.JobTimeout > 0 {

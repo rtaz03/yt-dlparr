@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rtaz03/yt-dlparr/internal/cookies"
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
 const sentinel = "SENTINEL-c00k1e-value"
@@ -82,7 +83,8 @@ func TestJarWrite(t *testing.T) {
 	jar := cookies.Jar{Dir: filepath.Join(t.TempDir(), "data", "cookies")}
 	require.NoError(t, jar.Write("job-1", entry("SID")))
 
-	path := jar.Path("job-1")
+	path, err := jar.Path("job-1")
+	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(jar.Dir, "job-1.txt"), path)
 	b, err := os.ReadFile(path) //nolint:gosec // test paths come from t.TempDir
 	require.NoError(t, err)
@@ -105,7 +107,9 @@ func TestJarWriteRefusesExistingFile(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, os.ErrExist)
 	assert.NotContains(t, err.Error(), sentinel)
-	b, err := os.ReadFile(jar.Path("job-1"))
+	path, err := jar.Path("job-1")
+	require.NoError(t, err)
+	b, err := os.ReadFile(path) //nolint:gosec // test paths come from t.TempDir
 	require.NoError(t, err)
 	assert.Equal(t, "first", string(b))
 }
@@ -116,6 +120,9 @@ func TestJarRejectsBadJobIDs(t *testing.T) {
 	for _, id := range []string{"", ".", "..", "../escape", "a/b", `a\b`} {
 		require.Error(t, jar.Write(id, "x"), "%q", id)
 		require.Error(t, jar.Remove(id), "%q", id)
+		path, err := jar.Path(id)
+		require.ErrorIs(t, err, pathsafe.ErrUnsafeName, "%q", id)
+		assert.Empty(t, path)
 	}
 	_, err := os.Stat(filepath.Join(base, "escape.txt"))
 	assert.ErrorIs(t, err, os.ErrNotExist)
@@ -125,7 +132,9 @@ func TestJarRemove(t *testing.T) {
 	jar := cookies.Jar{Dir: filepath.Join(t.TempDir(), "cookies")}
 	require.NoError(t, jar.Write("job-1", "x"))
 	require.NoError(t, jar.Remove("job-1"))
-	_, err := os.Stat(jar.Path("job-1"))
+	path, err := jar.Path("job-1")
+	require.NoError(t, err)
+	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist)
 	assert.NoError(t, jar.Remove("job-1"))
 	assert.NoError(t, cookies.Jar{Dir: filepath.Join(t.TempDir(), "absent")}.Remove("job-2"))
