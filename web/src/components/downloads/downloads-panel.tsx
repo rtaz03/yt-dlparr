@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { InboxIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useEventCallback, useMediaQuery } from "usehooks-ts";
 import type { Job, JobState } from "@/api/client.ts";
@@ -109,7 +109,11 @@ function PanelBody({
         ))}
       </ul>
       {empty && (
-        <div className="px-5 pb-5 text-sm">
+        <div className="flex flex-col items-center px-5 pt-6 pb-5 text-center text-sm">
+          <InboxIcon
+            className="mb-3 size-10 text-muted-foreground"
+            aria-hidden="true"
+          />
           <p className="font-medium">No downloads yet.</p>
           <p className="text-muted-foreground">
             Paste a link and press Download. Jobs show up here.

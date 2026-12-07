@@ -177,6 +177,18 @@ describe("DownloadsPanel", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows an empty-state icon hidden from assistive tech above its text", async () => {
+    await mount([]);
+    const empty = screen.getByText("No downloads yet.").parentElement;
+    expect(empty).toHaveTextContent(
+      "No downloads yet.Paste a link and press Download. Jobs show up here.",
+    );
+    const icon = empty?.querySelector("svg");
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveClass("size-10", "text-muted-foreground");
+  });
+
   it("counts running and queued jobs under the heading", async () => {
     await mount([running, queued]);
     expect(await screen.findByText("1 running · 1 queued")).toBeVisible();
