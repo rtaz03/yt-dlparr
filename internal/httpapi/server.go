@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -58,6 +59,11 @@ type Deps struct {
 	FileWriteWindow time.Duration
 }
 
+var (
+	errNoClock = errors.New("httpapi: Deps.Now is required")
+	errNoPing  = errors.New("httpapi: Deps.Ping must be positive")
+)
+
 type server struct {
 	api.ServerInterface
 	jobs       JobService
@@ -83,7 +89,10 @@ func New(d Deps) http.Handler {
 		d.NewTicker = realTicker
 	}
 	if d.Now == nil {
-		d.Now = func() time.Time { return time.Time{} }
+		panic(errNoClock)
+	}
+	if d.Ping <= 0 {
+		panic(errNoPing)
 	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
