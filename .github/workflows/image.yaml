@@ -23,7 +23,6 @@ env:
     type=semver,pattern={{version}}
     type=semver,pattern={{major}}.{{minor}}
     type=edge,branch=main
-    type=sha
   META_FLAVOR: |
     latest=auto
 
