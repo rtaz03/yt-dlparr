@@ -2,11 +2,20 @@
 // messages for the fields the spec's zod schema checks, worded as the server
 // words them, and, for a set of invalid fields, the Advanced tab to open,
 // what takes focus and whether the form-level message shows. Pure, so the
-// form only applies the answer.
+// form only applies the answer. lazyResolver checks the form's values with
+// that schema for react-hook-form, loading it on the first validation.
 
+import type { FieldErrors, FieldPath, Resolver } from "react-hook-form";
 import type { CreateJobRequest } from "@/api/gen/api.schemas.ts";
 import type { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
-import { type AdvancedTab, type FormState, visibleTabs } from "./options.ts";
+import {
+  type AdvancedTab,
+  buildRequest,
+  defaultFormState,
+  type FormState,
+  type SaveFolders,
+  visibleTabs,
+} from "./options.ts";
 
 /** The spec's request schema, loaded on demand so zod stays out of the main bundle. */
 export type RequestSchema = Pick<typeof CreateJobBody, "safeParse">;
@@ -114,4 +123,85 @@ export function routeErrors(
     route.formError = serverMessage;
   }
   return route;
+}
+
+/** The download form's values: the URL and one field per Options field. */
+export type FormValues = FormState & { url: string };
+
+/** What the request needs beyond the form's values. */
+export type ResolverContext = {
+  saveFolders: SaveFolders | undefined;
+  /** The saved cookies' text; it never becomes a form value. */
+  cookies: string | undefined;
+};
+
+type ErrorPath = FieldPath<FormValues> | `root.${string}`;
+
+const valueNames: ReadonlySet<string> = new Set([
+  "url",
+  ...Object.keys(defaultFormState()),
+]);
+
+function isValueName(name: string): name is FieldPath<FormValues> {
+  return valueNames.has(name);
+}
+
+/**
+ * Where a request field's error lives in react-hook-form: on the field, or
+ * under root for a field that isn't a form value (cookies, or a server
+ * field the form doesn't know).
+ */
+export function errorPath(name: string): ErrorPath {
+  return isValueName(name) ? name : `root.${name}`;
+}
+
+/** The messages of react-hook-form's errors, keyed by JSON name. */
+export function fieldMessages(
+  errors: FieldErrors<FormValues>,
+): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const [name, error] of Object.entries(errors)) {
+    if (name === "root") continue;
+    if (typeof error?.message === "string") fields[name] = error.message;
+  }
+  for (const [name, error] of Object.entries(errors.root ?? {})) {
+    if (typeof error === "object" && typeof error.message === "string") {
+      fields[name] = error.message;
+    }
+  }
+  return fields;
+}
+
+function formState({ url: _, ...state }: FormValues): FormState {
+  return state;
+}
+
+/**
+ * A react-hook-form resolver that checks the request the values make with
+ * the spec's zod schema, loaded on the first validation so zod stays out of
+ * the main bundle.
+ */
+export function lazyResolver(
+  load: () => Promise<RequestSchema>,
+): Resolver<FormValues, ResolverContext> {
+  return async (values, context) => {
+    const req = buildRequest(
+      values.url,
+      formState(values),
+      context?.saveFolders,
+      context?.cookies,
+    );
+    const fields = localFieldErrors(req, await load());
+    const names = Object.keys(fields);
+    if (names.length === 0) return { values, errors: {} };
+    const errors: FieldErrors<FormValues> = {};
+    const root: Record<string, { type: string; message: string }> = {};
+    for (const [name, message] of Object.entries(fields)) {
+      const error = { type: "validate", message };
+      if (isValueName(name)) Object.assign(errors, { [name]: error });
+      else root[name] = error;
+    }
+    if (Object.keys(root).length > 0) errors.root = root;
+    return { values: {}, errors };
+  };
 }

@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import type { ResolverOptions } from "react-hook-form";
+import { describe, expect, it, vi } from "vitest";
 import { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
-import { localFieldErrors, routeErrors } from "./form-errors.ts";
+import {
+  type FormValues,
+  fieldMessages,
+  lazyResolver,
+  localFieldErrors,
+  routeErrors,
+} from "./form-errors.ts";
 import { buildRequest, defaultFormState, type FormState } from "./options.ts";
 
 const folders = { video: "/media/video", audio: "/media/music" };
@@ -95,5 +102,71 @@ describe("routeErrors", () => {
     expect(routeErrors({}, state(), "The queue is full.")).toEqual({
       formError: "The queue is full.",
     });
+  });
+});
+
+describe("lazyResolver", () => {
+  const options: ResolverOptions<FormValues> = {
+    fields: {},
+    shouldUseNativeValidation: false,
+  };
+  const context = { saveFolders: folders, cookies: undefined };
+
+  function values(url: string, patch: Partial<FormState> = {}): FormValues {
+    return { ...state(patch), url };
+  }
+
+  it("loads the schema on the first validation, not before", async () => {
+    const load = vi.fn(async () => CreateJobBody);
+    const resolve = lazyResolver(load);
+    expect(load).not.toHaveBeenCalled();
+    await resolve(values("https://example.com/watch?v=1"), context, options);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("passes valid values through", async () => {
+    const resolve = lazyResolver(async () => CreateJobBody);
+    const valid = values("https://example.com/watch?v=1");
+    expect(await resolve(valid, context, options)).toEqual({
+      values: valid,
+      errors: {},
+    });
+  });
+
+  it("keys errors by field, worded as the server words them", async () => {
+    const resolve = lazyResolver(async () => CreateJobBody);
+    const result = await resolve(
+      values("", { subtitles: true, subtitleLangs: "English" }),
+      context,
+      options,
+    );
+    expect(result.values).toEqual({});
+    expect(fieldMessages(result.errors)).toEqual({
+      url: "Enter a video URL.",
+      subtitleLangs:
+        "Use all, or up to 10 comma-separated language codes such as en or pt-BR.",
+    });
+  });
+
+  it("puts errors for fields outside the form's values under root", async () => {
+    const resolve = lazyResolver(async () => CreateJobBody);
+    const result = await resolve(
+      values("https://example.com/watch?v=1", { useCookies: true }),
+      { saveFolders: folders, cookies: "a\0b" },
+      options,
+    );
+    expect(result.errors.root?.cookies?.message).toEqual(expect.any(String));
+    expect(Object.keys(fieldMessages(result.errors))).toEqual(["cookies"]);
+  });
+});
+
+describe("fieldMessages", () => {
+  it("flattens field and root errors into messages by JSON name", () => {
+    expect(
+      fieldMessages({
+        url: { type: "server", message: "Bad URL." },
+        root: { cookies: { type: "server", message: "Bad cookies." } },
+      }),
+    ).toEqual({ url: "Bad URL.", cookies: "Bad cookies." });
   });
 });
