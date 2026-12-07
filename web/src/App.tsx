@@ -26,7 +26,11 @@ import { useLoadOnce } from "@/lib/use-load-once.ts";
 // or the form: ShellHeader reads the active count for the header's button
 // and the tab title ("(2) yt-dlparr"). When the docked panel closes with
 // focus inside it, focus returns to the header's Downloads button (the
-// narrow Sheet's dialog does that itself).
+// narrow Sheet's dialog does that itself). The first download the server
+// accepts in a page load opens a closed panel, once, so a user who then
+// closes it keeps it closed. The docked panel takes no focus, so the next
+// URL can be pasted; the narrow Sheet takes focus as a dialog does, and when
+// it was opened this way its close returns focus to the URL field.
 
 const appName = "yt-dlparr";
 
@@ -45,7 +49,29 @@ function Shell() {
   const [panelOpen, setPanelOpen] = useState(false);
   const downloadsButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
-  const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
+  const autoOpened = useRef(false);
+  const focusOnClose = useRef<HTMLElement | null>(null);
+  const togglePanel = useCallback(() => {
+    focusOnClose.current = null;
+    setPanelOpen((o) => !o);
+  }, []);
+  const onQueued = useCallback(
+    (urlField: HTMLInputElement | null) => {
+      if (autoOpened.current) return;
+      autoOpened.current = true;
+      if (panelOpen) return;
+      focusOnClose.current = urlField;
+      setPanelOpen(true);
+    },
+    [panelOpen],
+  );
+  const onCloseAutoFocus = useCallback((e: Event) => {
+    const target = focusOnClose.current;
+    focusOnClose.current = null;
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
+  }, []);
   // The header leaves the versions out until /api/info answers, or when it
   // fails.
   const versions = useMemo<Versions | undefined>(
@@ -78,7 +104,7 @@ function Shell() {
           <HealthBanner />
           <main className="flex flex-1 flex-col items-center justify-center px-4 pt-6 pb-20 md:px-6 md:pt-10">
             <div className="w-full max-w-[680px]">
-              <DownloadForm saveFolders={saveFolders} />
+              <DownloadForm saveFolders={saveFolders} onQueued={onQueued} />
             </div>
           </main>
           <YtDlpAge version={info?.tools.ytDlp} now={today} />
@@ -88,6 +114,7 @@ function Shell() {
           open={panelOpen}
           onOpenChange={setPanelOpen}
           saveFolders={saveFolders}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       </div>
       <Toaster />

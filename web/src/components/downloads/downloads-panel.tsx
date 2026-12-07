@@ -27,6 +27,8 @@ export type DownloadsPanelProps = {
   onOpenChange: (open: boolean) => void;
   /** From /api/info, to show where a file was saved. */
   saveFolders?: SaveFolders;
+  /** Where the narrow Sheet sends focus as it closes; Radix's default otherwise. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 function noop() {}
@@ -177,6 +179,7 @@ export function DownloadsPanel({
   open,
   onOpenChange,
   saveFolders,
+  onCloseAutoFocus,
 }: DownloadsPanelProps) {
   const wide = useMediaQuery(wideQuery);
   const headingId = useId();
@@ -189,6 +192,7 @@ export function DownloadsPanel({
           id={id}
           side="right"
           showCloseButton={false}
+          onCloseAutoFocus={onCloseAutoFocus}
           className="gap-0 border-l bg-card p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[420px]"
         >
           <PanelHeader

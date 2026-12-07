@@ -503,6 +503,33 @@ test("form: submitting", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+// The first download the server accepts opens the closed panel. Docked, it
+// leaves focus in the URL field for the next link; as a Sheet, it takes
+// focus as a dialog does.
+test("after first submit", async ({ page }) => {
+  await mockJobs(page, []);
+  await page.route("/api/jobs", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 201, json: baseJob })
+      : route.fallback(),
+  );
+  await check(page, "after-first-submit", async (p) => {
+    const url = p.getByLabel("Video URL");
+    await url.fill(baseJob.url);
+    await url.press("Enter");
+    await expect(
+      p.getByRole("heading", { level: 2, name: "Downloads" }),
+    ).toBeVisible();
+    await expect(p.getByRole("article")).toHaveCount(1);
+    if ((p.viewportSize()?.width ?? 0) >= 1024) {
+      await expect(url).toBeFocused();
+    } else {
+      await expect(p.getByRole("dialog", { name: "Downloads" })).toBeVisible();
+    }
+    await settled(p);
+  });
+});
+
 test("form: empty submit lines the URL error up with its label", async ({
   page,
 }) => {

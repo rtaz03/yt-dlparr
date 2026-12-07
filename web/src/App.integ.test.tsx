@@ -391,3 +391,116 @@ describe("App title", () => {
     expect(document.title).toBe("yt-dlparr");
   });
 });
+
+describe("Downloads panel on the first download", () => {
+  const panelHeading = { level: 2, name: "Downloads" } as const;
+
+  function setNarrow() {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+  }
+
+  async function pasteAndPress(url: string) {
+    const input = screen.getByLabelText("Video URL");
+    input.focus();
+    fireEvent.change(input, { target: { value: url } });
+    await act(async () => {
+      fireEvent.submit(input.closest("form") as HTMLFormElement);
+    });
+    await tick(0);
+  }
+
+  async function closePanel() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close downloads" }));
+    });
+    await tick(0);
+  }
+
+  beforeEach(() => {
+    server.use(
+      getListJobsMockHandler([]),
+      getCreateJobMockHandler(job({ state: "queued" })),
+    );
+  });
+
+  it("opens the closed panel and leaves focus in the URL field", async () => {
+    render(<App />);
+    await tick(0);
+    expect(screen.queryByRole("heading", panelHeading)).not.toBeInTheDocument();
+
+    await pasteAndPress(faker.internet.url());
+
+    expect(screen.getByRole("heading", panelHeading)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Downloads/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByLabelText("Video URL")).toHaveFocus();
+  });
+
+  it("doesn't reopen it after the user closed it", async () => {
+    render(<App />);
+    await tick(0);
+    await pasteAndPress(faker.internet.url());
+    await closePanel();
+
+    await pasteAndPress(faker.internet.url());
+
+    expect(screen.queryByRole("heading", panelHeading)).not.toBeInTheDocument();
+  });
+
+  it.each([400, 429, 507, 503])(
+    "doesn't open it when the server answers %i",
+    async (status) => {
+      server.use(
+        http.post("*/api/jobs", () =>
+          problem(status, { detail: faker.lorem.sentence() }),
+        ),
+      );
+      render(<App />);
+      await tick(0);
+
+      await pasteAndPress(faker.internet.url());
+
+      expect(
+        screen.queryByRole("heading", panelHeading),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps an open panel open", async () => {
+    render(<App />);
+    await tick(0);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Downloads" }));
+    });
+
+    await pasteAndPress(faker.internet.url());
+
+    expect(screen.getByRole("heading", panelHeading)).toBeInTheDocument();
+  });
+
+  it("returns focus to the URL field when the narrow Sheet closes", async () => {
+    setNarrow();
+    render(<App />);
+    await tick(0);
+    await submit(faker.internet.url());
+    await tick(0);
+    expect(
+      screen.getByRole("dialog", { name: "Downloads" }),
+    ).toBeInTheDocument();
+
+    await closePanel();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Video URL")).toHaveFocus();
+  });
+});

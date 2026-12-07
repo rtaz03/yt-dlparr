@@ -91,11 +91,13 @@ import {
 // and the server's; routeErrors decides which tab opens and what takes
 // focus, since a field in the closed Advanced options isn't mounted. It
 // submits through useJobActions(); the Downloads panel shows the job from
-// there on.
+// there on, and onQueued tells the shell the server took it.
 
 export type DownloadFormProps = {
   /** From /api/info; undefined until it answers. */
   saveFolders?: SaveFolders;
+  /** Called after the server accepts a job, with the URL field. */
+  onQueued?: (urlField: HTMLInputElement | null) => void;
 };
 
 const defaultAudioQuality = "default";
@@ -149,7 +151,7 @@ function focusFirstInvalid(root: HTMLElement) {
   target?.focus();
 }
 
-export function DownloadForm({ saveFolders }: DownloadFormProps) {
+export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const { submit, signInRequest } = useJobActions();
   const inputId = useId();
   const urlErrorId = useId();
@@ -279,6 +281,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
           buildRequest(values.url, values, saveFolders, cookies?.text),
         );
         setValue("url", "");
+        onQueued?.(urlRef.current);
       } catch (err) {
         showFailure(err);
       } finally {
