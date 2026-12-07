@@ -1,6 +1,8 @@
 package ytdlp
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -86,4 +88,47 @@ func TestParseLine(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func FuzzParseLine(f *testing.F) {
+	for _, seed := range []string{
+		`YTDLPARR_P {"status":"downloading","downloaded":1024,"total":4096,"estimate":4100.5,"speed":512.25,"eta":6,"frag":2,"frags":9,"format":"251"}`,
+		`YTDLPARR_P {"frag":1e300,"frags":-3.6}`,
+		`YTDLPARR_P {"status":null}` + "\r",
+		`YTDLPARR_P []`,
+		`YTDLPARR_PP {"status":"started","pp":"ExtractAudio"}`,
+		`YTDLPARR_PP "started"`,
+		`YTDLPARR_F "/staging/Title [x].mp3"`,
+		`YTDLPARR_F ""`,
+		`YTDLPARR_F null`,
+		`[download] 50.0% of 4.00MiB`,
+		`ERROR: [youtube] x: This video is unavailable`,
+		"",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, line string) {
+		ev, ok := ParseLine(line)
+		require.Equal(t, ok, ev != nil, "an event comes with ok and only with ok")
+		if !strings.HasPrefix(line, "YTDLPARR_") {
+			require.False(t, ok, "only tagged lines are events")
+		}
+		if !strings.HasSuffix(line, "\r") {
+			again, againOK := ParseLine(line + "\r")
+			require.Equal(t, ok, againOK, "a trailing carriage return changes nothing")
+			require.Equal(t, ev, again)
+		}
+		switch ev := ev.(type) {
+		case FileEvent:
+			require.NotEmpty(t, ev.Path)
+		case ProgressEvent:
+			for _, n := range []*int{ev.Frag, ev.Frags} {
+				if n != nil {
+					require.LessOrEqual(t, *n, math.MaxInt32)
+					require.GreaterOrEqual(t, *n, -math.MaxInt32)
+				}
+			}
+		case PostprocessEvent, nil:
+		}
+	})
 }
