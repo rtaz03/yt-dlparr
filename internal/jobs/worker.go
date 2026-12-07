@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ const (
 	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
 	errNoFile        ytdlp.UserError = "yt-dlp finished without a file."
 	errTimedOut      ytdlp.UserError = "The download timed out."
+	errSaveShutdown  ytdlp.UserError = "Shutdown interrupted saving the file. Retry the download."
 )
 
 func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event)) ytdlp.Result) {
@@ -148,7 +150,11 @@ func (m *Manager) collect(id string, rec Record, dir, staged string) (File, Erro
 	if !m.enterSaving(id) {
 		return File{}, "", "", true
 	}
-	saved, err := m.d.Publisher.Publish(staged, dir, m.saveDir(rec.Kind))
+	saved, err := m.d.Publisher.Publish(m.ctx, staged, dir, m.saveDir(rec.Kind))
+	if err != nil && m.ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		return File{}, ErrorCodeInterrupted, errSaveShutdown, false
+	}
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		return File{}, ErrorCodeStorage, errStorage, false

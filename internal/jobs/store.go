@@ -33,5 +33,5 @@ type CookieJar interface {
 }
 
 type Publisher interface {
-	Publish(staged, stagingDir, saveDir string) (string, error)
+	Publish(ctx context.Context, staged, stagingDir, saveDir string) (string, error)
 }

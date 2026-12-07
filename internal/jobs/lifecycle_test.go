@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,10 +156,36 @@ type gatedPublisher struct {
 	release chan struct{}
 }
 
-func (p *gatedPublisher) Publish(staged, dir, saveDir string) (string, error) {
+func (p *gatedPublisher) Publish(ctx context.Context, staged, dir, saveDir string) (string, error) {
 	p.entered <- struct{}{}
 	<-p.release
-	return p.fakePublisher.Publish(staged, dir, saveDir)
+	return p.fakePublisher.Publish(ctx, staged, dir, saveDir)
+}
+
+type copyingPublisher struct {
+	entered chan struct{}
+}
+
+func (p *copyingPublisher) Publish(ctx context.Context, _, _, _ string) (string, error) {
+	close(p.entered)
+	<-ctx.Done()
+	return "", fmt.Errorf("publish: %w", ctx.Err())
+}
+
+func TestShutdownStopsACopyAndFailsTheJob(t *testing.T) {
+	pub := &copyingPublisher{entered: make(chan struct{})}
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Publisher = pub })
+	id := h.create(t, audioOptions()).ID
+	<-pub.entered
+
+	require.NoError(t, h.m.Shutdown(t.Context()), "the copy stops instead of outliving the shutdown")
+	j, err := h.m.Get(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StateFailed, j.State, "a requeue would download again, so the job fails as a crash while saving would")
+	assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode)
+	assert.Equal(t, "Shutdown interrupted saving the file. Retry the download.", j.Error)
+	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "running/saving", "failed"}, h.store.of(id))
+	assert.FileExists(t, filepath.Join(h.dataDir, "staging", id, stagedName), "the staged file stays until the job expires")
 }
 
 func TestCancelWhileSavingWaitsForThePublish(t *testing.T) {

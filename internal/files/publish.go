@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -24,13 +25,19 @@ const tempSuffix = ".yt-dlparr-tmp"
 
 const maxTempPrefix = 200
 
+const defaultCopyChunk = 8 << 20
+
 type Publisher struct {
-	DataDir string
-	Link    func(oldname, newname string) error
-	SyncDir func(dir string) error
+	DataDir   string
+	Link      func(oldname, newname string) error
+	SyncDir   func(dir string) error
+	CopyChunk int64
 }
 
-func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
+func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir string) (string, error) {
+	if p.CopyChunk <= 0 {
+		p.CopyChunk = defaultCopyChunk
+	}
 	if p.Link == nil {
 		p.Link = os.Link
 	}
@@ -82,7 +89,7 @@ func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := p.viaTemp(src, destDir, name)
+			final, err := p.viaTemp(ctx, src, destDir, name)
 			if err != nil {
 				return "", fmt.Errorf("publish: %w", err)
 			}
@@ -94,8 +101,8 @@ func (p Publisher) Publish(staged, stagingDir, saveDir string) (string, error) {
 	return "", fmt.Errorf("publish: %s: %w", rel, ErrNoFreeName)
 }
 
-func (p Publisher) viaTemp(src, destDir, name string) (string, error) {
-	tmp, err := copyToTemp(src, destDir, name)
+func (p Publisher) viaTemp(ctx context.Context, src, destDir, name string) (string, error) {
+	tmp, err := copyToTemp(ctx, src, destDir, name, p.CopyChunk)
 	if err != nil {
 		return "", err
 	}
@@ -141,7 +148,7 @@ func (p Publisher) viaTemp(src, destDir, name string) (string, error) {
 	return "", ErrNoFreeName
 }
 
-func copyToTemp(src, destDir, name string) (path string, err error) {
+func copyToTemp(ctx context.Context, src, destDir, name string, chunk int64) (path string, err error) {
 	in, err := os.Open(src) //nolint:gosec // src is contained in the staging folder
 	if err != nil {
 		return "", err
@@ -157,7 +164,7 @@ func copyToTemp(src, destDir, name string) (path string, err error) {
 			_ = os.Remove(out.Name())
 		}
 	}()
-	if _, err = io.Copy(out, in); err != nil {
+	if err = copyChunks(ctx, out, in, chunk); err != nil {
 		_ = out.Close()
 		return "", err
 	}
@@ -172,6 +179,21 @@ func copyToTemp(src, destDir, name string) (path string, err error) {
 		return "", err
 	}
 	return out.Name(), nil
+}
+
+func copyChunks(ctx context.Context, out io.Writer, in io.Reader, chunk int64) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, err := io.CopyN(out, in, chunk)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }
 
 func (p Publisher) finish(src, destDir string) {

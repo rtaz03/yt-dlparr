@@ -224,7 +224,7 @@ Each operation in `api/openapi.yaml` may carry `x-ytdlparr-policy`; omitted fiel
 }
 ```
 
-`files` is empty until the job completes and holds one entry in v1. `expiresAt` is `finishedAt + YTDLPARR_STAGING_TTL` once the job is terminal, else null. `savedPath` is relative to the save folder for the job's kind, or null when not saved. `error` is yt-dlp's error text verbatim (lines starting `ERROR:`, else the last 5 untagged lines), or a yt-dlparr message such as "The download timed out." Storage failures always read "Couldn't save the file. Check the server log for details." and the underlying error, which names server paths, goes only to the log. `errorCode` is null unless `failed`, then one of `ytdlp` (yt-dlp failed, or reported no file, a missing one, one outside staging or a second one), `timeout`, `storage` (the staging folder or the save folder failed), `interrupted` (crashed while saving, or the crash cap), `cookies-lost`; the UI keys its hints on it, never on `error` text. `startedAt` is the start of the current attempt and is cleared when the job is requeued. `attempts` (internal, not in the API) counts crash recoveries only. In yt-dlp's text, the job's staging folder path (and its symlink-resolved form) is replaced by `<staging>`.
+`files` is empty until the job completes and holds one entry in v1. `expiresAt` is `finishedAt + YTDLPARR_STAGING_TTL` once the job is terminal, else null. `savedPath` is relative to the save folder for the job's kind, or null when not saved. `error` is yt-dlp's error text verbatim (lines starting `ERROR:`, else the last 5 untagged lines), or a yt-dlparr message such as "The download timed out." Storage failures always read "Couldn't save the file. Check the server log for details." and the underlying error, which names server paths, goes only to the log. `errorCode` is null unless `failed`, then one of `ytdlp` (yt-dlp failed, or reported no file, a missing one, one outside staging or a second one), `timeout`, `storage` (the staging folder or the save folder failed), `interrupted` (crashed while saving, a shutdown stopped a copy to the save folder, or the crash cap), `cookies-lost`; the UI keys its hints on it, never on `error` text. `startedAt` is the start of the current attempt and is cleared when the job is requeued. `attempts` (internal, not in the API) counts crash recoveries only. In yt-dlp's text, the job's staging folder path (and its symlink-resolved form) is replaced by `<staging>`.
 
 States and transitions; anything else is a 409:
 
@@ -239,7 +239,7 @@ States and transitions; anything else is a 409:
 
 `phase` (running only): `downloading`, `postprocessing` (merge, extraction, SponsorBlock cuts or chapters, embedding), `saving` (publish). A progress line never moves `postprocessing` back to `downloading` unless its `pass` changes (stdout and stderr are read separately and can interleave).
 
-On SIGTERM: `/readyz` turns 503, stop accepting and dispatching jobs, signal every process group, SIGKILL after 5 s, move interrupted jobs back to `queued`, write a final snapshot, exit (within Docker's 10 s). The HTTP server keeps answering until the jobs have stopped, so probes see the 503, then drains; both steps share a 9 s budget. Startup is described in [Persistence](#persistence). Files in save folders are never touched except stray `.*.yt-dlparr-tmp` files.
+On SIGTERM: `/readyz` turns 503, stop accepting and dispatching jobs, signal every process group, SIGKILL after 5 s, move interrupted jobs back to `queued`, stop any copy to a save folder (step 2 of the [Publish algorithm](#publish-algorithm)) and fail its job (`errorCode: interrupted`, "Shutdown interrupted saving the file. Retry the download."; a requeue would download again, so it fails like a crash while saving), write a final snapshot, exit (within Docker's 10 s). The HTTP server keeps answering until the jobs have stopped, so probes see the 503, then drains; both steps share a 9 s budget. Startup is described in [Persistence](#persistence). Files in save folders are never touched except stray `.*.yt-dlparr-tmp` files.
 
 ### Progress
 
@@ -347,10 +347,10 @@ Verified for Phase 2 (2026-12-06): SponsorBlock removal works on audio-only jobs
 The destination is the save folder joined with the file's path relative to the staging folder, so template subfolders carry over (created `0755` after a containment check). The staged file must be a regular file inside the staging folder, and the staging folder itself must not be a symlink. Published files are `0644`; both modes are set explicitly, whatever the umask.
 
 1. `os.Link(staged, dest)`. Success: remove `staged`, done. `EEXIST`: next suffix (`Title (2).mp3`), retry. `EXDEV` (normal with separate Docker mounts), or links refused (`EPERM`, `ENOTSUP`, `EOPNOTSUPP`, `EMLINK`, `ENOSYS`): go to 2. Suffixes stop at `(999)`; past that the publish fails.
-2. Create `.<name>.<random>.yt-dlparr-tmp` in the destination folder with `O_CREATE|O_EXCL` (`os.CreateTemp`, so two jobs publishing the same name don't collide; `<name>` is cut to 200 bytes), copy, `fsync`.
+2. Create `.<name>.<random>.yt-dlparr-tmp` in the destination folder with `O_CREATE|O_EXCL` (`os.CreateTemp`, so two jobs publishing the same name don't collide; `<name>` is cut to 200 bytes), copy in 8 MiB chunks, checking the context before each so a shutdown stops it, then `fsync`.
 3. `os.Link(tmp, dest)`, incrementing the suffix on `EEXIST`. Then remove `tmp`, `fsync` the folder, remove `staged`.
 4. If the filesystem refuses hard links (some SMB and FUSE mounts), create `dest` with `O_EXCL` as a reservation (next suffix if taken) and `rename(tmp, dest)` over it.
-5. Any failure removes `tmp` and fails the job with the error; the staged file stays until the job is removed or expires.
+5. Any failure, a stopped copy included, removes `tmp` and fails the job with the error; the staged file stays until the job is removed or expires.
 
 Media servers only see complete files under final names, and nothing is overwritten.
 
