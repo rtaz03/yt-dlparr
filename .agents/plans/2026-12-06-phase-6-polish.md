@@ -138,7 +138,7 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Tests first**: argv golden with and without `embedMetadata`, video and audio; a fake-yt-dlp or recorded-fixture check is not needed since the values never reach our parser. Optional: an image-level smoke step that ffprobes `date=YYYY-MM-DD` on the `--full` download.
 
-**Order**: with T10 (small, touches argv only). Also in this batch: when the proxy is SOCKS, add the fixed  so live streams (which yt-dlp hands to FFmpeg, bypassing a SOCKS proxy) are refused with the user message "Live streams can't go through a SOCKS proxy." instead of leaking the real IP (coordinator decision, conservative; owner may relax).
+**Order**: with T10 (small, touches argv only). Also in this batch: when the proxy is SOCKS, add the fixed `--match-filter=!is_live` so live streams (which yt-dlp hands to FFmpeg, bypassing a SOCKS proxy) are refused with the user message "Live streams can't go through a SOCKS proxy." instead of leaking the real IP (coordinator decision, conservative; owner may relax).
 
 ### T13: Logging and observability audit
 
