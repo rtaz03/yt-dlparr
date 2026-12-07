@@ -125,6 +125,17 @@ func TestRefusalsAreLoggedWithTheirReason(t *testing.T) {
 	assert.Equal(t, "cross-origin", refused[0].Attrs[logattr.Reason])
 }
 
+func TestRefusedHostIsLoggedAtMost255Bytes(t *testing.T) {
+	h := newHarness(t, func(d *Deps) { d.AllowedHosts = []string{"nas.local"} })
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/jobs", nil)
+	r.Host = strings.Repeat("a", 254) + "é" + strings.Repeat("b", 1000)
+	h.do(r)
+
+	refused := h.logs.Find("request refused")
+	require.Len(t, refused, 1)
+	assert.Equal(t, strings.Repeat("a", 254), refused[0].Attrs[logattr.Host])
+}
+
 type panickingJobs struct{ *fakeJobs }
 
 func (panickingJobs) List(context.Context) []jobs.Job { panic("boom") }

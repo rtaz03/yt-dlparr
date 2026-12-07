@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
@@ -64,6 +65,19 @@ func crossOrigin(next http.Handler, log *slog.Logger) http.Handler {
 	return cop.Handler(next)
 }
 
+const maxLoggedHostBytes = 255
+
+func capHost(host string) string {
+	if len(host) <= maxLoggedHostBytes {
+		return host
+	}
+	cut := maxLoggedHostBytes
+	for cut > 0 && !utf8.RuneStart(host[cut]) {
+		cut--
+	}
+	return host[:cut]
+}
+
 func policyFor(pattern string) api.Policy {
 	if p, ok := api.Policies[pattern]; ok {
 		return p
@@ -77,7 +91,7 @@ func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChec
 		p := policyFor(pattern)
 
 		if !p.Probe && !hostAllowed(r.Host, allowedHosts) {
-			log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedHost), slog.String(logattr.Host, r.Host))
+			log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedHost), slog.String(logattr.Host, capHost(r.Host)))
 			writeProblem(w, r, http.StatusForbidden, errHostNotAllowed)
 			return
 		}
