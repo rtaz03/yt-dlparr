@@ -347,19 +347,15 @@ func TestCreateReturnsQueuedJob(t *testing.T) {
 
 	j := h.create(t, audioOptions())
 
-	assert.Equal(t, "job-1", j.ID, "the ID comes from Deps.NewID")
-	assert.Equal(t, jobs.StateQueued, j.State)
-	assert.Equal(t, testURL, j.URL)
-	assert.Equal(t, ytdlp.KindAudio, j.Kind)
-	assert.Nil(t, j.Phase)
-	assert.Nil(t, j.Progress)
-	assert.Nil(t, j.StartedAt)
-	assert.Nil(t, j.FinishedAt)
-	assert.Nil(t, j.ExpiresAt)
-	assert.Empty(t, j.Error)
-	assert.Empty(t, j.ErrorCode)
-	assert.NotNil(t, j.Files)
-	assert.Empty(t, j.Files)
+	assert.Equal(t, jobs.Job{
+		ID:        "job-1",
+		URL:       testURL,
+		Kind:      ytdlp.KindAudio,
+		Options:   j.Options,
+		State:     jobs.StateQueued,
+		CreatedAt: j.CreatedAt,
+		Files:     []jobs.File{},
+	}, j, "the ID comes from Deps.NewID")
 	assert.False(t, j.CreatedAt.IsZero())
 	require.NotNil(t, j.Options.SaveToServer, "defaults are applied")
 	assert.True(t, *j.Options.SaveToServer)
