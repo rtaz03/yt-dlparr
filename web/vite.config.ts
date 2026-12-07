@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import license, { type Dependency } from "rollup-plugin-license";
 import { defineConfig, type Plugin } from "vite";
 import { devNotices } from "./plugins/dev-notices.ts";
+import { keepGitkeep } from "./plugins/keep-gitkeep.ts";
 import { sonnerStyles } from "./plugins/sonner-styles.ts";
 import { noTestOnlyModules } from "./plugins/test-only-modules.ts";
 
@@ -96,6 +97,7 @@ export default defineConfig({
     devNotices(path.resolve(import.meta.dirname, outDir)),
     noTestOnlyModules(),
     sonnerStyles(),
+    keepGitkeep(path.resolve(import.meta.dirname, outDir)),
   ],
   resolve: {
     alias: {
