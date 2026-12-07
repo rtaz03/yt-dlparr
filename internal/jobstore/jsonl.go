@@ -18,8 +18,9 @@ import (
 )
 
 var (
-	ErrClosed    = errors.New("job store closed")
-	ErrInvalidID = errors.New("job ID is not a canonical lowercase UUID")
+	ErrClosed          = errors.New("job store closed")
+	ErrInvalidID       = errors.New("job ID is not a canonical lowercase UUID")
+	ErrLastWriteFailed = errors.New("last write failed")
 )
 
 type LoadReport struct {
@@ -38,6 +39,7 @@ type JSONL struct {
 	records map[string]jobs.Record
 	gen     uint64
 	closed  bool
+	lastErr error
 
 	wmu     sync.Mutex
 	written uint64
@@ -204,10 +206,23 @@ func (s *JSONL) flush(want uint64) error {
 	gen := s.gen
 	recs := s.snapshotLocked()
 	s.mu.Unlock()
-	if err := s.write(recs); err != nil {
+	err := s.write(recs)
+	s.mu.Lock()
+	s.lastErr = err
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	s.written = gen
+	return nil
+}
+
+func (s *JSONL) CheckWrites(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastErr != nil {
+		return ErrLastWriteFailed
+	}
 	return nil
 }
 

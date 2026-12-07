@@ -386,7 +386,7 @@ Media servers only see complete files under final names, and nothing is overwrit
   - A `running` record means a crash. If its phase was `saving`, it fails (`errorCode: interrupted`, "Interrupted while saving. Check the save folder.") instead of rerunning, so a file is never published twice. Otherwise `attempts` increments and it is requeued; the 3rd crash fails it (`errorCode: interrupted`, "Interrupted too many times."). Staging folders of requeued jobs are deleted, so they restart from the beginning.
   - A queued or requeued job with `useCookies` fails (`errorCode: cookies-lost`) with "Cookies aren't kept across restarts. Retry from the browser." (the browser's Retry sends them again).
   - Finished jobs keep their staged files until `expiresAt`.
-- **Failure.** If a `Put` or `Delete` can't be persisted, the store keeps the change in memory and returns the error; the manager logs it and keeps going, and `/readyz` reports `[-]job-store` (503) until a write succeeds.
+- **Failure.** If a `Put` or `Delete` can't be persisted, the store keeps the change in memory and returns the error; the manager logs it and keeps going, and `/readyz` reports `[-]job-store` (503) until a write succeeds. `JSONL` records each rewrite's result under its write lock (`CheckWrites`), so the check follows the newest rewrite whatever order callers return in.
 
 ### Browser history
 

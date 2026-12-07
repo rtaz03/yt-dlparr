@@ -150,12 +150,11 @@ func jarFor(cfg config.Config) cookies.Jar {
 func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, store *jobstore.JSONL) int {
 	var started, stopping atomic.Bool
 	staging := filepath.Join(cfg.DataDir, "staging")
-	tracked := &trackedStore{store: store}
 	manager, err := jobs.New(ctx, jobs.Deps{
 		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv), Log: e.Log},
 		Stager:            files.Staging{Root: staging},
 		Publisher:         files.Publisher{DataDir: cfg.DataDir},
-		Store:             tracked,
+		Store:             store,
 		Cookies:           jarFor(cfg),
 		FreeSpace:         files.FreeSpace,
 		DataDir:           cfg.DataDir,
@@ -206,7 +205,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 			{Name: "startup", Check: func(context.Context) error { return unless(started.Load(), errStarting) }},
 			{Name: "shutdown", Check: func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }},
 			{Name: "folders", Check: folders.check},
-			{Name: "job-store", Check: tracked.check},
+			{Name: "job-store", Check: store.CheckWrites},
 		},
 		Logger: e.Log,
 		Now:    time.Now,

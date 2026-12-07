@@ -412,3 +412,66 @@ func TestJSONLFailedWriteReportsTheTempCleanupError(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONLCheckWritesReportsTheNewestRewrite(t *testing.T) {
+	ctx := t.Context()
+	boom := errors.New("disk full at /secret/path")
+	inRename, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	s, err := Open(storePath(t), withRename(func(oldpath, newpath string) error {
+		if calls.Add(1) == 1 {
+			close(inRename)
+			<-release
+			return boom
+		}
+		return os.Rename(oldpath, newpath)
+	}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	require.NoError(t, s.CheckWrites(ctx))
+
+	results := make(chan error, 2)
+	secondDone := make(chan struct{})
+	go func() {
+		err := s.Put(ctx, jobstoretest.FullRecord(idA, base))
+		<-secondDone
+		results <- err
+	}()
+	<-inRename
+	go func() {
+		defer close(secondDone)
+		results <- s.Put(ctx, jobstoretest.FullRecord(idB, base))
+	}()
+	require.Eventually(t, func() bool { return s.generation() == 2 }, time.Second, time.Millisecond)
+	close(release)
+
+	require.NoError(t, <-results, "the second rewrite succeeds")
+	require.ErrorIs(t, <-results, boom, "the first rewrite's failure reaches its caller last")
+	require.NoError(t, s.CheckWrites(ctx), "a failure that returns late never hides a newer success")
+}
+
+func TestJSONLCheckWritesReportsALaterFailure(t *testing.T) {
+	ctx := t.Context()
+	var fail atomic.Bool
+	s, err := Open(storePath(t), withRename(func(oldpath, newpath string) error {
+		if fail.Load() {
+			return errors.New("rename failed at /secret/path")
+		}
+		return os.Rename(oldpath, newpath)
+	}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idA, base)))
+	require.NoError(t, s.CheckWrites(ctx))
+
+	fail.Store(true)
+	require.Error(t, s.Delete(ctx, idA))
+	err = s.CheckWrites(ctx)
+	require.ErrorIs(t, err, ErrLastWriteFailed)
+	assert.NotContains(t, err.Error(), "/secret/path", "the readiness reason never names a path")
+
+	fail.Store(false)
+	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idB, base)))
+	require.NoError(t, s.CheckWrites(ctx))
+}
