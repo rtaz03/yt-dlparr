@@ -265,7 +265,7 @@ describe("DownloadsPanel", () => {
     ).toBeVisible();
     expect(within(c).getByText("Audio · MP3 · 61.2 MB")).toBeVisible();
     const link = within(c).getByRole("link", {
-      name: "Download Rainy Window [x7].mp3",
+      name: /^Download Rainy Window \[x7\].mp3/,
     });
     expect(link).toHaveAttribute("href", "/api/jobs/done/files/file-9");
   });

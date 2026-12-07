@@ -98,16 +98,38 @@ describe("Download all", () => {
     await mount([doneJob({ files: [mainFile] })]);
     const card = await screen.findByRole("article");
     expect(
-      within(card).queryByRole("button", { name: "Download all" }),
+      within(card).queryByRole("button", { name: /^Download all/ }),
     ).not.toBeInTheDocument();
     expect(within(card).queryByText(/^Files/)).not.toBeInTheDocument();
+  });
+
+  it("names the job and file count, and warns about the browser prompt", async () => {
+    await mount([doneJob()]);
+    const card = await screen.findByRole("article");
+    expect(
+      within(card).getByRole("button", {
+        name: "Download all 2 files of Clip [abc]",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("link", {
+        name: "Download Clip [abc].mkv from Clip [abc]",
+      }),
+    ).toBeInTheDocument();
+    await userEvent.click(within(card).getByText("Files (2)"));
+    expect(
+      within(card).getByText(
+        "Your browser may ask to allow several downloads.",
+        { exact: false },
+      ),
+    ).toBeVisible();
   });
 
   it("starts every file from one click, main first", async () => {
     await mount([doneJob({ files: [nfoFile, mainFile] })]);
     const card = await screen.findByRole("article");
     await userEvent.click(
-      within(card).getByRole("button", { name: "Download all" }),
+      within(card).getByRole("button", { name: /^Download all/ }),
     );
     expect(clicks).toEqual([
       { href: "/api/jobs/j1/files/file-main", download: "Clip [abc].mkv" },
@@ -133,7 +155,7 @@ describe("per-file list", () => {
     expect(video).toHaveAttribute("href", "/api/jobs/j1/files/file-main");
     expect(video).toHaveAttribute("download", "Clip [abc].mkv");
     const nfo = within(card).getByRole("link", {
-      name: "Clip [abc].nfo",
+      name: "Clip [abc].nfo, metadata for Jellyfin",
     });
     expect(nfo).toHaveAttribute("href", "/api/jobs/j1/files/file-nfo");
     expect(nfo).toHaveAttribute("download", "Clip [abc].nfo");
@@ -157,7 +179,7 @@ describe("per-file list", () => {
     const card = await screen.findByRole("article");
     await userEvent.click(within(card).getByText("Files (2)"));
     const help =
-      "Keep the files together with the same names so Jellyfin can pair them.";
+      "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads.";
     expect(within(card).getByText(help)).toBeVisible();
     expect(help.split(" ").length).toBeLessThanOrEqual(25);
   });
@@ -168,7 +190,7 @@ describe("per-file list", () => {
     const user = userEvent.setup();
     await user.click(within(card).getByText("Files (2)"));
     within(card).getByRole("link", { name: "Clip [abc].mkv" });
-    const first = within(card).getByRole("button", { name: "Download all" });
+    const first = within(card).getByRole("button", { name: /^Download all/ });
     first.focus();
     await user.tab();
     expect(within(card).getByRole("button", { name: "Remove" })).toHaveFocus();
@@ -180,7 +202,9 @@ describe("per-file list", () => {
     ).toHaveFocus();
     await user.tab();
     expect(
-      within(card).getByRole("link", { name: "Clip [abc].nfo" }),
+      within(card).getByRole("link", {
+        name: "Clip [abc].nfo, metadata for Jellyfin",
+      }),
     ).toHaveFocus();
   });
 });

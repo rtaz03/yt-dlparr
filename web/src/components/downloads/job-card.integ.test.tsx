@@ -138,7 +138,9 @@ describe("job card metadata", () => {
     await mount([{ ...done, meta: { title: "Rain on a window" } }]);
     const c = await screen.findByRole("article", { name: "Rain on a window" });
     expect(
-      within(c).getByRole("link", { name: "Download Rainy Window [x7].mp3" }),
+      within(c).getByRole("link", {
+        name: /^Download Rainy Window \[x7\].mp3/,
+      }),
     ).toBeVisible();
     expect(within(c).queryByText("Rainy Window [x7]")).not.toBeInTheDocument();
   });
