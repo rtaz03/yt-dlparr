@@ -338,6 +338,40 @@ describe("DownloadsPanel", () => {
     ).toBeVisible();
   });
 
+  it("links a failed job's heading to its original page in a new tab", async () => {
+    await mount([failed]);
+    const c = await screen.findByRole("article", {
+      name: "example.com/watch/private-clip",
+    });
+    const link = within(c).getByRole("link", {
+      name: "example.com/watch/private-clip, opens on example.com",
+    });
+    expect(link).toHaveAttribute("href", failed.url);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(link.closest("button, [role=button]")).toBeNull();
+  });
+
+  it("shows a history record's heading as plain text when its URL isn't http", async () => {
+    await recordJob(
+      job({
+        id: "odd",
+        url: "javascript:alert(1)",
+        state: "completed",
+        createdAt: "2026-12-06T12:00:00Z",
+        files: [],
+      }),
+    );
+    await mount([]);
+    const c = await screen.findByRole("article", {
+      name: "javascript:alert(1)",
+    });
+    expect(within(c).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(c).getByText("javascript:alert(1)")).toBeVisible();
+  });
+
   it("clears the history", async () => {
     await recordJob(
       job({ id: "old", url: "https://example.com/gone", files: [] }),
