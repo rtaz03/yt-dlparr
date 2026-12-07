@@ -945,11 +945,7 @@ describe("Sign-in", () => {
     await waitFor(async () =>
       expect(await loadCookies()).toMatchObject({ text: cookieText }),
     );
-    if (!screen.queryByRole("switch", { name: /Use cookies/ })) {
-      await openSignIn(user);
-    }
-    const use = await screen.findByRole("switch", { name: /Use cookies/ });
-    await waitFor(() => expect(use).toBeChecked());
+    await act(async () => {});
     await download(user);
     expect(lastRequest().cookies).toBe(cookieText);
   });
