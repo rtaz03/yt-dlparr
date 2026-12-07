@@ -246,13 +246,17 @@ rm -rf "$depguard_pkg"
 lint_case testutil-in-production.go.txt "$depguard_pkg/plant.go" test-helpers-are-test-only \
   "production code importing internal/testutil fails depguard"
 rm -rf "$depguard_pkg"
-lint_case exec-outside-e2e.go.txt "$depguard_pkg/plant.go" "forbidigo" \
+lint_case exec-outside-e2e.go.txt "$depguard_pkg/plant.go" "and the e2e tests run processes" \
   "running a process outside e2e/, internal/ytdlp and internal/config fails forbidigo"
 rm -rf "$depguard_pkg"
 lint_case pathsafe-imports-internal.go.txt "internal/pathsafe/zz_depguard_plant_$$.go" pathsafe-is-a-leaf \
   "pathsafe importing another internal package fails depguard"
 lint_case files-imports-ytdlp.go.txt "internal/files/zz_depguard_plant_$$.go" files-imports-only-pathsafe \
   "files importing an internal package other than pathsafe fails depguard"
+lint_case cookie-jar-imports-ytdlp.go.txt "internal/cookies/zz_depguard_plant_$$.go" cookies-imports-only-pathsafe \
+  "cookies importing an internal package other than pathsafe fails depguard"
+lint_case config-imports-ytdlp.go.txt "internal/config/zz_depguard_plant_$$.go" config-imports-only-pathsafe \
+  "config importing an internal package other than pathsafe fails depguard"
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
 rm -f "$promise_plant"
