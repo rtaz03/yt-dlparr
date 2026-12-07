@@ -104,7 +104,7 @@ export function sourceLine(meta: JobMeta | undefined): string | null {
   if (meta.durationSeconds !== undefined) {
     parts.push(formatDuration(meta.durationSeconds));
   }
-  if (meta.playlistTitle) parts.push(`from ${meta.playlistTitle}`);
+  if (meta.playlistTitle) parts.push(`from\u00a0${meta.playlistTitle}`);
   const shown = parts.filter((p): p is string => Boolean(p));
   return shown.length > 0 ? shown.join(" · ") : null;
 }

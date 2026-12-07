@@ -39,12 +39,12 @@ const modes: { value: SponsorblockMode; label: string; help: string }[] = [
   {
     value: "cut",
     label: "Cut out",
-    help: "Cut out: the chosen segments are removed from the file. YouTube only, crowd-sourced. The video's ID is sent to the SponsorBlock API.",
+    help: "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API.",
   },
   {
     value: "mark",
     label: "Mark as chapters",
-    help: "Mark as chapters: the segments become chapters you can skip. YouTube only, crowd-sourced. The video's ID is sent to the SponsorBlock API.",
+    help: "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API.",
   },
 ];
 
