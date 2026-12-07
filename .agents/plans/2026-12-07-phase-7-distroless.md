@@ -8,7 +8,7 @@
 
 ## Goal
 
-Move the runtime stage from `debian:trixie-slim` to `gcr.io/distroless/cc-debian13`, adding only the Debian packages the binaries need (libmp3lame0, libopus0, libxml2, liblzma5, libssl3t64 if not in the base, tini-static) from Debian's own `.deb`s with `status.d` records, so scanners and the corresponding-source tooling keep working. Owner-approved on 2026-12-06 from the researcher's measured prototype (arm64 109.0 MB, amd64 110.6 MB compressed; 84 → 19 packages; Trivy 214 → 65 findings; GPL source packages 49 → 8).
+Move the runtime stage from `debian:trixie-slim` to `gcr.io/distroless/cc-debian13`, adding only the Debian packages the binaries need (libmp3lame0, libopus0, libxml2, liblzma5, libssl3t64 if not in the base, tini-static) from Debian's own `.deb`s with `status.d` records, so scanners and the corresponding-source tooling keep working. Owner-approved on 2026-12-06 from the researcher's measured prototype (arm64 109.0 MB, amd64 110.6 MB compressed; 84 → 18 packages; Trivy 214 → 65 findings; GPL source packages 49 → 8).
 
 ## Done when
 
