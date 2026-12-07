@@ -114,6 +114,8 @@ func ytdlp(args []string) int {
 		return cookiesWarning(o)
 	case "escape":
 		return escape(o)
+	case "echo-url":
+		return echoURL(u)
 	case "cookies-check":
 		if code, ok := cookiesCheck(o); !ok {
 			return code
@@ -457,5 +459,24 @@ func cookiesWarning(o options) int {
 		fmt.Fprintf(os.Stderr, "WARNING: skipping cookie file entry due to LoadError('invalid expires at fake'): %q\n", line+"\n")
 	}
 	fmt.Fprintln(os.Stderr, "fake: giving up after the cookie warnings")
+	return 1
+}
+
+func echoURL(u *url.URL) int {
+	base := path.Base(u.Path)
+	full := u.String()
+	fmt.Printf("[generic] Extracting URL: %s\n", full)
+	short := base + "?" + u.RawQuery
+	if i := strings.LastIndex(short, "."); i > len(base) {
+		short = short[:i]
+	}
+	fmt.Printf("[generic] %s: Downloading webpage\n", short)
+	for pair := range strings.SplitSeq(u.RawQuery, "&") {
+		fmt.Printf("[generic] %s?%s: Extracting information\n", base, pair)
+	}
+	if u.Fragment != "" {
+		fmt.Printf("[generic] %s#%s: Extracting information\n", base, u.EscapedFragment())
+	}
+	fmt.Fprintf(os.Stderr, "ERROR: [generic] Unsupported URL: '%s'\n", full)
 	return 1
 }

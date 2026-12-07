@@ -52,6 +52,11 @@ func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
 		cookieSecret = "SENTINEL-cookie-value-2b7c"
 		proxySecret  = "SENTINEL-proxy-pw-0d4e"
 		urlPlant     = "SENTINEL-url-token-93fa"
+		jwtHead      = "SENTINEL-jwt-head-5a1c"
+		jwtBody      = "SENTINEL-jwt-body-7e2f"
+		plusPlant    = "SENTINEL-after-plus-4c8d"
+		spacePlant   = "SENTINEL-after-space-61b0"
+		fragPlant    = "SENTINEL-fragment-9d3a"
 	)
 	f := newFolders(t)
 	in := start(t, f, map[string]string{
@@ -71,15 +76,26 @@ func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
 	var j job
 	require.NoError(t, json.Unmarshal(r.body, &j))
 	in.waitState(t, j.ID, "failed")
+
+	echo := "https://fixtures.invalid/echo-url?token=" + jwtHead + "." + jwtBody + ".sig&q=a+" + plusPlant + "%20" + spacePlant + "#" + fragPlant
+	body, err = json.Marshal(map[string]any{"url": echo, "options": map[string]any{"audioOnly": true, "saveToServer": false}})
+	require.NoError(t, err)
+	r, err = in.do(t, http.MethodPost, "/api/jobs", string(body))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, r.status, string(r.body))
+	var e job
+	require.NoError(t, json.Unmarshal(r.body, &e))
+	in.waitState(t, e.ID, "failed")
 	in.shutdown(t)
 
 	logs := in.logs.String()
 	require.NotEmpty(t, in.logs.Find("yt-dlp argv"), "debug lines were captured")
 	require.NotEmpty(t, in.logs.Find("yt-dlp output"))
-	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, filepath.Join(f.data, "cookies")} {
+	require.NotEmpty(t, in.logs.FindWith("yt-dlp output", logattr.JobID, e.ID), "the echo-url scenario printed its lines")
+	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, jwtHead, jwtBody, plusPlant, spacePlant, fragPlant, filepath.Join(f.data, "cookies")} {
 		assert.NotContains(t, logs, secret)
 	}
-	created := in.logs.Find("job created")
+	created := in.logs.FindWith("job created", logattr.JobID, j.ID)
 	require.Len(t, created, 1)
 	assert.Equal(t, "fixtures.invalid", created[0].Attrs[logattr.URLHost])
 	assert.Equal(t, "https://fixtures.invalid/cookies-warning?<redacted>", created[0].Attrs[logattr.URL])

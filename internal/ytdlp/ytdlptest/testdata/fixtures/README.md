@@ -46,4 +46,5 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 | `slow-merge` | Writes a 400 KiB video and a 100 KiB audio input, prints both downloads as finished and the merge as started, grows `Slow Merge [slowmerge].temp.mp4` by 50 KiB every 150 ms to 500 KiB, then finishes the merge and prints one MP4, exit 101 (for the merge's size estimate) |
 | `cookies-check` | Fails (exit 1) unless `--cookies` names an existing file; otherwise appends a line to it, as yt-dlp writes the jar back, and replays `video` (or `audio` with `-x`). It never prints the file's contents |
 | `cookies-warning` | Prints yt-dlp's `WARNING: skipping cookie file entry` line, with the entry itself, for each cookie in `--cookies`, then one untagged line and exit 1 with no `ERROR:` line |
+| `echo-url` | Prints the URL back the way yt-dlp's generic extractor can: whole, cut at its last `.`, one query pair per line and the fragment alone, then an `ERROR:` line quoting it, exit 1 (for log redaction) |
 | `escape` | Writes `Escaped [escape].mp3` (or `.mp4` without `-x`) one folder above `--paths`, as a template folder named `..` would, prints it as the file and exits 101 |

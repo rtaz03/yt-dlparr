@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -209,7 +210,7 @@ func (r Runner) untagged(ctx context.Context, pid int, line string, forLog *stri
 		return OutputEvent{}
 	}
 	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pid), slog.String(logKeyLine, forLog.Replace(line)))...)
+		r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pid), slog.String(logKeyLine, redactForLog(line, forLog)))...)
 	}
 	if IsLiveSkip(line) {
 		res.LiveSkipped = true
@@ -285,6 +286,12 @@ func logRedactor(argv []string) *strings.Replacer {
 	return strings.NewReplacer(pairs...)
 }
 
+var urlTail = regexp.MustCompile(`([?#])[^\s"']+`)
+
+func redactForLog(s string, forLog *strings.Replacer) string {
+	return urlTail.ReplaceAllString(forLog.Replace(s), "${1}"+redacted)
+}
+
 func loggedArgv(argv []string, forLog *strings.Replacer) []string {
 	out := make([]string, len(argv))
 	for i, a := range argv {
@@ -294,7 +301,7 @@ func loggedArgv(argv []string, forLog *strings.Replacer) []string {
 		case i > 0 && argv[i-1] == endOfFlags:
 			out[i] = RedactURL(a)
 		default:
-			out[i] = forLog.Replace(a)
+			out[i] = redactForLog(a, forLog)
 		}
 	}
 	return out
