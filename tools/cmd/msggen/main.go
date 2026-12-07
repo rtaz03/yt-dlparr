@@ -23,9 +23,12 @@ var (
 	errUnknownCode = errors.New("template for an undeclared code")
 	errNoTemplate  = errors.New("code without a template")
 	errNotString   = errors.New("not a string literal")
+	errBadCode     = errors.New("code outside lowercase letters, digits and underscores")
 )
 
 const templatesVar = "templates"
+
+var codeShape = regexp.MustCompile(`^[a-z0-9_]+$`)
 
 var placeholder = regexp.MustCompile(`\{([A-Za-z0-9]+)\}`)
 
@@ -116,6 +119,9 @@ func messages(consts map[string]string, table *ast.CompositeLit) ([]message, err
 		code, ok := consts[key.Name]
 		if !ok {
 			return nil, fmt.Errorf("%s: %w", key.Name, errUnknownCode)
+		}
+		if !codeShape.MatchString(code) {
+			return nil, fmt.Errorf("%s: %w", key.Name, errBadCode)
 		}
 		tmpl, err := stringLit(kv.Value)
 		if err != nil {

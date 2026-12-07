@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,6 +42,14 @@ func TestReadRefusesATemplateForAnUndeclaredCode(t *testing.T) {
 func TestReadRefusesACodeWithoutATemplate(t *testing.T) {
 	_, err := read([]byte("package p\n\ntype Code string\n\nconst CodeX Code = \"x\"\n\nvar templates = map[Code]string{}\n"))
 	require.ErrorIs(t, err, errNoTemplate)
+}
+
+func TestReadRefusesACodeOutsideLowercaseSnakeCase(t *testing.T) {
+	for _, code := range []string{"Bad", "has space", "a-b", "x\"y", "", "é"} {
+		src := "package p\n\ntype Code string\n\nconst CodeX Code = " + strconv.Quote(code) + "\n\nvar templates = map[Code]string{CodeX: \"x.\"}\n"
+		_, err := read([]byte(src))
+		require.ErrorIs(t, err, errBadCode, code)
+	}
 }
 
 func TestReadRefusesASourceWithoutTemplates(t *testing.T) {
