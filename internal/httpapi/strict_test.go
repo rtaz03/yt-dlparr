@@ -411,7 +411,7 @@ func TestDeleteJobProblems(t *testing.T) {
 		path   string
 		status int
 	}{
-		{name: "not a UUID", path: "/api/jobs/nope", status: http.StatusBadRequest},
+		{name: "not a UUID", path: "/api/jobs/nope", status: http.StatusNotFound},
 		{name: "not finished", err: jobs.ErrConflict, path: "/api/jobs/" + jobID, status: http.StatusConflict},
 		{name: "unexpected error", err: errors.New("disk on fire"), path: "/api/jobs/" + jobID, status: http.StatusInternalServerError},
 	}

@@ -106,7 +106,7 @@ func TestPhaseTwoOperationsDeclareTheirStatusesAndPolicies(t *testing.T) {
 	want := map[string][]string{
 		"POST /api/jobs":                {"201", "400", "429", "503", "507"},
 		"POST /api/jobs/{jobId}/cancel": {"200", "404", "409"},
-		"DELETE /api/jobs/{jobId}":      {"204", "400", "409"},
+		"DELETE /api/jobs/{jobId}":      {"204", "404", "409"},
 		"GET /api/events":               {"200"},
 	}
 	for pattern, codes := range want {

@@ -86,8 +86,8 @@ paths:
       responses:
         "204":
           description: Deleted, or nothing to delete
-        "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
   /api/jobs/{jobId}/cancel:
     parameters:

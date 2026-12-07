@@ -8,15 +8,25 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 )
 
+const maxFileDownloads = 64
+
 var errNotServable = errors.New("httpapi: file is outside every file root or not a regular file")
 
 func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.JobId, fileID api.FileId) {
+	select {
+	case s.downloads <- struct{}{}:
+		defer func() { <-s.downloads }()
+	default:
+		writeUnavailable(w, s.retryAfter, errTooManyDownloads)
+		return
+	}
 	p, err := s.jobs.FilePath(r.Context(), jobID.String(), fileID.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
@@ -43,10 +53,30 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 		return
 	}
 	name := filepath.Base(p)
+	rc := http.NewResponseController(w)
+	if err := rc.SetReadDeadline(time.Time{}); err != nil {
+		s.log.WarnContext(r.Context(), "download read deadline not cleared", slog.Any(logKeyErr, err))
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", contentDisposition(name))
-	http.ServeContent(w, r, name, info.ModTime(), f)
+	http.ServeContent(&rollingDeadline{ResponseWriter: w, rc: rc, now: s.now, window: s.fileWindow}, r, name, info.ModTime(), f)
 }
+
+type rollingDeadline struct {
+	http.ResponseWriter
+	rc     *http.ResponseController
+	now    func() time.Time
+	window time.Duration
+}
+
+func (d *rollingDeadline) Write(b []byte) (int, error) {
+	if err := d.rc.SetWriteDeadline(d.now().Add(d.window)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return 0, err
+	}
+	return d.ResponseWriter.Write(b)
+}
+
+func (d *rollingDeadline) Unwrap() http.ResponseWriter { return d.ResponseWriter }
 
 func writeMissing(w http.ResponseWriter) {
 	writeJSONProblem(w, http.StatusGone, api.Problem{

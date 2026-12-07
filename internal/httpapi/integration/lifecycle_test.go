@@ -224,3 +224,39 @@ func TestEmptyCookiesCountAsAbsent(t *testing.T) {
 	_, err := os.Stat(filepath.Join(e.dataDir, "cookies"))
 	assert.ErrorIs(t, err, os.ErrNotExist, "no cookies file is written")
 }
+
+func TestForeignOriginWritesAreRefused(t *testing.T) {
+	e := startServer(t)
+	created := e.create(t, `{"url": "https://fixtures.invalid/slow", "options": {"audioOnly": true}}`)
+	foreign := map[string]string{"Origin": "https://evil.example"}
+
+	r := e.do(t, http.MethodPost, "/api/jobs", audioJob, foreign)
+	assert.Equal(t, http.StatusForbidden, r.status, string(r.body))
+	r = e.do(t, http.MethodPost, "/api/jobs/"+created.ID+"/cancel", "", foreign)
+	assert.Equal(t, http.StatusForbidden, r.status, string(r.body))
+	r = e.do(t, http.MethodDelete, "/api/jobs/"+created.ID, "", foreign)
+	assert.Equal(t, http.StatusForbidden, r.status, string(r.body))
+
+	r = e.do(t, http.MethodGet, "/api/jobs", "", nil)
+	require.Equal(t, http.StatusOK, r.status)
+	var list []job
+	require.NoError(t, json.Unmarshal(r.body, &list))
+	require.Len(t, list, 1, "the refused create made no job")
+	assert.NotEqual(t, "cancelled", list[0].State)
+
+	r = e.do(t, http.MethodPost, "/api/jobs/"+created.ID+"/cancel", "", nil)
+	assert.Equal(t, http.StatusOK, r.status, string(r.body))
+}
+
+func TestMalformedJobIDsAreNotFoundOnEveryRoute(t *testing.T) {
+	e := startServer(t)
+	for _, tt := range []struct{ method, path string }{
+		{http.MethodGet, "/api/jobs/nope"},
+		{http.MethodDelete, "/api/jobs/nope"},
+		{http.MethodPost, "/api/jobs/nope/cancel"},
+		{http.MethodGet, "/api/jobs/nope/files/00000000-0000-4000-8000-000000000001"},
+	} {
+		r := e.do(t, tt.method, tt.path, "", nil)
+		assert.Equal(t, http.StatusNotFound, r.status, "%s %s", tt.method, tt.path)
+	}
+}

@@ -82,10 +82,15 @@ type stream struct {
 
 func openStream(t *testing.T, h *harness) *stream {
 	t.Helper()
+	return openPipe(t, h, "/api/events")
+}
+
+func openPipe(t *testing.T, h *harness, path string) *stream {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	pr, pw := io.Pipe()
 	resp := &pipeResponse{header: http.Header{}, started: make(chan struct{}), body: pw}
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/events", nil)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

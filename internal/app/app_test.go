@@ -150,6 +150,7 @@ func TestHTTPServerTimeouts(t *testing.T) {
 	assert.Equal(t, 31*time.Second, srv.ReadTimeout)
 	assert.Equal(t, 60*time.Second, srv.WriteTimeout)
 	assert.Equal(t, 120*time.Second, srv.IdleTimeout)
+	assert.Equal(t, 64<<10, srv.MaxHeaderBytes)
 	assert.NotNil(t, srv.Handler)
 	assert.NotNil(t, srv.ErrorLog)
 	require.NotNil(t, srv.BaseContext)

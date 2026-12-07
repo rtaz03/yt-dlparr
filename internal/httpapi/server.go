@@ -52,6 +52,8 @@ type Deps struct {
 	Ping         time.Duration
 	RetryAfter   time.Duration
 	NewNonce     func() string
+
+	FileWriteWindow time.Duration
 }
 
 type server struct {
@@ -65,6 +67,8 @@ type server struct {
 	ping       time.Duration
 	retryAfter time.Duration
 	streams    chan struct{}
+	downloads  chan struct{}
+	fileWindow time.Duration
 	log        *slog.Logger
 }
 
@@ -88,6 +92,7 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 	s := &server{
 		ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks,
 		ticker: d.NewTicker, now: d.Now, ping: d.Ping, retryAfter: d.RetryAfter, streams: make(chan struct{}, maxEventStreams), log: d.Logger,
+		downloads: make(chan struct{}, maxFileDownloads), fileWindow: d.FileWriteWindow,
 	}
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: hooks.paramError})

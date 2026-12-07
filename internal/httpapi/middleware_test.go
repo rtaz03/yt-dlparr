@@ -80,6 +80,57 @@ func TestCrossOriginWritesAreRefused(t *testing.T) {
 	}
 }
 
+func TestCrossOriginCancelAndDeleteAreRefused(t *testing.T) {
+	for _, tt := range []struct{ method, path string }{
+		{http.MethodPost, "/api/jobs/" + jobID + "/cancel"},
+		{http.MethodDelete, "/api/jobs/" + jobID},
+	} {
+		t.Run(tt.method, func(t *testing.T) {
+			h := newHarness(t)
+			h.jobs.jobs[jobID] = sampleJob()
+			r := httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil)
+			r.Header.Set("Origin", "https://evil.example")
+			requireProblem(t, h.do(r), http.StatusForbidden)
+			assert.Empty(t, h.jobs.cancels)
+			assert.Empty(t, h.jobs.deletes)
+		})
+	}
+}
+
+func TestAPIResponsesAreNotStored(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.mp3")
+	require.NoError(t, os.WriteFile(p, []byte("data"), 0o600))
+	h := newHarness(t, func(d *Deps) {
+		d.FileRoots = []string{dir}
+		d.AllowedHosts = []string{"example.com"}
+	})
+	h.jobs.paths[jobID+"/"+fileID] = p
+	h.jobs.jobs[jobID] = sampleJob()
+
+	for _, path := range []string{
+		"/api/info", "/api/jobs", "/api/jobs/" + jobID, "/api/jobs/" + fileID, "/api/nope",
+		"/api/jobs/" + jobID + "/files/" + fileID,
+	} {
+		assert.Equal(t, "no-store", h.get(path).Header().Get("Cache-Control"), path)
+	}
+	assert.Equal(t, "no-store", h.postJob(audioJob).Header().Get("Cache-Control"), "POST /api/jobs")
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
+	r.Host = "evil.example"
+	assert.Equal(t, "no-store", requireForbidden(t, h.do(r)).Get("Cache-Control"), "a refused host")
+
+	r = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(audioJob))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	assert.Equal(t, "no-store", requireForbidden(t, h.do(r)).Get("Cache-Control"), "a cross-origin write")
+
+	assert.Equal(t, "no-cache", h.get("/").Header().Get("Cache-Control"))
+	assert.Empty(t, h.get("/livez").Header().Get("Cache-Control"))
+	s := openStream(t, newHarness(t))
+	assert.Equal(t, "no-cache", s.header.Get("Cache-Control"), "/api/events")
+}
+
 func TestHostCheck(t *testing.T) {
 	allowed := func(d *Deps) { d.AllowedHosts = []string{"yt.example", "nas.local:8080", "[::1]"} }
 	for _, tt := range []struct {
@@ -187,7 +238,9 @@ type deadlineRecorder struct {
 }
 
 func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
-	d.cleared = t.IsZero()
+	if t.IsZero() {
+		d.cleared = true
+	}
 	return nil
 }
 
@@ -257,12 +310,12 @@ func TestEveryResponseSetsTheSecurityHeaders(t *testing.T) {
 
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
 	r.Host = "evil.example"
-	assertSecurityHeaders(t, requireProblemHeader(t, h.do(r), http.StatusForbidden), "a refused host", wantPolicy)
+	assertSecurityHeaders(t, requireForbidden(t, h.do(r)), "a refused host", wantPolicy)
 
 	r = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(audioJob))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
-	assertSecurityHeaders(t, requireProblemHeader(t, h.do(r), http.StatusForbidden), "a cross-origin write", wantPolicy)
+	assertSecurityHeaders(t, requireForbidden(t, h.do(r)), "a cross-origin write", wantPolicy)
 
 	r = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads", nil)
 	assertSecurityHeaders(t, h.do(r).Header(), "POST to the UI", wantPolicy)
@@ -272,8 +325,8 @@ func TestEveryResponseSetsTheSecurityHeaders(t *testing.T) {
 	assertSecurityHeaders(t, s.header, "/api/events", wantPolicy)
 }
 
-func requireProblemHeader(t *testing.T, w *httptest.ResponseRecorder, status int) http.Header {
+func requireForbidden(t *testing.T, w *httptest.ResponseRecorder) http.Header {
 	t.Helper()
-	requireProblem(t, w, status)
+	requireProblem(t, w, http.StatusForbidden)
 	return w.Header()
 }

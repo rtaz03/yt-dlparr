@@ -37,6 +37,8 @@ const (
 
 var errSweep = errors.New("startup sweep failed")
 
+const maxHeaderBytes = 64 << 10
+
 var childEnvKeys = []string{"PATH", "HOME", "XDG_CACHE_HOME", "DENO_DIR", "LANG", "TMPDIR"}
 
 type Env struct {
@@ -212,6 +214,8 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		NewNonce:   newNonce,
 		Ping:       t.Ping,
 		RetryAfter: t.RetryAfter,
+
+		FileWriteWindow: t.WriteTimeout,
 	})
 
 	srv := newHTTPServer(ctx, handler, e.Log, t)
@@ -265,6 +269,7 @@ func newHTTPServer(ctx context.Context, handler http.Handler, log *slog.Logger, 
 		ReadTimeout:       t.ReadTimeout,
 		WriteTimeout:      t.WriteTimeout,
 		IdleTimeout:       t.IdleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
 	}

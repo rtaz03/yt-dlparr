@@ -202,14 +202,14 @@ export type deleteJobResponse204 = {
   status: 204
 }
 
-export type deleteJobResponse400 = {
-  data: ProblemResponse
-  status: 400
-}
-
 export type deleteJobResponse403 = {
   data: ProblemResponse
   status: 403
+}
+
+export type deleteJobResponse404 = {
+  data: ProblemResponse
+  status: 404
 }
 
 export type deleteJobResponse409 = {
@@ -220,7 +220,7 @@ export type deleteJobResponse409 = {
 export type deleteJobResponseSuccess = (deleteJobResponse204) & {
   headers: Headers;
 };
-export type deleteJobResponseError = (deleteJobResponse400 | deleteJobResponse403 | deleteJobResponse409) & {
+export type deleteJobResponseError = (deleteJobResponse403 | deleteJobResponse404 | deleteJobResponse409) & {
   headers: Headers;
 };
 

@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,6 +59,9 @@ func TestContentDisposition(t *testing.T) {
 		`quote " and \ slash.mp3`: `attachment; filename="quote _ and _ slash.mp3"; filename*=UTF-8''quote%20%22%20and%20%5C%20slash.mp3`,
 		"semi;colon,comma%25.mp3": `attachment; filename="semi;colon,comma%25.mp3"; filename*=UTF-8''semi%3Bcolon%2Ccomma%2525.mp3`,
 		"tab\tand\nnewline.mp3":   `attachment; filename="tab_and_newline.mp3"; filename*=UTF-8''tab%09and%0Anewline.mp3`,
+		"a\r\nSet-Cookie: x.mp3":  `attachment; filename="a__Set-Cookie: x.mp3"; filename*=UTF-8''a%0D%0ASet-Cookie%3A%20x.mp3`,
+		"a\rb.mp3":                `attachment; filename="a_b.mp3"; filename*=UTF-8''a%0Db.mp3`,
+		"a%0d%0a.mp3":             `attachment; filename="a%0d%0a.mp3"; filename*=UTF-8''a%250d%250a.mp3`,
 		"keeps!#$&+-.^_`|~ok.mp3": "attachment; filename=\"keeps!#$&+-.^_`|~ok.mp3\"; filename*=UTF-8''keeps!#$&+-.^_`|~ok.mp3",
 		"日本語のタイトル [abc].mp3":      `attachment; filename="________ [abc].mp3"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%82%BF%E3%82%A4%E3%83%88%E3%83%AB%20%5Babc%5D.mp3`,
 	} {
@@ -132,4 +138,42 @@ func TestGetJobFileProblems(t *testing.T) {
 		h.jobs.paths[jobID+"/"+fileID] = filepath.Join(root, "Music")
 		requireProblem(t, h.get(fileURL), http.StatusGone)
 	})
+}
+
+func TestGetJobFileExtendsTheWriteDeadlineOnEveryWrite(t *testing.T) {
+	data := bytes.Repeat([]byte("x"), 256<<10)
+	h, _ := fileHarness(t, "big.mp3", data)
+	s := openPipe(t, h, fileURL)
+	require.Equal(t, http.StatusOK, s.status)
+
+	got, err := io.ReadAll(s.r)
+	require.NoError(t, err)
+	assert.Len(t, got, len(data))
+
+	write, read := s.resp.deadlines()
+	require.Greater(t, len(write), 2, "one deadline per write, not one per download")
+	for _, d := range write[1:] {
+		assert.Equal(t, testNow.Add(h.deps.FileWriteWindow), d)
+	}
+	assert.Contains(t, read, time.Time{}, "the read deadline is cleared")
+}
+
+func TestGetJobFileCapsOpenDownloads(t *testing.T) {
+	h, _ := fileHarness(t, "a.mp3", bytes.Repeat([]byte("x"), 256<<10))
+	open := make([]*stream, maxFileDownloads)
+	for i := range open {
+		open[i] = openPipe(t, h, fileURL)
+		require.Equal(t, http.StatusOK, open[i].status)
+	}
+
+	w := h.get(fileURL)
+	p := requireProblem(t, w, http.StatusServiceUnavailable)
+	assert.Equal(t, string(errTooManyDownloads), p.Detail)
+	assert.Equal(t, "5", w.Header().Get("Retry-After"))
+
+	_, err := io.Copy(io.Discard, open[0].r)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		return h.get(fileURL).Code == http.StatusOK
+	}, 5*time.Second, 10*time.Millisecond)
 }

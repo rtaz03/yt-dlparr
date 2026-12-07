@@ -221,12 +221,13 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 		Ready: ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return nil }},
 		},
-		Logger:     slog.New(slog.NewTextHandler(h.logs, nil)),
-		NewTicker:  h.ticker.start,
-		Ping:       15 * time.Second,
-		RetryAfter: 5 * time.Second,
-		Now:        func() time.Time { return testNow },
-		NewNonce:   func() string { return testNonce },
+		Logger:          slog.New(slog.NewTextHandler(h.logs, nil)),
+		NewTicker:       h.ticker.start,
+		Ping:            15 * time.Second,
+		FileWriteWindow: 60 * time.Second,
+		RetryAfter:      5 * time.Second,
+		Now:             func() time.Time { return testNow },
+		NewNonce:        func() string { return testNonce },
 	}
 	for _, m := range mutate {
 		m(&h.deps)

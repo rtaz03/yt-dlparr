@@ -23,20 +23,20 @@ const (
 )
 
 const (
-	errInvalidFields  ytdlp.UserError = "Some fields are invalid."
-	errNotObject      ytdlp.UserError = "Send the request as a JSON object."
-	errTooLarge       ytdlp.UserError = "The request is too large."
-	errContentType    ytdlp.UserError = "Send the request as application/json."
-	errCrossOrigin    ytdlp.UserError = "Requests from other sites aren't allowed."
-	errHostNotAllowed ytdlp.UserError = "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS."
-	errNotReady       ytdlp.UserError = "The server isn't ready. Try again in a few seconds."
-	errTooManyStreams ytdlp.UserError = "Too many event streams are open. Close another tab and try again."
-	errNoEndpoint     ytdlp.UserError = "There is no such API endpoint."
-	errNoJob          ytdlp.UserError = "There is no such job. It may have expired."
-	errBadJobID       ytdlp.UserError = "That isn't a job ID."
-	errNoFile         ytdlp.UserError = "There is no such file. Its job may have expired."
-	errFileMissing    ytdlp.UserError = "The saved file was moved or deleted."
-	errInternal       ytdlp.UserError = "Something went wrong on the server. Check its log."
+	errInvalidFields    ytdlp.UserError = "Some fields are invalid."
+	errNotObject        ytdlp.UserError = "Send the request as a JSON object."
+	errTooLarge         ytdlp.UserError = "The request is too large."
+	errContentType      ytdlp.UserError = "Send the request as application/json."
+	errCrossOrigin      ytdlp.UserError = "Requests from other sites aren't allowed."
+	errHostNotAllowed   ytdlp.UserError = "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS."
+	errNotReady         ytdlp.UserError = "The server isn't ready. Try again in a few seconds."
+	errTooManyStreams   ytdlp.UserError = "Too many event streams are open. Close another tab and try again."
+	errTooManyDownloads ytdlp.UserError = "Too many downloads are in progress. Try again when one has finished."
+	errNoEndpoint       ytdlp.UserError = "There is no such API endpoint."
+	errNoJob            ytdlp.UserError = "There is no such job. It may have expired."
+	errNoFile           ytdlp.UserError = "There is no such file. Its job may have expired."
+	errFileMissing      ytdlp.UserError = "The saved file was moved or deleted."
+	errInternal         ytdlp.UserError = "Something went wrong on the server. Check its log."
 )
 
 func writeProblem(w http.ResponseWriter, status int, detail ytdlp.UserError) {
@@ -98,10 +98,6 @@ func (h errorHooks) responseError(w http.ResponseWriter, r *http.Request, err er
 	writeProblem(w, http.StatusInternalServerError, errInternal)
 }
 
-func (h errorHooks) paramError(w http.ResponseWriter, r *http.Request, _ error) {
-	if r.Method == http.MethodDelete {
-		writeProblem(w, http.StatusBadRequest, errBadJobID)
-		return
-	}
+func (h errorHooks) paramError(w http.ResponseWriter, _ *http.Request, _ error) {
 	writeProblem(w, http.StatusNotFound, errNoJob)
 }
