@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "postUpdateOptions": ["gomodTidy"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "yt-dlp and Deno in the Dockerfile: one dependency per checksum, each carrying the shared version",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+ARG [A-Z]+_VERSION=(?<currentValue>\\S+)\\s+ARG [A-Z]+_SHA256_AMD64=(?<currentDigest>[a-f0-9]{64})",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+ARG [A-Z]+_VERSION=(?<currentValue>\\S+)\\s+ARG [A-Z]+_SHA256_AMD64=\\S+\\s+(?<replaceString>ARG [A-Z]+_SHA256_ARM64=(?<currentDigest>[a-f0-9]{64}))"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "yt-dlp in the fixture recorder: one dependency per checksum, each carrying the shared version",
+      "managerFilePatterns": ["/^scripts/record-fixtures\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+YTDLP_VERSION=(?<currentValue>\\S+)\\s+YTDLP_SHA256_MACOS=(?<currentDigest>[a-f0-9]{64})",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+YTDLP_VERSION=(?<currentValue>\\S+)\\s+YTDLP_SHA256_MACOS=\\S+\\s+(?<replaceString>YTDLP_SHA256_LINUX=(?<currentDigest>[a-f0-9]{64}))",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\s+YTDLP_VERSION=(?<currentValue>\\S+)\\s+YTDLP_SHA256_MACOS=\\S+\\s+YTDLP_SHA256_LINUX=\\S+\\s+(?<replaceString>YTDLP_SHA256_LINUX_AARCH64=(?<currentDigest>[a-f0-9]{64}))"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "npm minor and patch updates in one PR",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm minor and patch"
+    },
+    {
+      "description": "Go minor and patch updates in one PR",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Go minor and patch"
+    },
+    {
+      "description": "yt-dlp in its own PR, Dockerfile and fixture recorder together",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["yt-dlp/yt-dlp"],
+      "groupName": "yt-dlp"
+    },
+    {
+      "description": "Deno in its own PR",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["denoland/deno"],
+      "groupName": "Deno"
+    }
+  ]
+}

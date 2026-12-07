@@ -19,6 +19,7 @@ set -euo pipefail
 
 RF_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# renovate: datasource=github-release-attachments depName=yt-dlp/yt-dlp versioning=loose
 YTDLP_VERSION=2026.12.06
 YTDLP_SHA256_MACOS=4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1417
 YTDLP_SHA256_LINUX=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046
