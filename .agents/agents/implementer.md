@@ -20,6 +20,7 @@ You implement one task from an approved phase plan in `.agents/plans/`. Paths be
 - If a decision or contract changes, update the design in place and say so in the report, unless your brief says other implementers are running in parallel: then report the exact design text instead, and the coordinator applies it. Do not edit a phase plan.
 - Never widen or silence a boundary linter (`depguard`, `forbidigo`, `gomoddirectives`, `gomodguard_v2`, `nolintlint`) to make your code pass; stop and report it as an owner decision.
 - Follow the privacy rule in `AGENTS.md`: no names other than `rtaz03`, no home-directory paths.
+- When a brief asks you to commit, use only the scopes in `tools/commitlint.config.mjs`.
 - Do not commit, push or change global git config. Put temporary files in the session scratchpad, not the repo.
 
 ## Done means

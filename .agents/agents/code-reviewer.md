@@ -21,6 +21,7 @@ Read `AGENTS.md`, the current phase plan in `.agents/plans/`, and [the design](.
 - **SSE fan-out**: 64-event bounded subscriber channels, slow subscribers disconnected, at most 2 progress events per second per job, 15 s heartbeat, deadline cleared via `http.ResponseController`, subscribers removed on disconnect.
 - **React**: effects have correct dependencies and cleanup; `EventSource` is closed on unmount; the client refetches `GET /api/jobs` on every (re)connect; no state updates after unmount.
 - **Tests**: written first; table tests where the design asks for them; they never run real yt-dlp; they assert behaviour, not implementation; injected clocks and link functions instead of sleeps and real mounts.
+- **Test isolation**: tests write only under `t.TempDir()` (a mutant or a failed path must never leave files in the package), and anything a test subprocess reads is embedded or hashed into the test binary so Go's test cache can't replay a stale pass.
 - **Build**: `just check` passes and leaves `git status --porcelain` unchanged.
 
 ## Report

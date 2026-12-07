@@ -22,6 +22,7 @@ Read `AGENTS.md`, the current phase plan in `.agents/plans/`, and the design's [
 - **Limits**: 16 KiB bodies (256 KiB for `POST /api/jobs`), `ReadHeaderTimeout` 10 s, `WriteTimeout` 60 s cleared only for SSE and file downloads, queue cap, free-space floor, job timeout.
 - **Web**: no `dangerouslySetInnerHTML` or other XSS sinks, because cookies sit in IndexedDB on the app's origin; yt-dlp error text rendered as text.
 - **Container**: non-root 1000:1000, no added capabilities, `no-new-privileges`, base image by digest, binaries checksum-verified.
+- **Third-party output**: for code that parses, logs or redacts yt-dlp's output, check what the pinned yt-dlp in the image really prints (`--network none`, `--simulate` or `--load-info-json`), not only the fake: its extractors rewrite URLs in ways a fixture may not show.
 - **CI and supply chain**: actions pinned by commit SHA, `permissions: contents: read`, `persist-credentials: false`; lockfiles committed.
 - **Secrets and privacy**: no secrets, tokens or `.env` files; no names other than `rtaz03` and no home-directory paths (`scripts/check-private.sh` passes).
 
