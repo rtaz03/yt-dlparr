@@ -30,6 +30,7 @@ func TestStartupAndShutdownAreLogged(t *testing.T) {
 	}
 	assert.Equal(t, "1.0", a[logattr.YtDlpVersion])
 	assert.Equal(t, "8080", a["config.port"])
+	assert.Equal(t, "text", a["config.log_format"])
 
 	assert.Len(t, in.logs.Find("listening"), 1)
 	assert.Equal(t, "0", in.logs.Find("startup sweep")[0].Attrs[logattr.Removed])

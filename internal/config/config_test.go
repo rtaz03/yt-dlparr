@@ -30,6 +30,7 @@ func TestLoadDefaults(t *testing.T) {
 		Port:              8080,
 		AllowedHosts:      []string{"*"},
 		LogLevel:          slog.LevelInfo,
+		LogFormat:         "text",
 		DataDir:           "/data",
 		StagingDir:        "/data/staging",
 		VideoTemplate:     "%(title)s [%(id)s].%(ext)s",
@@ -87,6 +88,7 @@ func TestLoadEnv(t *testing.T) {
 		MinFreeSpace:      500_000_000,
 		MaxFilesize:       "2G",
 		LogLevel:          slog.LevelDebug,
+		LogFormat:         "text",
 	}
 	assert.Equal(t, want, c)
 }
@@ -345,6 +347,20 @@ func TestLoadLogLevels(t *testing.T) {
 	assert.Equal(t, slog.LevelError, c.LogLevel)
 }
 
+func TestLoadLogFormats(t *testing.T) {
+	for in, want := range map[string]string{"text": "text", "json": "json", "JSON": "json", "Text": "text"} {
+		c, err := Load(nil, anyHost(map[string]string{"YTDLPARR_LOG_FORMAT": in}))
+		require.NoError(t, err, "%q", in)
+		assert.Equal(t, want, c.LogFormat, "%q", in)
+	}
+	c, err := Load([]string{"--log-format=json"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "json", c.LogFormat)
+
+	_, err = Load(nil, anyHost(map[string]string{"YTDLPARR_LOG_FORMAT": "xml"}))
+	require.EqualError(t, err, `YTDLPARR_LOG_FORMAT: "xml" is not text or json`)
+}
+
 func TestConfigLogsItsEffectiveSettings(t *testing.T) {
 	const sentinel = "SENTINEL-proxy-pw-61b0"
 	c, err := Load([]string{"--video-dir=/media/video", "--max-jobs=60"}, anyHost(map[string]string{
@@ -358,7 +374,7 @@ func TestConfigLogsItsEffectiveSettings(t *testing.T) {
 	for _, want := range []string{
 		"cfg.port=8080", "cfg.video_dir=/media/video", "cfg.audio_dir=\"\"", "cfg.max_jobs=60",
 		"cfg.job_timeout=6h0m0s", "cfg.stall_timeout=10m0s", "cfg.min_free_space=1073741824",
-		"cfg.allowed_hosts=*", "cfg.proxy=<redacted>", "cfg.log_level=INFO",
+		"cfg.allowed_hosts=*", "cfg.proxy=<redacted>", "cfg.log_level=INFO", "cfg.log_format=text",
 		"cfg.video_template=\"%(title)s [%(id)s].%(ext)s\"",
 	} {
 		assert.Contains(t, out, want)

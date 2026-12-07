@@ -25,12 +25,14 @@ func mainCode() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	var level slog.LevelVar
+	var format app.LogFormat
 	return app.Run(ctx, app.Env{
 		Args:        os.Args[1:],
 		Getenv:      os.Getenv,
 		Stdout:      os.Stdout,
-		Log:         slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: &level})),
+		Log:         slog.New(app.NewLogHandler(os.Stderr, &level, &format)),
 		LogLevel:    &level,
+		LogFormat:   &format,
 		LookPath:    exec.LookPath,
 		ToolVersion: config.RunVersion,
 		Version:     version,

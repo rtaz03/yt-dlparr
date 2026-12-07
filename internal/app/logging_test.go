@@ -1,9 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +18,52 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/testutil"
 )
+
+func TestLogHandlerSwitchesBetweenTextAndJSON(t *testing.T) {
+	var buf bytes.Buffer
+	var level slog.LevelVar
+	var format LogFormat
+	log := slog.New(NewLogHandler(&buf, &level, &format)).With(slog.String(logattr.Component, "app"))
+
+	log.InfoContext(t.Context(), "listening", slog.String(logattr.Addr, ":8080"))
+	format.SetJSON(true)
+	log.InfoContext(t.Context(), "listening", slog.String(logattr.Addr, ":8080"))
+	level.Set(slog.LevelWarn)
+	log.InfoContext(t.Context(), "hidden")
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	require.Len(t, lines, 2, buf.String())
+	assert.Contains(t, lines[0], `level=INFO msg=listening component=app addr=:8080`)
+	var rec map[string]any
+	require.NoError(t, json.Unmarshal([]byte(lines[1]), &rec), lines[1])
+	assert.Equal(t, "listening", rec["msg"])
+	assert.Equal(t, "app", rec["component"])
+	assert.Equal(t, ":8080", rec["addr"])
+}
+
+func TestRunAppliesTheLogFormat(t *testing.T) {
+	var buf bytes.Buffer
+	var level slog.LevelVar
+	var format LogFormat
+	code := Run(t.Context(), Env{
+		Args: []string{"--data-dir=" + filepath.Join(t.TempDir(), "missing")},
+		Getenv: func(k string) string {
+			return map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*", "YTDLPARR_LOG_FORMAT": "json"}[k]
+		},
+		Stdout:    io.Discard,
+		Log:       slog.New(NewLogHandler(&buf, &level, &format)),
+		LogLevel:  &level,
+		LogFormat: &format,
+		LookPath:  func(name string) (string, error) { return "", errors.New(name + " not here") },
+	})
+	require.Equal(t, 1, code)
+	for line := range strings.Lines(strings.TrimSpace(buf.String())) {
+		var rec map[string]any
+		require.NoError(t, json.Unmarshal([]byte(line), &rec), line)
+		assert.Equal(t, "startup check failed", rec["msg"])
+		assert.Equal(t, "app", rec["component"])
+	}
+}
 
 func TestReadinessChangesAreLoggedOncePerChange(t *testing.T) {
 	c := &testutil.LogCapture{}

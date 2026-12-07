@@ -39,6 +39,7 @@ type Env struct {
 	Stdout      io.Writer
 	Log         *slog.Logger
 	LogLevel    *slog.LevelVar
+	LogFormat   *LogFormat
 	LookPath    func(string) (string, error)
 	ToolVersion func(ctx context.Context, bin string, args ...string) (string, error)
 	Listen      func(ctx context.Context, address string) (net.Listener, error)
@@ -83,6 +84,9 @@ func Run(ctx context.Context, e Env) int {
 	}
 	if e.LogLevel != nil {
 		e.LogLevel.Set(cfg.LogLevel)
+	}
+	if e.LogFormat != nil {
+		e.LogFormat.SetJSON(cfg.LogFormat == logFormatJSON)
 	}
 	tools, err := config.Check(ctx, cfg, e.LookPath, e.ToolVersion)
 	if err != nil {

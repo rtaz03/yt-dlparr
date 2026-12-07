@@ -34,6 +34,7 @@ var (
 	errNotMaxFilesize   = errors.New("is not a whole number with an optional K, M or G suffix")
 	errStarNotAlone     = errors.New("* accepts any host, so it must be the only entry")
 	errNotLogLevel      = errors.New("is not debug, info, warn or error")
+	errNotLogFormat     = errors.New("is not text or json")
 	errBelowActive      = errors.New("is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT")
 )
 
@@ -49,6 +50,8 @@ const (
 	stagingDirEnv   = "YTDLPARR_STAGING_DIR"
 	stagingFolder   = "staging"
 )
+
+var logFormats = []string{"text", "json"}
 
 var logLevels = map[string]slog.Level{
 	"debug": slog.LevelDebug,
@@ -76,6 +79,7 @@ type Config struct {
 	LimitRate         string
 	Proxy             Secret
 	LogLevel          slog.Level
+	LogFormat         string
 }
 
 const envPrefix = "YTDLPARR_"
@@ -263,6 +267,17 @@ var settings = []setting{
 				return fmt.Errorf("%q %w", v, errNotLogLevel)
 			}
 			c.LogLevel = l
+			return nil
+		},
+	},
+	{
+		env: "YTDLPARR_LOG_FORMAT", show: func(c Config) any { return c.LogFormat }, def: "text", usage: "log format: text, or json for log collectors",
+		apply: func(c *Config, v string) error {
+			f := strings.ToLower(strings.TrimSpace(v))
+			if !slices.Contains(logFormats, f) {
+				return fmt.Errorf("%q %w", v, errNotLogFormat)
+			}
+			c.LogFormat = f
 			return nil
 		},
 	},

@@ -51,6 +51,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_DATA_DIR` | `/data` | Job list, staging folders and the yt-dlp and Deno caches. Mount it so jobs survive restarts. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
 | `YTDLPARR_LIMIT_RATE` | unset | Download speed limit per job in bytes per second, such as `500K` or `5M`; unset sets no limit. |
+| `YTDLPARR_LOG_FORMAT` | `text` | `text`, or `json` for log collectors. Each request's line and any error it returns carry the same request ID, also sent as `X-Request-Id`. |
 | `YTDLPARR_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds yt-dlp's output for each job; cookies never appear in the log. |
 | `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. Each unpacks yt-dlp into `/tmp`, so size its tmpfs at about 100 MiB per job plus 100 MiB. |
 | `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |

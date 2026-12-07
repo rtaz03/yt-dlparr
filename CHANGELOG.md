@@ -8,6 +8,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 - `YTDLPARR_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`). At `debug` the log carries yt-dlp's output for each job, never cookies.
 - The log now has one line per request (route, status, bytes, time) and one per job event (created, started, each phase, completed, failed, cancelled, expired), and startup logs the versions and the effective settings, never the proxy. Each response carries an `X-Request-Id`, and error responses repeat it as `requestId`, so a user's error can be matched to its log lines. Job URLs appear only as their host; at `debug`, with the query hidden.
+- `YTDLPARR_LOG_FORMAT` (`text` or `json`; default `text`) writes the log as JSON lines for log collectors.
 - The example `compose.yaml` takes its user from `PUID` and `PGID` in the shell or a `.env` file, defaulting to 1000:1000.
 - A stall timeout: a download that shows no progress for `YTDLPARR_STALL_TIMEOUT` (default `10m`) is stopped and fails with "The download stopped making progress." (`errorCode: stalled`). Silent post-processing doesn't count. Left unset with a `YTDLPARR_JOB_TIMEOUT` of `10m` or less, it is off.
 - `YTDLPARR_SOCKET_TIMEOUT` (default `20s`) and `YTDLPARR_RETRIES` (default `10`) tune yt-dlp's own retries, which now wait 1 s, doubling up to 30 s, between tries.
