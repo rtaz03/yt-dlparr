@@ -15,3 +15,13 @@ func TestNewUUIDIsVersion4(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+func TestNewNonceIsBase64Of128RandomBits(t *testing.T) {
+	seen := map[string]bool{}
+	for range 1000 {
+		n := newNonce()
+		assert.Regexp(t, `^[A-Za-z0-9_-]{22}$`, n)
+		assert.False(t, seen[n], "duplicate %s", n)
+		seen[n] = true
+	}
+}

@@ -118,7 +118,7 @@ const audioQualities: Choice<string>[] = [
 // The spec's zod schema is loaded on first submit (and prefetched when the
 // URL field takes focus), so zod stays out of the main bundle.
 function loadSchema(): Promise<RequestSchema> {
-  return import("@/api/gen/zod/jobs/jobs.ts").then((m) => m.CreateJobBody);
+  return import("@/lib/request-schema.ts").then((m) => m.CreateJobBody);
 }
 
 const resolver = lazyResolver(loadSchema);

@@ -1,6 +1,7 @@
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./csp.ts";
 
 // The ui-check skill's states: each is screenshotted at a phone, a landscape
 // phone and a desktop width into test-results/ui-check/<state>-<width>.png
@@ -178,7 +179,11 @@ async function openPanel(page: Page) {
   await expect(
     page.getByRole("heading", { level: 2, name: "Downloads" }),
   ).toBeVisible();
-  await page.waitForFunction("document.getAnimations().length === 0");
+  // page.evaluate, not waitForFunction: a string predicate runs through eval,
+  // which the page's Content-Security-Policy blocks.
+  await expect
+    .poll(() => page.evaluate("document.getAnimations().length"))
+    .toBe(0);
 }
 
 for (const [state, patch] of Object.entries(panelJobs)) {
@@ -235,9 +240,13 @@ test("Downloads panel: expired card", async ({ page }) => {
 // shot and axe see the final state.
 async function settled(page: Page) {
   // A spinner turns forever; only animations that end are waited for.
-  await page.waitForFunction(
-    "document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity)",
-  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        "document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity)",
+      ),
+    )
+    .toBe(true);
 }
 
 async function openAdvancedTab(page: Page, tab: RegExp) {

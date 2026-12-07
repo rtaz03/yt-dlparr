@@ -14,6 +14,10 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
 - A favicon and app icons, a web manifest so the page can be installed as an app, and link-preview tags with a preview image. Some link-preview services skip the image, because a self-hosted page can only give its path.
 
+### Security
+
+- Every response carries a strict Content-Security-Policy (no inline scripts or styles, no `eval`), plus `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and a `Permissions-Policy` that turns off features the app never uses. HSTS is left to your reverse proxy.
+
 ### Changed
 
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.

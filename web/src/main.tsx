@@ -4,6 +4,9 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./index.css";
 import App from "./App.tsx";
+import { shareCSPNonce } from "./lib/csp-nonce.ts";
+
+shareCSPNonce();
 
 const root = document.getElementById("root");
 if (!root) {

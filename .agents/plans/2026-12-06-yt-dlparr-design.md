@@ -78,6 +78,7 @@ We wrap yt-dlp as a subprocess and depend only on its command-line interface; we
 - **Retention per terminal state.** One `STAGING_TTL`; browser history keeps failures.
 - **Per-attempt error history.** Only the final run produces an error; interruptions are counted, not described.
 - **Orval's react-query or SWR hooks** in place of the plain fetch client. They would save 20 to 40 lines, but the jobs list is driven by SSE, not polling or cache invalidation, and they add about 13 KB gzip. Revisit if several polled read endpoints appear.
+- **Video thumbnails in the form or the job cards.** They would need `img-src` widened to every site's image hosts (or an image proxy on the server), and would tell those hosts each viewer's IP; part of why the UI shows none.
 - **linuxserver-style `PUID`/`PGID` with a root entrypoint.** Docker's `user:` key needs no root step; it doesn't chown volumes, so the README covers folder permissions.
 
 ## Versions and dependencies
@@ -171,7 +172,7 @@ Fixed values, named defaults in `config.Timings` beside the settings above and n
 
 ### HTTP API
 
-Request and response bodies are JSON except file downloads and SSE. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with `Content-Type: application/problem+json`: `{"type", "title", "status", "detail"}`. `type` is `about:blank` (with `title` the status phrase) unless the error has its own meaning, which gets a relative URI under `/problems/` (`/problems/missing` for the file endpoint's 410). Validation errors (400) add the extension member `"fields": {"<field>": "<message>"}` with every invalid field, keyed by JSON name; a body that isn't a JSON object (malformed, empty, `null`, an array) is a 400 without `fields`. Every response carries `X-Content-Type-Options: nosniff`; a 503 problem carries `Retry-After: 5`. `detail` is plain language for the user and never contains cookie text. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
+Request and response bodies are JSON except file downloads and SSE. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with `Content-Type: application/problem+json`: `{"type", "title", "status", "detail"}`. `type` is `about:blank` (with `title` the status phrase) unless the error has its own meaning, which gets a relative URI under `/problems/` (`/problems/missing` for the file endpoint's 410). Validation errors (400) add the extension member `"fields": {"<field>": "<message>"}` with every invalid field, keyed by JSON name; a body that isn't a JSON object (malformed, empty, `null`, an array) is a 400 without `fields`. Every response carries the security headers in [Security](#security); a 503 problem carries `Retry-After: 5`. `detail` is plain language for the user and never contains cookie text. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
 
 | Method and path | Purpose | Notable statuses |
 | --- | --- | --- |
@@ -422,6 +423,25 @@ IndexedDB database `yt-dlparr-history`, store `jobs`, via `idb-keyval`, keyed by
 | `YTDLPARR_PROXY` is a secret: never logged (the debug argv shows `--proxy=<redacted>` and yt-dlp's lines have it replaced), never in an error, `/api/info` or an event. | `internal/config`, `internal/ytdlp` |
 | Container: non-root 1000:1000, no added capabilities, `no-new-privileges` in the compose example. | `docker/Dockerfile`, `docker/compose.yaml` |
 | Supply chain: every download is pinned by SHA-256; FFmpeg's tarball is also verified in every build, and by the release job, against its signature by the committed, SHA-256-pinned release key; base images are pinned by digest. FFmpeg and Debian fixes reach the image only through a version or digest bump (see [Risks](#risks)). | `docker/Dockerfile`, `docker/ffmpeg/verify-signature.sh`, `.github/workflows/image.yaml` |
+
+**Response headers.** The outermost middleware sets these on every response: the UI, the API, files, SSE, probes and refusals.
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+X-Frame-Options: DENY
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+```
+
+- `default-src 'none'` refuses anything a directive doesn't name. `script-src 'self'`: the bundle only, with no inline script and no `eval`. Cookies sit in IndexedDB, so an injected script is the main threat. `connect-src 'self'` keeps the API, SSE and `fetch` on the origin. `img-src 'self' data:` covers the icons and the `data:` images Vite or the CSS may inline. `font-src 'self'` covers the self-hosted Geist. `manifest-src 'self'` covers the web manifest.
+- `style-src 'self'` allows the built stylesheet. `index.html` responses send `style-src 'self' 'nonce-<n>'` instead, with 128 random bits drawn per response (`Deps.NewNonce`). The server writes the nonce into `<meta property="csp-nonce" nonce>`, where `CSP_NONCE` stands in the build, and `web/src/lib/csp-nonce.ts` passes it to the code that adds `<style>` elements at run time. Radix's Select viewport gets it as a prop. react-remove-scroll's scroll lock for dialogs, sheets and selects writes the scrollbar width it measures, so a hash can't cover it; it reads the nonce through get-nonce's `__webpack_nonce__` fallback. Two libraries need changes instead. Sonner would inject its stylesheet: `web/plugins/sonner-styles.ts` drops that call from the build, failing if it can't find it, and `index.css` imports `sonner/dist/styles.css`. zod would compile schemas with `new Function`, and even its check for whether it may trips the policy: `web/src/lib/zod-jitless.ts` turns its JIT off before any schema is built. No `'unsafe-inline'`, no `'unsafe-eval'`. React's `style={}` goes through the CSSOM, which the policy allows.
+- `base-uri 'none'`, `object-src 'none'`, `form-action 'self'` close the usual injection side doors. `frame-ancestors 'none'` and `X-Frame-Options: DENY` (for older browsers) stop clickjacking.
+- `Referrer-Policy: no-referrer`: the "original page" links and the Licences link send no Referer. `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy` `same-origin` keep other sites' windows away from ours and stop other origins embedding our files, the link-preview image included. Link-preview scrapers fetch from their servers, so CORP doesn't affect them. `Permissions-Policy` turns off powerful features the app never uses. It lists `browsing-topics`, not `interest-cohort`: Chrome logs an error for the retired FLoC name.
+- No `Strict-Transport-Security`. The app is often served over plain HTTP on a LAN, and HSTS belongs to the reverse proxy that terminates TLS.
+- Checks: a Go test asserts each header's exact value on every kind of response. Every Playwright spec against the built binary imports `test` from `web/e2e/csp.ts`, which fails a test on any `securitypolicyviolation` event or console CSP error, and `csp.spec.ts` shows it catches a planted inline script under the server's own policy. `just dev` sends no policy: Vite's dev server injects inline styles for hot reload, and a dev-only policy for that isn't worth its upkeep.
 
 **Accepted risks**, each stated in the README:
 

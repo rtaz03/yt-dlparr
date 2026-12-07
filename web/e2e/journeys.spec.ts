@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./csp.ts";
 
 // The user journeys against the built binary and the fake yt-dlp
 // (scripts/e2e-server.sh). The fake picks its scenario from the URL's last
@@ -422,4 +423,13 @@ test("an invalid URL shows the field error and sends no request", async ({
     "Enter a full http:// or https:// URL.",
   );
   expect(posts).toEqual([]);
+});
+
+test("the Licences link opens the web app's third-party notices", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("link", { name: "Licences" }).click();
+  await expect(page).toHaveURL(/\/third-party-notices\.txt$/);
+  await expect(page.locator("body")).toContainText("Name: react");
 });

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Sonner's rules, which plugins/sonner-styles.ts stops it injecting itself. */
+@import "sonner/dist/styles.css";
 
 /* Dark only: dark: utilities always apply, whatever the OS colour scheme. */
 @custom-variant dark (&);
