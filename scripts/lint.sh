@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Runs every linter and check, or only the named steps:
 #   scripts/lint.sh [gofmt|golangci|tidy|govulncheck|actionlint|gitleaks|generated|biome|web|markdown|shell|private]...
-# Both Go modules (the root and tools/) are covered by each Go step.
+# The tidy check covers every Go module (the root, tools/, tools/actionlint/
+# and tools/syft/); the other Go steps cover the root and tools/.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-go_modules=(. tools tools/actionlint)
+go_modules=(. tools tools/actionlint tools/syft)
 
 step_gofmt() {
   local gofiles=()

@@ -178,7 +178,9 @@ jobs:
       - name: Check the Dockerfile
         run: docker buildx build --check --file docker/Dockerfile .
 
-      # No tags: the digest is published only after smoke passes.
+      # No tags: the digest is published only after smoke passes. A release
+      # builds without the Actions cache, so nothing a branch or PR run cached
+      # can reach a release image.
       - id: build
         name: Build and push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -194,8 +196,9 @@ jobs:
             COMMIT=${{ github.sha }}
           provenance: mode=max
           sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          no-cache: ${{ github.ref_type == 'tag' }}
+          cache-from: ${{ github.ref_type != 'tag' && 'type=gha' || '' }}
+          cache-to: ${{ github.ref_type != 'tag' && 'type=gha,mode=max' || '' }}
 
   smoke:
     needs: build
@@ -277,8 +280,10 @@ jobs:
 
   # Tags only: a draft release whose body is the version's CHANGELOG.md entry,
   # with the corresponding source of the image's GPL-family Debian packages
-  # and the image's licence notices, both read from the published digest, and
-  # FFmpeg's release tarball and signature.
+  # and the image's licence notices, both read from the published digest,
+  # FFmpeg's release tarball and signature, and an SPDX SBOM per platform
+  # (Syft, plus yt-dlp, Deno and FFmpeg at their pinned versions), each also
+  # attested against the digest.
   # A re-run refreshes the draft; the owner reviews it and publishes it by hand.
   release:
     needs: [build, publish]
@@ -287,11 +292,19 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-      packages: read
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Syft runs from tools/syft, pinned in its go.mod. No cache on a release.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/syft/go.mod
+          cache: false
 
       # dpkg-query and tar run in the arm64 image too.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -312,6 +325,30 @@ jobs:
             docker pull --platform "linux/${arch}" "${IMAGE}@${DIGEST}"
             docker tag "${IMAGE}@${DIGEST}" "yt-dlparr:release-${arch}"
           done
+
+      - name: Write the SBOMs
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            scripts/sbom.sh "yt-dlparr:release-${arch}" "dist/yt-dlparr-${GITHUB_REF_NAME#v}-linux-${arch}.spdx.json"
+          done
+          echo "SBOM_PREFIX=dist/yt-dlparr-${GITHUB_REF_NAME#v}" >>"$GITHUB_ENV"
+
+      - name: Attest the amd64 SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          sbom-path: ${{ env.SBOM_PREFIX }}-linux-amd64.spdx.json
+          push-to-registry: true
+
+      - name: Attest the arm64 SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          sbom-path: ${{ env.SBOM_PREFIX }}-linux-arm64.spdx.json
+          push-to-registry: true
 
       - name: Collect the Debian sources
         run: |
@@ -370,4 +407,5 @@ jobs:
           scripts/release-draft.sh "$GITHUB_REF_NAME" notes.md \
             "dist/yt-dlparr-${version}-debian-sources.tar.gz" \
             "dist/yt-dlparr-${version}-notices.tar.gz" \
-            "dist/${FFMPEG_TARBALL}" "dist/${FFMPEG_TARBALL}.asc"
+            "dist/${FFMPEG_TARBALL}" "dist/${FFMPEG_TARBALL}.asc" \
+            "${SBOM_PREFIX}-linux-amd64.spdx.json" "${SBOM_PREFIX}-linux-arm64.spdx.json"

@@ -62,6 +62,17 @@
   ],
   "packageRules": [
     {
+      "description": "Wait 3 days after any release, so a compromised or pulled version can be caught before it is proposed",
+      "matchManagers": [
+        "npm",
+        "gomod",
+        "github-actions",
+        "dockerfile",
+        "custom.regex"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "npm minor and patch updates in one PR",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],

@@ -88,14 +88,17 @@ The `release` job then creates a draft GitHub release for the tag, with the chan
 - `yt-dlparr-<version>-debian-sources.tar.gz`: the source of the image's GPL-family Debian packages, for both platforms.
 - `ffmpeg-<ffmpeg-version>.tar.xz` and its `.asc`: FFmpeg's source, checked against the Dockerfile's pin and the release key.
 - `yt-dlparr-<version>-notices.tar.gz`: the image's licence notices, for both platforms.
+- `yt-dlparr-<version>-linux-amd64.spdx.json` and `yt-dlparr-<version>-linux-arm64.spdx.json`: SPDX SBOMs from Syft, with yt-dlp, Deno and FFmpeg listed at their pinned versions. Each is also attested against the image digest.
 
-Open the draft under **Releases**, check that the notes read well and all four assets are attached, then publish it. If you fix the changelog after tagging, re-run the `release` job: it refreshes a draft and never touches a published release.
+Open the draft under **Releases**, check that the notes read well and all six assets are attached, then publish it. If you fix the changelog after tagging, re-run the `release` job: it refreshes a draft and never touches a published release.
 
 ## 6. Check the published image
 
 ```sh
 docker pull ghcr.io/rtaz03/yt-dlparr:0.2.0
 gh attestation verify oci://ghcr.io/rtaz03/yt-dlparr:0.2.0 --owner rtaz03
+gh attestation verify oci://ghcr.io/rtaz03/yt-dlparr:0.2.0 --owner rtaz03 \
+  --predicate-type https://spdx.dev/Document/v2.3
 just smoke ghcr.io/rtaz03/yt-dlparr:0.2.0
 ```
 

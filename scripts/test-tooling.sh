@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the repo tooling: scripts/check-private.sh, the commitlint config,
 # the pure helpers in scripts/record-fixtures.sh, the argument handling in
-# scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the
+# scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the SBOM
+# completion in scripts/sbom.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
 # arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
 # docker/ffmpeg/verify-signature.sh, the capability diff in
@@ -517,6 +518,36 @@ expect_fail_with "release-draft says why it refuses a published release" "alread
   env PATH="$tmp/fakegh:$PATH" FAKE_GH_LOG=/dev/null FAKE_GH_STATE=published scripts/release-draft.sh v1.2.3 notes.md a.tar.gz
 expect_eq "release-draft needs a tag, notes and an asset" 2 "$(exit_status scripts/release-draft.sh v1.2.3 notes.md)"
 expect 0 "release-draft --help succeeds" scripts/release-draft.sh --help
+
+# sbom.sh: completing Syft's SPDX document (sourced; no Docker)
+# shellcheck source=scripts/sbom.sh
+source scripts/sbom.sh
+cat >"$tmp/sbom-dockerfile" <<'DOCKERFILE'
+ARG YTDLP_VERSION=2026.12.06
+ARG DENO_VERSION=2.9.8
+ARG FFMPEG_VERSION=9.1
+DOCKERFILE
+cat >"$tmp/sbom-syft.json" <<'SPDX'
+{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","packages":[
+ {"SPDXID":"SPDXRef-image","name":"yt-dlparr","versionInfo":"1.2.3"},
+ {"SPDXID":"SPDXRef-deno","name":"deno","versionInfo":"2.9.8"}],
+ "relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relationshipType":"DESCRIBES","relatedSpdxElement":"SPDXRef-image"}]}
+SPDX
+sb_complete "$tmp/sbom-syft.json" "$tmp/sbom-dockerfile" >"$tmp/sbom-out.json" 2>/dev/null || true
+expect_eq "sbom adds the yt-dlp and FFmpeg Syft missed, at the Dockerfile's versions" \
+  "deno 2.9.8;ffmpeg 9.1;yt-dlp 2026.12.06;yt-dlparr 1.2.3" \
+  "$(jq -r '[.packages[] | "\(.name) \(.versionInfo)"] | sort | join(";")' "$tmp/sbom-out.json" 2>/dev/null)"
+expect_eq "sbom puts the added packages inside the image" \
+  "SPDXRef-image CONTAINS SPDXRef-Package-ffmpeg;SPDXRef-image CONTAINS SPDXRef-Package-yt-dlp" \
+  "$(jq -r '[.relationships[] | select(.relationshipType == "CONTAINS") | "\(.spdxElementId) CONTAINS \(.relatedSpdxElement)"] | sort | join(";")' "$tmp/sbom-out.json" 2>/dev/null)"
+expect_eq "sbom gives each added package a purl and a licence" \
+  "pkg:generic/ffmpeg@9.1 LGPL-2.1-or-later;pkg:github/yt-dlp/yt-dlp@2026.12.06 Unlicense" \
+  "$(jq -r '[.packages[] | select(.SPDXID | startswith("SPDXRef-Package-")) | "\(.externalRefs[0].referenceLocator) \(.licenseDeclared)"] | sort | join(";")' "$tmp/sbom-out.json" 2>/dev/null)"
+sed '/DENO/d' "$tmp/sbom-dockerfile" >"$tmp/sbom-dockerfile-short"
+expect_fail_with "sbom fails when the Dockerfile lacks a pinned version" "DENO_VERSION" \
+  sb_complete "$tmp/sbom-syft.json" "$tmp/sbom-dockerfile-short"
+expect_eq "sbom needs an image and an output" 2 "$(exit_status scripts/sbom.sh yt-dlparr:local)"
+expect 0 "sbom --help succeeds" scripts/sbom.sh --help
 
 # image.sh argument handling (fails before it reaches Docker)
 expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
