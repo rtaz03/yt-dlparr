@@ -117,6 +117,14 @@ linters:
           deny:
             - pkg: github.com/rtaz03/yt-dlparr/internal/httpapi/api$
               desc: only internal/httpapi imports the generated api
+        only-cmd-imports-app:
+          files:
+            - $all
+            - "!**/cmd/**"
+            - "!**/internal/app/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/app$
+              desc: only cmd imports internal/app, which wires the packages together
         test-helpers-are-test-only:
           files:
             - $all
@@ -160,10 +168,10 @@ linters:
           pkg: ^os/exec$
           msg: only internal/ytdlp and internal/config run processes
         - pattern: ^time\.Now$
-          msg: inject the clock (Deps.Now); only cmd/yt-dlparr and adapters read it
+          msg: inject the clock (Deps.Now); only cmd/yt-dlparr, internal/app and adapters read it
         - pattern: ^rand\..*$
           pkg: ^crypto/rand$
-          msg: inject IDs (Deps.NewID); only cmd/yt-dlparr and adapters use crypto/rand
+          msg: inject IDs (Deps.NewID); only cmd/yt-dlparr, internal/app and adapters use crypto/rand
         - pattern: ^context\.(Background|TODO)$
           msg: pass the caller's context; only main and tests create one
 
@@ -250,7 +258,7 @@ linters:
         text: exec\.CommandContext
         linters:
           - forbidigo
-      - path: ^(cmd/yt-dlparr|internal/(config|files|jobstore|ytdlp))/
+      - path: ^(cmd/yt-dlparr|internal/(app|config|files|jobstore|ytdlp))/
         text: (time\.Now|crypto/rand)
         linters:
           - forbidigo

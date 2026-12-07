@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/rtaz03/yt-dlparr/cmd/yt-dlparr/internal/app"
+	"github.com/rtaz03/yt-dlparr/internal/app"
 	"github.com/rtaz03/yt-dlparr/internal/config"
 )
 

@@ -1,0 +1,3 @@
+package ytdlp
+
+import _ "github.com/rtaz03/yt-dlparr/internal/files"

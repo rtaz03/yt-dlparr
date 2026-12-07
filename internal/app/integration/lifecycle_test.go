@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/rtaz03/yt-dlparr/cmd/yt-dlparr/internal/app"
+	"github.com/rtaz03/yt-dlparr/internal/app"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
 

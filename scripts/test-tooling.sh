@@ -51,6 +51,8 @@ link="test-tooling-link.$$"
 drift_go=internal/httpapi/api/policy.gen.go
 drift_ts=web/src/api/gen/api.schemas.ts
 depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
+# A package of its own for depguard fixtures that need no particular folder.
+depguard_pkg=internal/zz_depguard_plant_$$
 promise_plant=web/src/zz-floating-promise-$$.ts
 tmp=
 # Restores only what was saved, and releases the lock last, so no waiting run
@@ -63,6 +65,7 @@ cleanup() {
     rm -rf "$tmp" || true
   fi
   rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" || true
+  rm -rf "$depguard_pkg" || true
   tt_unlock "$lock"
 }
 
@@ -222,9 +225,22 @@ cp "$tmp/go.mod" go.mod
 sed 's|^\([[:space:]]*github.com/stretchr/testify [^ ]*\)$|\1 // indirect|' "$tmp/go.mod" >go.mod
 expect_fail_with "an untidy root go.mod fails lint" "not tidy" scripts/lint.sh tidy
 cp "$tmp/go.mod" go.mod
-printf 'package ytdlp\n\nimport _ "github.com/rtaz03/yt-dlparr/internal/files"\n' >"$depguard_plant"
-expect_fail_with "ytdlp importing another internal package fails depguard" "depguard" scripts/lint.sh golangci
+cp scripts/testdata/depguard/ytdlp-imports-files.go.txt "$depguard_plant"
+expect_fail_with "ytdlp importing another internal package fails depguard" "ytdlp-is-a-leaf" scripts/lint.sh golangci
 rm -f "$depguard_plant"
+
+# depguard_case <fixture in scripts/testdata/depguard> <file to plant> <rule> <description>:
+# plants the fixture, lints only its folder and expects the named rule to fire.
+depguard_case() {
+  local fixture="$1" dest="$2" rule="$3" desc="$4"
+  mkdir -p "$(dirname "$dest")"
+  cp "scripts/testdata/depguard/$fixture" "$dest"
+  expect_fail_with "$desc" "$rule" golangci-lint run "./$(dirname "$dest")/..."
+  rm -f "$dest"
+}
+depguard_case app-imported-outside-cmd.go.txt "$depguard_pkg/plant.go" only-cmd-imports-app \
+  "a package outside cmd importing internal/app fails depguard"
+rm -rf "$depguard_pkg"
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
 rm -f "$promise_plant"
