@@ -28,6 +28,7 @@ const (
 	redacted       = "<redacted>"
 
 	cookieWarningPrefix = "WARNING: skipping cookie file entry"
+	tagPrefix           = "YTDLPARR_"
 
 	cookiesPlaceholder = "<cookies>"
 	cookiesFlag        = "--cookies="
@@ -168,7 +169,11 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 				continue
 			}
 			ev, tagged := ParseLine(line)
-			if !tagged {
+			switch {
+			case tagged:
+			case strings.HasPrefix(line, tagPrefix):
+				ev = OutputEvent{}
+			default:
 				ev = r.untagged(ctx, pgid, hide(capLine(strings.TrimSuffix(line, "\r"))), forLog, ring, &res)
 			}
 			if fe, ok := ev.(FileEvent); ok {
@@ -331,6 +336,9 @@ func readLines(f *os.File, out chan<- string) {
 			out <- strings.TrimSuffix(string(buf), "\n")
 		}
 		buf = buf[:0]
+		if cap(buf) > maxLineBytes {
+			buf = nil
+		}
 		if err != nil {
 			return
 		}

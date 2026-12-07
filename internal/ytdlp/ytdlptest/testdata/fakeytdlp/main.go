@@ -21,6 +21,9 @@ import (
 var fixturesDir string
 
 const (
+	hugeMetaSentinel = "SENTINEL-huge-description-5e1d"
+	hugeMetaBytes    = 1<<20 + 4096
+
 	timeScale = 10
 	maxGap    = 200 * time.Millisecond
 	ppSilence = 2 * time.Second
@@ -131,6 +134,8 @@ func ytdlp(args []string) int {
 		return cookiesWarning(o)
 	case "escape":
 		return escape(o)
+	case "huge-meta":
+		return hugeMeta()
 	case "echo-url":
 		return echoURL(u)
 	case "cookies-check":
@@ -534,4 +539,17 @@ func echoURL(u *url.URL) int {
 	}
 	fmt.Fprintf(os.Stderr, "ERROR: [generic] Unsupported URL: '%s'\n", full)
 	return 1
+}
+
+func hugeMeta() int {
+	description := hugeMetaSentinel + " " + strings.Repeat("x", hugeMetaBytes)
+	fmt.Printf("YTDLPARR_M {\"title\": \"Huge\", \"description\": %q}\n", description)
+	return 1
+}
+
+func writeInPaths(paths, name, content string) error {
+	if err := os.MkdirAll(paths, 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(paths, name), []byte(content), 0o600)
 }

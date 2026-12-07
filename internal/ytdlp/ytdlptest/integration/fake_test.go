@@ -196,3 +196,12 @@ func TestReplayRendersChannelFolderLikeYtDlp(t *testing.T) {
 		})
 	}
 }
+
+func TestHugeMetaPrintsOneMetadataLineOverOneMebibyte(t *testing.T) {
+	r := run(t, "yt-dlp", "--paths="+t.TempDir(), "--", "https://fixtures.invalid/huge-meta")
+	require.Equal(t, 1, r.code)
+	assert.Empty(t, r.stderr)
+	require.Equal(t, 1, strings.Count(r.stdout, "\n"))
+	assert.True(t, strings.HasPrefix(r.stdout, `YTDLPARR_M {"title": "Huge", "description": "SENTINEL-huge-description-5e1d `))
+	assert.Greater(t, len(r.stdout), 1<<20)
+}

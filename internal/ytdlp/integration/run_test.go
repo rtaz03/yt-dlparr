@@ -497,3 +497,19 @@ func TestRunRingBuffer(t *testing.T) {
 	res := ytdlp.Runner{Binary: sh, KillGrace: killGrace}.Run(t.Context(), []string{"-c", script}, nil)
 	require.Equal(t, "ERROR: new", res.ErrorText)
 }
+
+func TestRunDropsATaggedLineThatDoesNotParse(t *testing.T) {
+	const sentinel = "SENTINEL-huge-description-5e1d"
+	res, rec, _ := runFake(t.Context(), t, "huge-meta")
+	require.False(t, res.Succeeded())
+	require.Equal(t, 1, res.ExitCode)
+	assert.Empty(t, res.ErrorText)
+	assert.Empty(t, rec.meta)
+	assert.Empty(t, rec.files)
+
+	logs := runLogged(t, "huge-meta", slog.LevelDebug)
+	assert.Contains(t, logs, "yt-dlp argv", "debug lines were captured")
+	assert.NotContains(t, logs, "yt-dlp output")
+	assert.NotContains(t, logs, sentinel)
+	assert.NotContains(t, logs, "YTDLPARR_M")
+}

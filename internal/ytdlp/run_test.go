@@ -92,7 +92,7 @@ func TestRedactorHidesEveryFormOfThePassword(t *testing.T) {
 }
 
 func TestUntaggedLinesAreCutToTheLineCap(t *testing.T) {
-	long := "YTDLPARR_M " + strings.Repeat("é", maxLineBytes)
+	long := "ERROR: " + strings.Repeat("é", maxLineBytes)
 	got := capLine(long)
 	assert.LessOrEqual(t, len(got), maxLineBytes)
 	assert.True(t, utf8.ValidString(got))

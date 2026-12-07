@@ -48,3 +48,4 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 | `cookies-warning` | Prints yt-dlp's `WARNING: skipping cookie file entry` line, with the entry itself, for each cookie in `--cookies`, then one untagged line and exit 1 with no `ERROR:` line |
 | `echo-url` | Prints the URL back the way yt-dlp's generic extractor can: whole, cut at its last `.`, one query pair per line and the fragment alone, then an `ERROR:` line quoting it, exit 1 (for log redaction) |
 | `escape` | Writes `Escaped [escape].mp3` (or `.mp4` without `-x`) one folder above `--paths`, as a template folder named `..` would, prints it as the file and exits 101 |
+| `huge-meta` | Prints one `YTDLPARR_M` line over 1 MiB whose description starts with a sentinel, nothing else, and exits 1 (for dropping a tagged line that doesn't parse) |
