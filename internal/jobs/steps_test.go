@@ -179,7 +179,7 @@ func TestMergeEstimatesItsProgressFromTheGrowingFile(t *testing.T) {
 
 	run.emit(t, videoEvent("finished", 400))
 	run.emit(t, audioEvent("finished", 100))
-	sizes.set(map[string]int64{"a.f299.mp4": 400, "a.f140.m4a": 100, "a.temp.mp4": 10})
+	sizes.set(map[string]int64{"a.f299.mp4": 400, "a.f140.m4a": 100, "a.temp.mp4": 10, "a.JPG": 500})
 	run.emit(t, pp("started", "Merger"))
 	waitSignal(t, st.started, "the merge started no sampling")
 
@@ -188,10 +188,10 @@ func TestMergeEstimatesItsProgressFromTheGrowingFile(t *testing.T) {
 	assert.Equal(t, ytdlp.StepMerge, j.Progress.Step)
 	assert.Nil(t, j.Progress.StepPercent, "nothing measured yet")
 
-	sizes.set(map[string]int64{"a.f299.mp4": 400, "a.f140.m4a": 100, "a.temp.mp4": 250, "a.webp.png": 40})
+	sizes.set(map[string]int64{"a.f299.mp4": 400, "a.f140.m4a": 100, "a.temp.mp4": 250, "a.JPG": 500, "a.webp.png": 40})
 	st.tick(t)
 	j = h.wait(t, id, func(j jobs.Job) bool { return j.Progress.StepPercent != nil })
-	assert.InDelta(t, 50.0, *j.Progress.StepPercent, 0, "yt-dlp's temp output against the inputs, images aside, even if FFmpeg created it first")
+	assert.InDelta(t, 50.0, *j.Progress.StepPercent, 0, "yt-dlp's temp output against the inputs, images aside on both sides, even if FFmpeg created it first")
 
 	sizes.set(map[string]int64{"a.f299.mp4": 400, "a.f140.m4a": 100, "a.temp.mp4": 900})
 	st.tick(t)

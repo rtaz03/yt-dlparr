@@ -52,7 +52,7 @@ func (s *sizeEstimator) start(step ytdlp.Step) {
 	}
 	var total int64
 	for name, n := range inputs {
-		if isOutput(name) {
+		if isOutput(name) || isImage(name) {
 			delete(inputs, name)
 			continue
 		}
@@ -87,7 +87,7 @@ func (s *sizeEstimator) sample(inputs map[string]int64, total int64) (float64, b
 	}
 	var out int64
 	for name, n := range now {
-		if _, input := inputs[name]; input || imageExts[strings.ToLower(filepath.Ext(name))] {
+		if _, input := inputs[name]; input || isImage(name) {
 			continue
 		}
 		out += n
@@ -97,6 +97,10 @@ func (s *sizeEstimator) sample(inputs map[string]int64, total int64) (float64, b
 	}
 	p := math.Round(float64(out)/float64(total)*1000) / 10
 	return math.Min(p, maxEstimate), true
+}
+
+func isImage(name string) bool {
+	return imageExts[strings.ToLower(filepath.Ext(name))]
 }
 
 func isOutput(name string) bool {
