@@ -22,6 +22,12 @@ import (
 
 const audioTemplate = "%(title)s [%(id)s].%(ext)s"
 
+var fakeDir string
+
+func TestMain(m *testing.M) {
+	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
+}
+
 func sequentialIDs() func() string {
 	var n atomic.Int64
 	return func() string { return fmt.Sprintf("job-%d", n.Add(1)) }
@@ -40,7 +46,7 @@ func (c *clock) Now() time.Time {
 }
 
 func TestIntegrationWithFakeYtDlp(t *testing.T) {
-	bin := ytdlptest.BuildFake(t)
+	bin := fakeDir
 	base := t.TempDir()
 	dataDir := filepath.Join(base, "data")
 	audioDir := filepath.Join(base, "audio")

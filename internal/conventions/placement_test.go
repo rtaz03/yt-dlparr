@@ -13,7 +13,7 @@ import (
 )
 
 var integrationOnlyCalls = map[string][]string{
-	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest": {"Build", "BuildFake"},
+	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest": {"Build", "BuildFake", "Main"},
 	"os/exec":           {"Command", "CommandContext"},
 	"net/http/httptest": {"NewServer", "NewTLSServer", "NewUnstartedServer"},
 	"net":               {"Listen", "ListenPacket"},

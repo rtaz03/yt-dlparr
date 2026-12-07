@@ -28,22 +28,7 @@ import (
 var fakeDir string
 
 func TestMain(m *testing.M) {
-	os.Exit(runTests(m))
-}
-
-func runTests(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "yt-dlparr-fake-")
-	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	if err := ytdlptest.Build(context.Background(), dir); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	fakeDir = dir
-	return m.Run()
+	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
 }
 
 type syncBuffer struct {

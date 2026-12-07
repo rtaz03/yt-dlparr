@@ -21,22 +21,13 @@ import (
 
 const maxLineBytes = 64 << 10
 
-var fakeBin string
+var fakeDir string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "ytdlp-fake-")
-	if err != nil {
-		panic(err)
-	}
-	if err := ytdlptest.Build(context.Background(), dir); err != nil {
-		_ = os.RemoveAll(dir)
-		panic(err)
-	}
-	fakeBin = filepath.Join(dir, "yt-dlp")
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
 }
+
+func fakeBin() string { return filepath.Join(fakeDir, "yt-dlp") }
 
 type recorded struct {
 	progress, postprocess []ytdlp.Event
@@ -46,7 +37,7 @@ type recorded struct {
 func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string) (ytdlp.Result, *recorded, string) {
 	t.Helper()
 	staging := t.TempDir()
-	r := ytdlp.Runner{Binary: fakeBin}
+	r := ytdlp.Runner{Binary: fakeBin()}
 	argv := append([]string{
 		"--paths=" + staging,
 		"--output=%(title)s [%(id)s].%(ext)s",
@@ -123,7 +114,7 @@ func runFakeCancelAfter(ctx context.Context, t *testing.T, cancel func(), scenar
 	t.Helper()
 	staging := t.TempDir()
 	rec := &recorded{}
-	res := ytdlp.Runner{Binary: fakeBin, KillGrace: time.Second}.Run(ctx,
+	res := ytdlp.Runner{Binary: fakeBin(), KillGrace: time.Second}.Run(ctx,
 		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/" + scenario},
 		func(e ytdlp.Event) {
 			if p, ok := e.(ytdlp.ProgressEvent); ok {
@@ -225,7 +216,7 @@ func TestRunHangCancel(t *testing.T) {
 	defer cancel()
 	staging := t.TempDir()
 	start := time.Now()
-	res := ytdlp.Runner{Binary: fakeBin, KillGrace: grace}.Run(ctx,
+	res := ytdlp.Runner{Binary: fakeBin(), KillGrace: grace}.Run(ctx,
 		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/hang"},
 		func(e ytdlp.Event) {
 			if _, ok := e.(ytdlp.ProgressEvent); ok {
@@ -266,7 +257,7 @@ func TestRunKillsStragglersAfterExit(t *testing.T) {
 	before := runtime.NumGoroutine()
 	staging := t.TempDir()
 	start := time.Now()
-	res := ytdlp.Runner{Binary: fakeBin, KillGrace: grace}.Run(t.Context(),
+	res := ytdlp.Runner{Binary: fakeBin(), KillGrace: grace}.Run(t.Context(),
 		[]string{"--paths=" + staging, "--", "https://fixtures.invalid/orphan"}, nil)
 	elapsed := time.Since(start)
 

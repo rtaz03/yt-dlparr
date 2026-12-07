@@ -19,18 +19,7 @@ import (
 var fakeDir string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "fakeytdlp-")
-	if err != nil {
-		panic(err)
-	}
-	if err := ytdlptest.Build(context.Background(), dir); err != nil {
-		_ = os.RemoveAll(dir)
-		panic(err)
-	}
-	fakeDir = dir
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
 }
 
 type result struct {

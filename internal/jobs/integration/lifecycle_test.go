@@ -15,7 +15,6 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
-	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
 
 const cookieSentinel = "SENTINEL-COOKIE-d4e5f6"
@@ -28,7 +27,7 @@ type lifecycle struct {
 
 func newLifecycle(t *testing.T, tweak func(*jobs.Deps)) *lifecycle {
 	t.Helper()
-	bin := ytdlptest.BuildFake(t)
+	bin := fakeDir
 	base := t.TempDir()
 	l := &lifecycle{dataDir: filepath.Join(base, "data"), timers: make(chan func(), 4)}
 	audioDir := filepath.Join(base, "audio")

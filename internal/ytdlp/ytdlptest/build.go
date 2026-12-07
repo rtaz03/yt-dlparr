@@ -53,6 +53,21 @@ func Build(ctx context.Context, dir string) error {
 	return nil
 }
 
+func Main(ctx context.Context, m *testing.M, dir *string) int {
+	tmp, err := os.MkdirTemp("", "yt-dlparr-fake-")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	if err := Build(ctx, tmp); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	*dir = tmp
+	return m.Run()
+}
+
 func BuildFake(tb testing.TB) string {
 	tb.Helper()
 	dir := tb.TempDir()
