@@ -283,6 +283,42 @@ func TestTimeoutFailsTheJob(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 }
 
+func exitsOnItsOwn(started chan<- struct{}, exit <-chan struct{}) runnerFunc {
+	return func(context.Context, []string, func(ytdlp.Event)) ytdlp.Result {
+		started <- struct{}{}
+		<-exit
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: the site said no."}
+	}
+}
+
+func TestTimerFiringAfterTheProcessExitedKeepsTheRealFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tweak func(*jobs.Deps)
+	}{
+		{"timeout", func(d *jobs.Deps) { d.JobTimeout = time.Hour }},
+		{"stall", func(d *jobs.Deps) { d.StallTimeout = time.Hour }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			started, exit := make(chan struct{}, 1), make(chan struct{})
+			h := newHarness(t, exitsOnItsOwn(started, exit), tc.tweak)
+			id := h.create(t, audioOptions()).ID
+			tm := h.timers.next(t)
+			select {
+			case <-started:
+			case <-time.After(waitFor):
+				require.FailNow(t, "no run started")
+			}
+			tm.fn()
+			close(exit)
+
+			j := h.waitTerminal(t, id)
+			assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+			assert.Equal(t, "ERROR: the site said no.", j.Error)
+		})
+	}
+}
+
 func TestTimeoutIsStoppedWhenTheRunEnds(t *testing.T) {
 	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.JobTimeout = time.Hour })
 	id := h.create(t, audioOptions()).ID

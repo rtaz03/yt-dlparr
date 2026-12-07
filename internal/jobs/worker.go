@@ -94,7 +94,8 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	m.removeCookies(id, useCookies)
 
 	m.mu.Lock()
-	cancelled, timedOut, stalled := e.cancelAsked, e.timedOut, e.stalled
+	killed := errors.Is(res.Err, context.Canceled)
+	cancelled, timedOut, stalled := e.cancelAsked, e.timedOut && killed, e.stalled && killed
 	m.release()
 	switch {
 	case res.Succeeded():
