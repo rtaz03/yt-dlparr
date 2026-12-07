@@ -1,0 +1,6 @@
+- path: fixture_test.go
+  test: TestAllowed
+  reason: the fixture's allowlisted wait
+- path: fixture_test.go
+  test: TestGone
+  reason: matches no wait

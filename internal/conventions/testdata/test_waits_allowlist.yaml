@@ -1,0 +1,3 @@
+- path: internal/httpapi/integration/lifecycle_test.go
+  test: TestEventStreamOutlivesTheReadTimeout
+  reason: http.Server's read deadline runs on the wall clock, so the stream must stay open past it in real time
