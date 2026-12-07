@@ -121,6 +121,17 @@ async function tick(ms = 1000) {
   });
 }
 
+async function openStream(es: FakeEventSource | undefined) {
+  const requests = trackRequests();
+  await act(async () => {
+    es?.open();
+  });
+  await act(() =>
+    vi.waitFor(() => expect(requests.to("GET", "/api/jobs")).toHaveLength(1)),
+  );
+  await tick(0);
+}
+
 beforeAll(async () => {
   await import("@/lib/request-schema.ts");
 });
@@ -327,11 +338,10 @@ describe("App renders", () => {
     server.use(getListJobsMockHandler(running));
     render(<App />);
     const es = FakeEventSource.instances.at(-1);
-    await act(async () => {
-      es?.open();
-    });
-    await tick(0);
-    expect(screen.getAllByRole("article")).toHaveLength(3);
+    await openStream(es);
+    await act(() =>
+      vi.waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3)),
+    );
     renders.clear();
     for (let percent = 1; percent <= 10; percent++) {
       await act(async () => {
@@ -369,10 +379,7 @@ describe("App title", () => {
     server.use(getListJobsMockHandler([]), getCreateJobMockHandler(queued));
     const view = render(<App />);
     const es = FakeEventSource.instances.at(-1);
-    await act(async () => {
-      es?.open();
-    });
-    await tick(0);
+    await openStream(es);
     expect(document.title).toBe("yt-dlparr");
 
     await submit(queued.url);

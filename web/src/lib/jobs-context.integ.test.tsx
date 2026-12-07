@@ -63,9 +63,11 @@ function text(id: string) {
 }
 
 async function openStream(es: FakeEventSource) {
+  const requests = trackRequests();
   await act(async () => {
     es.open();
   });
+  await waitFor(() => expect(requests.to("GET", "/api/jobs")).toHaveLength(1));
 }
 
 async function emit(es: FakeEventSource, type: string, data: unknown) {

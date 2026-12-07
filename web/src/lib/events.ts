@@ -100,6 +100,14 @@ export function connectEvents(
   let source: EventSourceLike | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let settled = schemas !== undefined;
+  let openHeld = false;
+
+  const releaseOpen = () => {
+    settled = true;
+    if (openHeld && !stopped) handlers.onOpen();
+    openHeld = false;
+  };
 
   const deliver = (s: EventSchemas, type: string, data: unknown) => {
     const event = toEvent(s, type, data);
@@ -113,9 +121,11 @@ export function connectEvents(
         for (const [type, data] of held.splice(0)) {
           if (!stopped) deliver(s, type, data);
         }
+        releaseOpen();
       },
       () => {
         held.length = 0;
+        releaseOpen();
       },
     );
   }
@@ -123,7 +133,10 @@ export function connectEvents(
   const open = () => {
     const es = create(eventsURL);
     source = es;
-    es.onopen = () => handlers.onOpen();
+    es.onopen = () => {
+      if (settled) handlers.onOpen();
+      else openHeld = true;
+    };
     es.onerror = () => {
       if (es.readyState !== closed || stopped) return;
       es.close();
@@ -132,7 +145,7 @@ export function connectEvents(
     for (const type of ["job", "progress", "job-removed"]) {
       es.addEventListener(type, (e) => {
         if (schemas) deliver(schemas, type, e.data);
-        else held.push([type, e.data]);
+        else if (!settled) held.push([type, e.data]);
       });
     }
   };

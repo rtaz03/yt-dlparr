@@ -166,6 +166,52 @@ describe("connectEvents", () => {
     ]);
   });
 
+  it("reports the stream open only after delivering the held events", async () => {
+    let load: (s: typeof schemas) => void = () => {};
+    const seen: string[] = [];
+    connectEvents(
+      {
+        onOpen: () => seen.push("open"),
+        onEvent: (e) => seen.push(e.type),
+      },
+      {
+        create: (url) => new FakeEventSource(url),
+        schemas: new Promise((resolve) => {
+          load = resolve;
+        }),
+      },
+    );
+    const es = FakeEventSource.instances[0];
+    es?.emit("job", JSON.stringify(base));
+    es?.open();
+    es?.emit("job-removed", JSON.stringify({ id }));
+    expect(seen).toEqual([]);
+    load(schemas);
+    await vi.waitFor(() => expect(seen).toHaveLength(3));
+    expect(seen).toEqual(["job", "removed", "open"]);
+  });
+
+  it("still reports every open when the schemas fail to load", async () => {
+    let fail: (err: Error) => void = () => {};
+    const onOpen = vi.fn();
+    connectEvents(
+      { onOpen, onEvent: vi.fn() },
+      {
+        create: (url) => new FakeEventSource(url),
+        schemas: new Promise((_, reject) => {
+          fail = reject;
+        }),
+      },
+    );
+    const es = FakeEventSource.instances[0];
+    es?.open();
+    fail(new Error("chunk failed"));
+    await vi.waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+    es?.fail(false);
+    es?.open();
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
   it("skips data that isn't JSON", () => {
     const { events } = connect();
     FakeEventSource.instances[0]?.emit("job", "not json");
