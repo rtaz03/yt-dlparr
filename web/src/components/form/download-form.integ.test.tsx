@@ -769,6 +769,14 @@ describe("Sign-in", () => {
     await openTab(user, /Sign-in/);
   }
 
+  function savedCookiesSwitch() {
+    return waitFor(() => {
+      const use = screen.getByRole("switch", { name: /Use cookies/ });
+      expect(use).toBeEnabled();
+      return use;
+    });
+  }
+
   it("disables Use cookies with a reason until cookies are saved", async () => {
     const { user } = await renderForm();
     await openSignIn(user);
@@ -797,9 +805,11 @@ describe("Sign-in", () => {
       within(dialog).getByRole("button", { name: "Save cookies" }),
     );
 
-    expect(
-      screen.queryByRole("dialog", { name: "Load cookies" }),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Load cookies" }),
+      ).not.toBeInTheDocument(),
+    );
     const summary = screen.getByText(/3 cookies for/);
     expect(summary).toHaveTextContent("google.com and youtube.com");
     expect(document.body).not.toHaveTextContent("secret-value");
@@ -886,9 +896,7 @@ describe("Sign-in", () => {
     await saveCookies(cookieText);
     const { user } = await renderForm();
     await openSignIn(user);
-    await user.click(
-      await screen.findByRole("switch", { name: /Use cookies/ }),
-    );
+    await user.click(await savedCookiesSwitch());
     jobs.submit.mockRejectedValueOnce(
       problem({ cookies: "The cookies aren't a valid cookies.txt." }),
     );
@@ -902,8 +910,7 @@ describe("Sign-in", () => {
     await saveCookies(cookieText);
     const { user } = await renderForm();
     await openSignIn(user);
-    const use = await screen.findByRole("switch", { name: /Use cookies/ });
-    expect(use).toBeEnabled();
+    const use = await savedCookiesSwitch();
     expect(use).not.toBeChecked();
     await download(user);
     expect(lastRequest()).not.toHaveProperty("cookies");
@@ -919,12 +926,13 @@ describe("Sign-in", () => {
     await saveCookies(cookieText);
     const { user } = await renderForm();
     await openSignIn(user);
-    await user.click(
-      await screen.findByRole("switch", { name: /Use cookies/ }),
-    );
+    await user.click(await savedCookiesSwitch());
     await user.click(screen.getByRole("button", { name: "Remove" }));
-    const use = await screen.findByRole("switch", { name: /Use cookies/ });
-    expect(use).toBeDisabled();
+    const use = await waitFor(() => {
+      const found = screen.getByRole("switch", { name: /Use cookies/ });
+      expect(found).toBeDisabled();
+      return found;
+    });
     expect(use).not.toBeChecked();
     expect(screen.queryByText(/cookies for/)).not.toBeInTheDocument();
     await download(user);
@@ -935,18 +943,18 @@ describe("Sign-in", () => {
     await saveCookies(cookieText);
     const { user } = await renderForm();
     await openSignIn(user);
-    await user.click(
-      await screen.findByRole("switch", { name: /Use cookies/ }),
-    );
+    await user.click(await savedCookiesSwitch());
     await user.click(screen.getByRole("button", { name: "Remove" }));
     const toasts = await screen.findAllByText("Removed the saved cookies.");
     const newest = toasts[0]?.closest("[data-sonner-toast]");
     if (!(newest instanceof HTMLElement)) throw new Error("no toast");
     await user.click(within(newest).getByRole("button", { name: "Undo" }));
-    await waitFor(async () =>
-      expect(await loadCookies()).toMatchObject({ text: cookieText }),
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await openSignIn(user);
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: /Use cookies/ })).toBeChecked(),
     );
-    await act(async () => {});
+    expect(await loadCookies()).toMatchObject({ text: cookieText });
     await download(user);
     expect(lastRequest().cookies).toBe(cookieText);
   });
