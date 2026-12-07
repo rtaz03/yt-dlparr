@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go/format"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -94,10 +95,7 @@ func build(data []byte) (map[string]policy, error) {
 func operationPolicy(op *openapi3.Operation) (policy, error) {
 	p := policy{MaxBodyBytes: defaultMaxBodyBytes}
 	if op.RequestBody != nil && op.RequestBody.Value != nil {
-		for ct := range op.RequestBody.Value.Content {
-			p.ContentTypes = append(p.ContentTypes, ct)
-		}
-		slices.Sort(p.ContentTypes)
+		p.ContentTypes = slices.Sorted(maps.Keys(op.RequestBody.Value.Content))
 	}
 	ext, ok := op.Extensions[extension]
 	if !ok {
@@ -111,12 +109,7 @@ func operationPolicy(op *openapi3.Operation) (policy, error) {
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return p, fmt.Errorf("%s %w", extension, errNotObject)
 	}
-	keys := make([]string, 0, len(fields))
-	for k := range fields {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
 		v := fields[k]
 		switch k {
 		case "maxBodyBytes":
@@ -178,12 +171,7 @@ type Policy struct {
 	fmt.Fprintf(&b, "var DefaultPolicy = Policy{MaxBodyBytes: %d}\n\n", defaultMaxBodyBytes)
 	b.WriteString("// Policies maps each operation's ServeMux pattern to its policy.\n")
 	b.WriteString("var Policies = map[string]Policy{\n")
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
 		p := m[k]
 		fmt.Fprintf(&b, "\t%s: {MaxBodyBytes: %d", strconv.Quote(k), p.MaxBodyBytes)
 		if p.Streaming {

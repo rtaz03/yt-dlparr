@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -171,13 +172,7 @@ func packagesUsingUserError(t *testing.T, root string) []string {
 			dirs[filepath.Join(root, filepath.Dir(rel))] = true
 		}
 	}
-	return slices.Sorted(func(yield func(string) bool) {
-		for d := range dirs {
-			if !yield(d) {
-				return
-			}
-		}
-	})
+	return slices.Sorted(maps.Keys(dirs))
 }
 
 func TestUserMessagesAreShortSentences(t *testing.T) {
