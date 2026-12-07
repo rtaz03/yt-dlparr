@@ -453,9 +453,12 @@ type Options struct {
 // Problem `type` is `about:blank` unless the error has its own type under `/problems/`; `detail` is for the user and never contains cookie text.
 type Problem struct {
 	Detail string `json:"detail"`
-	Status int    `json:"status"`
-	Title  string `json:"title"`
-	Type   string `json:"type"`
+
+	// RequestId The response's `X-Request-Id`, which the server's log lines for this request carry.
+	RequestId *openapi_types.UUID `json:"requestId,omitempty"`
+	Status    int                 `json:"status"`
+	Title     string              `json:"title"`
+	Type      string              `json:"type"`
 }
 
 // Progress The `progress` event's data, and a running job's `progress`.
@@ -522,9 +525,12 @@ type Tools struct {
 type ValidationProblem struct {
 	Detail string             `json:"detail"`
 	Fields *map[string]string `json:"fields,omitempty"`
-	Status int                `json:"status"`
-	Title  string             `json:"title"`
-	Type   string             `json:"type"`
+
+	// RequestId The response's `X-Request-Id`, which the server's log lines for this request carry.
+	RequestId *openapi_types.UUID `json:"requestId,omitempty"`
+	Status    int                 `json:"status"`
+	Title     string              `json:"title"`
+	Type      string              `json:"type"`
 }
 
 // VideoContainer defines model for VideoContainer.

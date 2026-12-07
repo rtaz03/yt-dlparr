@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
@@ -9,9 +10,15 @@ import (
 	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
 const noncePlaceholder = "CSP_NONCE"
+
+const (
+	refusedHost        = "host"
+	refusedCrossOrigin = "cross-origin"
+)
 
 func cspWithStyles(styleSrc string) string {
 	return "default-src 'none'; script-src 'self'; style-src " + styleSrc + "; img-src 'self' data:; font-src 'self'; " +
@@ -48,10 +55,11 @@ func secure(next http.Handler) http.Handler {
 	})
 }
 
-func crossOrigin(next http.Handler) http.Handler {
+func crossOrigin(next http.Handler, log *slog.Logger) http.Handler {
 	cop := http.NewCrossOriginProtection()
-	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeProblem(w, http.StatusForbidden, errCrossOrigin)
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedCrossOrigin))
+		writeProblem(w, r, http.StatusForbidden, errCrossOrigin)
 	}))
 	return cop.Handler(next)
 }
@@ -63,27 +71,28 @@ func policyFor(pattern string) api.Policy {
 	return api.DefaultPolicy
 }
 
-func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChecks, retryAfter time.Duration) http.Handler {
+func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChecks, retryAfter time.Duration, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		p := policyFor(pattern)
 
 		if !p.Probe && !hostAllowed(r.Host, allowedHosts) {
-			writeProblem(w, http.StatusForbidden, errHostNotAllowed)
+			log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedHost), slog.String(logattr.Host, r.Host))
+			writeProblem(w, r, http.StatusForbidden, errHostNotAllowed)
 			return
 		}
 		if len(p.ContentTypes) > 0 && !contentTypeAllowed(r.Header.Get("Content-Type"), p.ContentTypes) {
-			writeProblem(w, http.StatusUnsupportedMediaType, errContentType)
+			writeProblem(w, r, http.StatusUnsupportedMediaType, errContentType)
 			return
 		}
 		if r.ContentLength > p.MaxBodyBytes {
-			writeProblem(w, http.StatusRequestEntityTooLarge, errTooLarge)
+			writeProblem(w, r, http.StatusRequestEntityTooLarge, errTooLarge)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, p.MaxBodyBytes)
 		if p.RequiresReady {
 			if _, ok := ready.run(r.Context()); !ok {
-				writeUnavailable(w, retryAfter, errNotReady)
+				writeUnavailable(w, r, retryAfter, errNotReady)
 				return
 			}
 		}

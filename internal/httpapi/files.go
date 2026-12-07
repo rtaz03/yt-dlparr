@@ -13,6 +13,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
@@ -25,16 +26,16 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 	case s.downloads <- struct{}{}:
 		defer func() { <-s.downloads }()
 	default:
-		writeUnavailable(w, s.retryAfter, errTooManyDownloads)
+		writeUnavailable(w, r, s.retryAfter, errTooManyDownloads)
 		return
 	}
 	p, err := s.jobs.FilePath(r.Context(), jobID.String(), fileID.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
-		writeProblem(w, http.StatusNotFound, errNoFile)
+		writeProblem(w, r, http.StatusNotFound, errNoFile)
 		return
 	case errors.Is(err, jobs.ErrMissing):
-		writeMissing(w)
+		writeMissing(w, r)
 		return
 	case err != nil:
 		s.hooks.responseError(w, r, err)
@@ -43,20 +44,20 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 
 	f, err := openContained(s.fileRoots(jobID.String()), s.dataDir, p)
 	if err != nil {
-		s.hooks.log.WarnContext(r.Context(), "file not served", slog.String(logKeyPath, r.URL.Path), slog.Any(logKeyErr, err))
-		writeMissing(w)
+		s.hooks.log.WarnContext(r.Context(), "file not served", slog.String(logattr.JobID, jobID.String()), slog.Any(logattr.Err, err))
+		writeMissing(w, r)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		writeMissing(w)
+		writeMissing(w, r)
 		return
 	}
 	name := filepath.Base(p)
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
-		s.log.WarnContext(r.Context(), "download read deadline not cleared", slog.Any(logKeyErr, err))
+		s.log.WarnContext(r.Context(), "download read deadline not cleared", slog.Any(logattr.Err, err))
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", contentDisposition(name))
@@ -79,9 +80,10 @@ func (d *rollingDeadline) Write(b []byte) (int, error) {
 
 func (d *rollingDeadline) Unwrap() http.ResponseWriter { return d.ResponseWriter }
 
-func writeMissing(w http.ResponseWriter) {
+func writeMissing(w http.ResponseWriter, r *http.Request) {
 	writeJSONProblem(w, http.StatusGone, api.Problem{
 		Type: typeMissing, Title: "File missing", Status: http.StatusGone, Detail: string(errFileMissing),
+		RequestId: requestUUID(r.Context()),
 	})
 }
 

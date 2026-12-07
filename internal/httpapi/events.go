@@ -13,6 +13,7 @@ import (
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
 const (
@@ -43,13 +44,18 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	case s.streams <- struct{}{}:
 		defer func() { <-s.streams }()
 	default:
-		writeUnavailable(w, s.retryAfter, errTooManyStreams)
+		writeUnavailable(w, r, s.retryAfter, errTooManyStreams)
 		return
 	}
 	ctx := r.Context()
+	opened := s.now()
+	s.log.DebugContext(ctx, "event stream opened", slog.Int(logattr.Streams, len(s.streams)))
+	defer func() {
+		s.log.DebugContext(ctx, "event stream closed", slog.Int(logattr.Streams, len(s.streams)-1), slog.Int64(logattr.DurationMS, s.now().Sub(opened).Milliseconds()))
+	}()
 	rc := http.NewResponseController(w)
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
-		s.log.WarnContext(ctx, "event stream read deadline not cleared", slog.Any(logKeyErr, err))
+		s.log.WarnContext(ctx, "event stream read deadline not cleared", slog.Any(logattr.Err, err))
 	}
 	events, unsubscribe := s.jobs.Subscribe()
 	defer unsubscribe()
@@ -77,7 +83,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			f, err := eventFrame(ev)
 			if err != nil {
-				s.log.ErrorContext(ctx, "event not sent", slog.Any(logKeyErr, err))
+				s.log.ErrorContext(ctx, "event not sent", slog.Any(logattr.Err, err))
 				continue
 			}
 			frame = f
@@ -90,7 +96,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) send(ctx context.Context, w http.ResponseWriter, rc *http.ResponseController, frame []byte) bool {
 	if err := rc.SetWriteDeadline(s.now().Add(framePings * s.ping)); err != nil {
-		s.log.WarnContext(ctx, "event stream ended", slog.Any(logKeyErr, err))
+		s.log.WarnContext(ctx, "event stream ended", slog.Any(logattr.Err, err))
 		return false
 	}
 	if len(frame) > 0 {

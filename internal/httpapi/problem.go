@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -9,17 +10,16 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
 const (
 	typeBlank   = "about:blank"
 	typeMissing = "/problems/missing"
-
-	logKeyErr    = "err"
-	logKeyMethod = "method"
-	logKeyPath   = "path"
 )
 
 const (
@@ -39,13 +39,21 @@ const (
 	errInternal         ytdlp.UserError = "Something went wrong on the server. Check its log."
 )
 
-func writeProblem(w http.ResponseWriter, status int, detail ytdlp.UserError) {
-	writeJSONProblem(w, status, problem(status, detail))
+func writeProblem(w http.ResponseWriter, r *http.Request, status int, detail ytdlp.UserError) {
+	writeJSONProblem(w, status, problem(r.Context(), status, detail))
 }
 
-func writeUnavailable(w http.ResponseWriter, retryAfter time.Duration, detail ytdlp.UserError) {
+func writeUnavailable(w http.ResponseWriter, r *http.Request, retryAfter time.Duration, detail ytdlp.UserError) {
 	w.Header().Set("Retry-After", strconv.Itoa(seconds(retryAfter)))
-	writeProblem(w, http.StatusServiceUnavailable, detail)
+	writeProblem(w, r, http.StatusServiceUnavailable, detail)
+}
+
+func requestUUID(ctx context.Context) *uuid.UUID {
+	id, err := uuid.Parse(logattr.RequestIDFrom(ctx))
+	if err != nil {
+		return nil
+	}
+	return &id
 }
 
 func seconds(d time.Duration) int {
@@ -63,14 +71,14 @@ func writeJSONProblem(w http.ResponseWriter, status int, body any) {
 	_, _ = w.Write(b)
 }
 
-func problem(status int, detail ytdlp.UserError) api.Problem {
-	return api.Problem{Type: typeBlank, Title: http.StatusText(status), Status: status, Detail: string(detail)}
+func problem(ctx context.Context, status int, detail ytdlp.UserError) api.Problem {
+	return api.Problem{Type: typeBlank, Title: http.StatusText(status), Status: status, Detail: string(detail), RequestId: requestUUID(ctx)}
 }
 
-func validationProblem(fields map[string]string) api.ValidationProblem {
+func validationProblem(ctx context.Context, fields map[string]string) api.ValidationProblem {
 	p := api.ValidationProblem{
 		Type: typeBlank, Title: http.StatusText(http.StatusBadRequest), Status: http.StatusBadRequest,
-		Detail: string(errInvalidFields),
+		Detail: string(errInvalidFields), RequestId: requestUUID(ctx),
 	}
 	if len(fields) > 0 {
 		p.Fields = &fields
@@ -84,20 +92,19 @@ type errorHooks struct {
 	log *slog.Logger
 }
 
-func (h errorHooks) requestError(w http.ResponseWriter, _ *http.Request, err error) {
+func (h errorHooks) requestError(w http.ResponseWriter, r *http.Request, err error) {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		writeProblem(w, http.StatusRequestEntityTooLarge, errTooLarge)
+		writeProblem(w, r, http.StatusRequestEntityTooLarge, errTooLarge)
 		return
 	}
-	writeJSONProblem(w, http.StatusBadRequest, validationProblem(nil))
+	writeJSONProblem(w, http.StatusBadRequest, validationProblem(r.Context(), nil))
 }
 
 func (h errorHooks) responseError(w http.ResponseWriter, r *http.Request, err error) {
-	h.log.ErrorContext(r.Context(), "request failed",
-		slog.String(logKeyMethod, r.Method), slog.String(logKeyPath, r.URL.Path), slog.Any(logKeyErr, err))
-	writeProblem(w, http.StatusInternalServerError, errInternal)
+	h.log.ErrorContext(r.Context(), "request failed", slog.String(logattr.Route, r.Pattern), slog.Any(logattr.Err, err))
+	writeProblem(w, r, http.StatusInternalServerError, errInternal)
 }
 
-func (h errorHooks) paramError(w http.ResponseWriter, _ *http.Request, _ error) {
-	writeProblem(w, http.StatusNotFound, errNoJob)
+func (h errorHooks) paramError(w http.ResponseWriter, r *http.Request, _ error) {
+	writeProblem(w, r, http.StatusNotFound, errNoJob)
 }

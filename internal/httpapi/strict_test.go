@@ -402,10 +402,16 @@ func TestDeleteJobIsIdempotent(t *testing.T) {
 	again := h.send(http.MethodDelete, "/api/jobs/"+jobID)
 	unknown := h.send(http.MethodDelete, "/api/jobs/"+fileID)
 
+	withoutID := func(w *httptest.ResponseRecorder) http.Header {
+		h := w.Header().Clone()
+		assert.NotEmpty(t, h.Get(requestIDHeader))
+		h.Del(requestIDHeader)
+		return h
+	}
 	for _, w := range []*httptest.ResponseRecorder{first, again, unknown} {
 		assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 		assert.Empty(t, w.Body.String())
-		assert.Equal(t, first.Header(), w.Header(), "the response must not tell whether the job existed")
+		assert.Equal(t, withoutID(first), withoutID(w), "the response must not tell whether the job existed")
 	}
 	assert.Equal(t, []string{jobID, jobID, fileID}, h.jobs.deletes)
 }

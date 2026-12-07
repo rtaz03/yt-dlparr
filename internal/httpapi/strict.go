@@ -66,25 +66,25 @@ func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestOb
 	o := toOptions(req.Body.Options)
 	cookieText := deref(req.Body.Cookies)
 	if err := validateCookies(cookieText); err != nil {
-		return invalid(s.cookieFields(req.Body.Url, o, err)), nil
+		return invalid(ctx, s.cookieFields(req.Body.Url, o, err)), nil
 	}
 	j, err := s.d.Jobs.Create(ctx, req.Body.Url, o, cookieText)
 	switch {
 	case err == nil:
 	case errors.Is(err, jobs.ErrShuttingDown):
 		return api.CreateJob503ApplicationProblemPlusJSONResponse{
-			Body:    problem(http.StatusServiceUnavailable, errNotReady),
+			Body:    problem(ctx, http.StatusServiceUnavailable, errNotReady),
 			Headers: api.NotReadyProblemResponseHeaders{RetryAfter: new(seconds(s.d.RetryAfter))},
 		}, nil
 	case errors.Is(err, jobs.ErrQueueFull):
-		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errQueueFull)), nil
+		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusTooManyRequests, errQueueFull)), nil
 	case errors.Is(err, jobs.ErrTooManyJobs):
-		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, errTooManyJobs)), nil
+		return api.CreateJob429ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusTooManyRequests, errTooManyJobs)), nil
 	case errors.Is(err, jobs.ErrLowDisk):
-		return api.CreateJob507ApplicationProblemPlusJSONResponse(problem(http.StatusInsufficientStorage, errLowDisk)), nil
+		return api.CreateJob507ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusInsufficientStorage, errLowDisk)), nil
 	default:
 		if verr, ok := errors.AsType[*jobs.ValidationError](err); ok {
-			return invalid(verr.Fields), nil
+			return invalid(ctx, verr.Fields), nil
 		}
 		return nil, err
 	}
@@ -112,10 +112,10 @@ func (s *strictServer) cookieFields(url string, o ytdlp.Options, cookieErr error
 	return fields
 }
 
-func invalid(fields ytdlp.FieldErrors) api.CreateJob400ApplicationProblemPlusJSONResponse {
+func invalid(ctx context.Context, fields ytdlp.FieldErrors) api.CreateJob400ApplicationProblemPlusJSONResponse {
 	return api.CreateJob400ApplicationProblemPlusJSONResponse{
 		ValidationProblemApplicationProblemPlusJSONResponse: api.ValidationProblemApplicationProblemPlusJSONResponse(
-			validationProblem(fields),
+			validationProblem(ctx, fields),
 		),
 	}
 }
@@ -123,7 +123,7 @@ func invalid(fields ytdlp.FieldErrors) api.CreateJob400ApplicationProblemPlusJSO
 func (s *strictServer) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {
 	j, err := s.d.Jobs.Get(ctx, req.JobId.String())
 	if errors.Is(err, jobs.ErrNotFound) {
-		return api.GetJob404ApplicationProblemPlusJSONResponse(problem(http.StatusNotFound, errNoJob)), nil
+		return api.GetJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -143,9 +143,9 @@ func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestOb
 	j, err := s.d.Jobs.Cancel(ctx, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
-		return api.CancelJob404ApplicationProblemPlusJSONResponse(problem(http.StatusNotFound, errNoJob)), nil
+		return api.CancelJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
 	case errors.Is(err, jobs.ErrConflict):
-		return api.CancelJob409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, errNotCancellable)), nil
+		return api.CancelJob409ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusConflict, errNotCancellable)), nil
 	case err != nil:
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (s *strictServer) DeleteJob(ctx context.Context, req api.DeleteJobRequestOb
 	case errors.Is(err, jobs.ErrNotFound):
 		return api.DeleteJob204Response{}, nil
 	case errors.Is(err, jobs.ErrConflict):
-		return api.DeleteJob409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, errNotDeletable)), nil
+		return api.DeleteJob409ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusConflict, errNotDeletable)), nil
 	case err != nil:
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (s *server) CreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fields, ok := checkBody(body, reflect.TypeFor[api.CreateJobRequest]()); !ok || len(fields) > 0 {
-		writeJSONProblem(w, http.StatusBadRequest, validationProblem(fields))
+		writeJSONProblem(w, http.StatusBadRequest, validationProblem(r.Context(), fields))
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))

@@ -53,6 +53,7 @@ type Deps struct {
 	Ping         time.Duration
 	RetryAfter   time.Duration
 	NewNonce     func() string
+	NewID        func() string
 
 	FileWriteWindow time.Duration
 }
@@ -81,9 +82,13 @@ func New(d Deps) http.Handler {
 	if d.NewTicker == nil {
 		d.NewTicker = realTicker
 	}
+	if d.Now == nil {
+		d.Now = func() time.Time { return time.Time{} }
+	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
-	return secure(crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter)))
+	inner := secure(crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter, d.Logger), d.Logger))
+	return observe(inner, mux, d.NewID, d.Now, d.Logger)
 }
 
 func newMux(d Deps, hooks errorHooks) *http.ServeMux {
@@ -98,8 +103,8 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 	}
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: hooks.paramError})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		writeProblem(w, http.StatusNotFound, errNoEndpoint)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeProblem(w, r, http.StatusNotFound, errNoEndpoint)
 	})
 	mux.Handle("/", staticUI(d.UI, d.NewNonce))
 	return mux

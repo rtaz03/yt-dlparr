@@ -263,6 +263,10 @@ components:
         title: { type: string, minLength: 1 }
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, minLength: 1 }
+        requestId:
+          type: string
+          format: uuid
+          description: The response's `X-Request-Id`, which the server's log lines for this request carry.
     ValidationProblem:
       description: "`fields` holds every invalid field's message, keyed by JSON name; it is absent when the body isn't a JSON object."
       allOf:

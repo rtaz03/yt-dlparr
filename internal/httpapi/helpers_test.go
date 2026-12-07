@@ -1,9 +1,9 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,8 +18,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
+	"github.com/rtaz03/yt-dlparr/internal/testutil"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
+
+func sequentialRequestIDs() func() string {
+	var mu sync.Mutex
+	n := 0
+	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		return fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
+	}
+}
 
 var testNow = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
@@ -29,9 +42,10 @@ const (
 )
 
 type createCall struct {
-	url     string
-	o       ytdlp.Options
-	cookies string
+	url       string
+	o         ytdlp.Options
+	cookies   string
+	requestID string
 }
 
 type fakeJobs struct {
@@ -54,10 +68,10 @@ func newFakeJobs() *fakeJobs {
 	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}, events: make(chan jobs.Event, 64)}
 }
 
-func (f *fakeJobs) Create(_ context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
+func (f *fakeJobs) Create(ctx context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.creates = append(f.creates, createCall{url: url, o: o, cookies: cookies})
+	f.creates = append(f.creates, createCall{url: url, o: o, cookies: cookies, requestID: logattr.RequestIDFrom(ctx)})
 	if f.createErr != nil {
 		return jobs.Job{}, f.createErr
 	}
@@ -197,13 +211,13 @@ type harness struct {
 	jobs    *fakeJobs
 	ticker  *fakeTicker
 	deps    Deps
-	logs    *bytes.Buffer
+	logs    *testutil.LogCapture
 	handler http.Handler
 }
 
 func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 	t.Helper()
-	h := &harness{t: t, jobs: newFakeJobs(), ticker: &fakeTicker{ticks: make(chan time.Time)}, logs: &bytes.Buffer{}}
+	h := &harness{t: t, jobs: newFakeJobs(), ticker: &fakeTicker{ticks: make(chan time.Time)}, logs: &testutil.LogCapture{}}
 	h.deps = Deps{
 		Jobs: h.jobs,
 		Info: Info{
@@ -221,7 +235,8 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 		Ready: ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return nil }},
 		},
-		Logger:          slog.New(slog.NewTextHandler(h.logs, nil)),
+		Logger:          slog.New(logattr.ContextHandler{Handler: h.logs}),
+		NewID:           sequentialRequestIDs(),
 		NewTicker:       h.ticker.start,
 		Ping:            15 * time.Second,
 		FileWriteWindow: 60 * time.Second,

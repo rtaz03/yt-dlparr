@@ -397,6 +397,8 @@ export interface Problem {
   status: number;
   /** @minLength 1 */
   detail: string;
+  /** The response's `X-Request-Id`, which the server's log lines for this request carry. */
+  requestId?: string;
 }
 
 export type ValidationProblemFields = {[key: string]: string};
