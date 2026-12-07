@@ -96,12 +96,23 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 - FFmpeg copy steps (`merge`, `embed-thumbnail`, `embed-metadata`, `sponsorblock`, remux) estimate `stepPercent` from the growing output file's size against the inputs' total, sampled every second on the injected ticker inside the job's staging folder only, capped at 99 until the step finishes. Transcodes (`extract-audio`, `convert`) have no estimate (indeterminate).
 - `save` reports real bytes during the cross-device copy; a link is instant.
 - Throttled like other progress (500 ms).
+- `--no-quiet` joins the fixed argv (owner, after an isolated test on 2026-12-06 with yt-dlp 2026.12.06 against a stalling and a dropping local server, `/private/tmp/claude-501/s/322962837497/scratchpad/noquiet/`): retries print `[download] Got error: <reason>. Retrying (n/m)...` and `Sleeping N seconds ...` on stdout; tagged lines keep their format (post-processing moves from stderr to stdout, harmless since both streams are read); errors stay `ERROR:` lines; exit codes are unchanged. Parse `Retrying (n/m)` (and `Retrying fragment N (n/m)`) into progress `retry: {attempt, max}` cleared by the next progress line; every such line resets the stall timer. Filter yt-dlp's informational chatter (`[generic]`, `[info]`, `[download] Destination:`, `Aborting remaining downloads`, `Sleeping`) out of the untagged-line error fallback and keep it at debug in the log. The card shows "Retrying (2/3)" in the stage line. Update the design's Argv list and remove `--no-quiet` from Alternatives; re-record fixtures (or add the lines in the recorder's format) and add a fake yt-dlp `retry` scenario.
 
 **Web**: the card shows the current step in words ("Merging video and audio", "Embedding thumbnail", "Saving to server") with a determinate bar when `stepPercent` is set and an indeterminate shadcn-style bar otherwise (respecting `prefers-reduced-motion`); finished steps collapse into a muted line ("Downloaded 7.0 GB · merged"). Screen readers get the step name change politely, never every percent.
 
 **Tests first**: postprocessor name mapping including unknown; size estimate with an injected file-size function and ticker (grows, caps at 99, stops on finish, ignores files outside staging); saving progress from the copy; OpenAPI schema; web card for each step type, indeterminate with reduced motion, announcements; ui-check states for merge-with-percent and extract-audio-indeterminate.
 
 **Order**: after T6 (shares the runner, progress events and the card), before T8.
+
+### T11: Remove always deletes on the server
+
+**Files**: `api/openapi.yaml` + `just generate`, `internal/httpapi` (delete handler), `internal/jobs` if `Delete` reports not-found, `web/src/lib/jobs-context.tsx`, tests, the design's HTTP API row.
+
+**API**: `DELETE /api/jobs/{jobId}` is idempotent: an unknown or already-removed ID returns 204 and does nothing (owner: "if the backend can't find anything, it can just no-op"); 409 stays for a job that isn't terminal; the response never says whether the ID existed. The web's Remove always calls DELETE, for live jobs and for expired history records alike, then removes the local record; a 409 or network error keeps the card and toasts, as today.
+
+**Tests first**: handler returns 204 for an unknown UUID and for a second delete; still 409 for a running job; still 400 for a malformed ID; web Remove calls DELETE for an expired record (MSW) and removes it on 204.
+
+**Order**: right after T6 (both touch the spec and generated code).
 
 ### T10: Staging folder setting for instant saves
 
