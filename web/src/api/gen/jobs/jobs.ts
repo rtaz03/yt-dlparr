@@ -202,14 +202,14 @@ export type deleteJobResponse204 = {
   status: 204
 }
 
+export type deleteJobResponse400 = {
+  data: ProblemResponse
+  status: 400
+}
+
 export type deleteJobResponse403 = {
   data: ProblemResponse
   status: 403
-}
-
-export type deleteJobResponse404 = {
-  data: ProblemResponse
-  status: 404
 }
 
 export type deleteJobResponse409 = {
@@ -220,7 +220,7 @@ export type deleteJobResponse409 = {
 export type deleteJobResponseSuccess = (deleteJobResponse204) & {
   headers: Headers;
 };
-export type deleteJobResponseError = (deleteJobResponse403 | deleteJobResponse404 | deleteJobResponse409) & {
+export type deleteJobResponseError = (deleteJobResponse400 | deleteJobResponse403 | deleteJobResponse409) & {
   headers: Headers;
 };
 
@@ -235,6 +235,7 @@ export const getDeleteJobUrl = (jobId: string,) => {
 }
 
 /**
+ * An unknown or already deleted job also returns 204, so the response never tells whether it existed.
  * @summary Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
  */
 export const deleteJob = async (jobId: string, options?: Parameters<typeof apiFetch>[1]): Promise<deleteJobResponse> => {

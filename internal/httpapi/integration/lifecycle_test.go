@@ -162,7 +162,8 @@ func TestCancelAndDeleteThroughTheAPI(t *testing.T) {
 	r = e.do(t, http.MethodGet, "/api/jobs/"+created.ID, "", nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
 	r = e.do(t, http.MethodDelete, "/api/jobs/"+created.ID, "", nil)
-	assert.Equal(t, http.StatusNotFound, r.status)
+	assert.Equal(t, http.StatusNoContent, r.status, "deleting a job twice is a no-op")
+	assert.Empty(t, r.body)
 	r = e.do(t, http.MethodPost, "/api/jobs/"+created.ID+"/cancel", "", nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
 }

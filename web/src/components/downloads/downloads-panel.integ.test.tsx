@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
 import {
@@ -370,6 +371,54 @@ describe("DownloadsPanel", () => {
     });
     expect(within(c).queryByRole("link")).not.toBeInTheDocument();
     expect(within(c).getByText("javascript:alert(1)")).toBeVisible();
+  });
+
+  it("removes an expired card through the server", async () => {
+    await recordJob(
+      job({ id: "old", url: "https://example.com/gone", files: [] }),
+    );
+    const { requests } = await mount([]);
+    const c = await screen.findByRole("article", { name: /gone/ });
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Remove" }));
+    });
+    expect(requests.to("DELETE", "/api/jobs/old")).toHaveLength(1);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("article", { name: /gone/ }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps an expired card and toasts when the server refuses", async () => {
+    await recordJob(
+      job({ id: "old", url: "https://example.com/gone", files: [] }),
+    );
+    await mount([]);
+    server.use(
+      http.delete("*/api/jobs/:jobId", () =>
+        HttpResponse.json(
+          {
+            type: "about:blank",
+            title: "Conflict",
+            status: 409,
+            detail: "Only a finished job can be deleted. Cancel it first.",
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const c = await screen.findByRole("article", { name: /gone/ });
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Remove" }));
+    });
+    expect(
+      await screen.findByText(
+        "Only a finished job can be deleted. Cancel it first.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("article", { name: /gone/ })).toBeVisible();
+    expect(await listHistory()).toHaveLength(1);
   });
 
   it("clears the history", async () => {

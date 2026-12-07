@@ -33,6 +33,7 @@ const (
 	errTooManyStreams ytdlp.UserError = "Too many event streams are open. Close another tab and try again."
 	errNoEndpoint     ytdlp.UserError = "There is no such API endpoint."
 	errNoJob          ytdlp.UserError = "There is no such job. It may have expired."
+	errBadJobID       ytdlp.UserError = "That isn't a job ID."
 	errNoFile         ytdlp.UserError = "There is no such file. Its job may have expired."
 	errFileMissing    ytdlp.UserError = "The saved file was moved or deleted."
 	errInternal       ytdlp.UserError = "Something went wrong on the server. Check its log."
@@ -97,6 +98,10 @@ func (h errorHooks) responseError(w http.ResponseWriter, r *http.Request, err er
 	writeProblem(w, http.StatusInternalServerError, errInternal)
 }
 
-func (h errorHooks) paramError(w http.ResponseWriter, _ *http.Request, _ error) {
+func (h errorHooks) paramError(w http.ResponseWriter, r *http.Request, _ error) {
+	if r.Method == http.MethodDelete {
+		writeProblem(w, http.StatusBadRequest, errBadJobID)
+		return
+	}
 	writeProblem(w, http.StatusNotFound, errNoJob)
 }

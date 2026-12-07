@@ -157,7 +157,7 @@ func (s *strictServer) DeleteJob(ctx context.Context, req api.DeleteJobRequestOb
 	err := s.d.Jobs.Delete(ctx, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
-		return api.DeleteJob404ApplicationProblemPlusJSONResponse(problem(http.StatusNotFound, errNoJob)), nil
+		return api.DeleteJob204Response{}, nil
 	case errors.Is(err, jobs.ErrConflict):
 		return api.DeleteJob409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, errNotDeletable)), nil
 	case err != nil:

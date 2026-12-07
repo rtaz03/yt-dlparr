@@ -388,6 +388,22 @@ func TestDeleteJob(t *testing.T) {
 	assert.Empty(t, h.jobs.jobs)
 }
 
+func TestDeleteJobIsIdempotent(t *testing.T) {
+	h := newHarness(t)
+	h.jobs.jobs[jobID] = sampleJob()
+
+	first := h.send(http.MethodDelete, "/api/jobs/"+jobID)
+	again := h.send(http.MethodDelete, "/api/jobs/"+jobID)
+	unknown := h.send(http.MethodDelete, "/api/jobs/"+fileID)
+
+	for _, w := range []*httptest.ResponseRecorder{first, again, unknown} {
+		assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+		assert.Empty(t, w.Body.String())
+		assert.Equal(t, first.Header(), w.Header(), "the response must not tell whether the job existed")
+	}
+	assert.Equal(t, []string{jobID, jobID, fileID}, h.jobs.deletes)
+}
+
 func TestDeleteJobProblems(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -395,8 +411,7 @@ func TestDeleteJobProblems(t *testing.T) {
 		path   string
 		status int
 	}{
-		{name: "unknown job", err: jobs.ErrNotFound, path: "/api/jobs/" + fileID, status: http.StatusNotFound},
-		{name: "not a UUID", path: "/api/jobs/nope", status: http.StatusNotFound},
+		{name: "not a UUID", path: "/api/jobs/nope", status: http.StatusBadRequest},
 		{name: "not finished", err: jobs.ErrConflict, path: "/api/jobs/" + jobID, status: http.StatusConflict},
 		{name: "unexpected error", err: errors.New("disk on fire"), path: "/api/jobs/" + jobID, status: http.StatusInternalServerError},
 	}

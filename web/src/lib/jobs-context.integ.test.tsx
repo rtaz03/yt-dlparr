@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
 import {
@@ -363,9 +364,9 @@ describe("JobsProvider", () => {
     expect(await listHistory()).toEqual([]);
   });
 
-  it("removes an expired record without calling the server", async () => {
+  it("removes an expired record through the server", async () => {
     await recordJob(job({ id: "gone" }));
-    server.use(getListJobsMockHandler([]));
+    server.use(getListJobsMockHandler([]), getDeleteJobMockHandler());
     const requests = trackRequests();
     const { es, api } = mount();
     await openStream(es);
@@ -373,8 +374,56 @@ describe("JobsProvider", () => {
     await act(async () => {
       await api().remove("gone");
     });
-    expect(requests.methods()).toEqual(["GET"]);
+    expect(requests.methods()).toEqual(["GET", "DELETE"]);
+    expect(requests.to("DELETE", "/api/jobs/gone")).toHaveLength(1);
     expect(text("expired")).toBe("");
+    expect(await listHistory()).toEqual([]);
+  });
+
+  it("removes twice without an error, asking the server both times", async () => {
+    await recordJob(job({ id: "gone" }));
+    server.use(getListJobsMockHandler([]), getDeleteJobMockHandler());
+    const requests = trackRequests();
+    const { es, api } = mount();
+    await openStream(es);
+    await waitFor(() => expect(text("expired")).toBe("gone"));
+    await act(async () => {
+      await Promise.all([api().remove("gone"), api().remove("gone")]);
+    });
+    expect(requests.to("DELETE", "/api/jobs/gone")).toHaveLength(2);
+    expect(text("expired")).toBe("");
+    expect(await listHistory()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a 409",
+      () =>
+        HttpResponse.json(
+          {
+            type: "about:blank",
+            title: "Conflict",
+            status: 409,
+            detail: "Only a finished job can be deleted. Cancel it first.",
+          },
+          { status: 409 },
+        ),
+    ],
+    ["a network error", () => HttpResponse.error()],
+  ])("keeps the record after %s", async (_, reply) => {
+    await recordJob(job({ id: "gone" }));
+    server.use(
+      getListJobsMockHandler([]),
+      http.delete("*/api/jobs/:jobId", reply),
+    );
+    const { es, api } = mount();
+    await openStream(es);
+    await waitFor(() => expect(text("expired")).toBe("gone"));
+    await act(async () => {
+      await expect(api().remove("gone")).rejects.toThrow();
+    });
+    expect(text("expired")).toBe("gone");
+    expect(await listHistory()).toHaveLength(1);
   });
 
   it("cancels a job and shows the server's answer", async () => {

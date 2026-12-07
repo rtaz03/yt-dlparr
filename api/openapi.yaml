@@ -82,11 +82,12 @@ paths:
       operationId: deleteJob
       tags: [jobs]
       summary: Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
+      description: An unknown or already deleted job also returns 204, so the response never tells whether it existed.
       responses:
         "204":
-          description: Deleted
+          description: Deleted, or nothing to delete
+        "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
-        "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
   /api/jobs/{jobId}/cancel:
     parameters:

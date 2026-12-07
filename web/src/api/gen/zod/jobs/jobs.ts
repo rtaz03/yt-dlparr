@@ -423,6 +423,7 @@ export const GetJobResponse = zod.object({
 }).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**
+ * An unknown or already deleted job also returns 204, so the response never tells whether it existed.
  * @summary Drop a finished job early, with its staging folder but never a saved file; 409 unless finished.
  */
 export const DeleteJobParams = zod.object({

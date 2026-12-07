@@ -17,6 +17,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 ### Changed
 
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.
+- `DELETE /api/jobs/{jobId}` answers 204 for an unknown or already deleted job, and 400 for an ID that isn't a UUID, where it used to answer 404. Remove in the page now always asks the server, so a job the page took for expired is deleted there too.
 - **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
 
 - The image is about half the size (about 133 MB compressed, down from about 290 MB): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature.

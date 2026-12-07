@@ -304,12 +304,8 @@ export function JobsProvider({
   });
 
   const remove = useEventCallback(async (id: string) => {
-    if (jobs.some((j) => j.id === id)) {
-      const res = await gen.deleteJob(encodeURIComponent(id));
-      if (res.status !== 204 && res.status !== 404) {
-        throw new ProblemError(res.status, res.data);
-      }
-    }
+    const res = await gen.deleteJob(encodeURIComponent(id));
+    if (res.status !== 204) throw new ProblemError(res.status, res.data);
     await removeRecord(id);
     inFlight.current?.removed.add(id);
     seen.current.delete(id);
