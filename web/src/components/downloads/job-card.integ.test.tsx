@@ -154,9 +154,17 @@ describe("job card metadata", () => {
     const title = faker.string.alpha({ length: 300 });
     await mount([{ ...running, meta: { title } }]);
     const c = await screen.findByRole("article", { name: title });
-    const heading = within(c).getByText(title);
+    const heading = within(c).getByText(title).closest("[title]");
     expect(heading).toHaveClass("line-clamp-2");
     expect(heading).toHaveAttribute("title", title);
+  });
+
+  it("links the meta title to its page, named after the site", async () => {
+    await mount([{ ...running, meta: { title: "Clip", site: "YouTube" } }]);
+    const c = await screen.findByRole("article", { name: "Clip" });
+    expect(
+      within(c).getByRole("link", { name: "Clip, opens on YouTube" }),
+    ).toHaveAttribute("href", running.url);
   });
 
   it("keeps the title in history, so an expired job keeps it after a reload", async () => {

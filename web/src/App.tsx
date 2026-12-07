@@ -7,9 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useDocumentTitle } from "usehooks-ts";
+import { useDocumentTitle, useLocalStorage, useMediaQuery } from "usehooks-ts";
 import { getInfo, type Info } from "@/api/client.ts";
-import { DownloadsPanel } from "@/components/downloads/downloads-panel.tsx";
+import {
+  DownloadsPanel,
+  wideQuery,
+} from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { Header, type Versions } from "@/components/header.tsx";
 import { HealthBanner } from "@/components/health-banner.tsx";
@@ -27,8 +30,27 @@ import { useLoadOnce } from "@/lib/use-load-once.ts";
 // and the tab title ("(2) yt-dlparr"). When the docked panel closes with
 // focus inside it, focus returns to the header's Downloads button (the
 // narrow Sheet's dialog does that itself).
+//
+// The docked panel (1024 px and wider) starts open and remembers the user's
+// open or closed choice in localStorage; it takes no focus. The Sheet below
+// that starts closed, ignores the stored choice and closes when the screen
+// turns narrow. On a narrow screen, the first download the server accepts in
+// a page load opens the Sheet, once; its close then returns focus to the URL
+// field, so the next link can be pasted.
 
 const appName = "yt-dlparr";
+const openKey = "yt-dlparr:panel-open";
+
+const openStorage = {
+  deserializer: (raw: string): boolean => {
+    try {
+      const value: unknown = JSON.parse(raw);
+      return typeof value === "boolean" ? value : true;
+    } catch {
+      return true;
+    }
+  },
+};
 
 export default function App() {
   const [info] = useLoadOnce(getInfo);
@@ -42,10 +64,48 @@ export default function App() {
 function Shell({ info }: { info: Info | undefined }) {
   const panelId = useId();
   const [today] = useState(() => new Date());
-  const [panelOpen, setPanelOpen] = useState(false);
+  const wide = useMediaQuery(wideQuery);
+  const [dockedOpen, setDockedOpen] = useLocalStorage(
+    openKey,
+    true,
+    openStorage,
+  );
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [wasWide, setWasWide] = useState(wide);
+  if (wide !== wasWide) {
+    setWasWide(wide);
+    if (!wide) setSheetOpen(false);
+  }
+  const panelOpen = wide ? dockedOpen : sheetOpen;
+  const setPanelOpen = useCallback(
+    (open: boolean) => (wide ? setDockedOpen(open) : setSheetOpen(open)),
+    [wide, setDockedOpen],
+  );
   const downloadsButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
-  const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
+  const autoOpened = useRef(false);
+  const focusOnClose = useRef<HTMLElement | null>(null);
+  const togglePanel = useCallback(() => {
+    focusOnClose.current = null;
+    setPanelOpen(!panelOpen);
+  }, [panelOpen, setPanelOpen]);
+  const onQueued = useCallback(
+    (urlField: HTMLInputElement | null) => {
+      if (wide || autoOpened.current) return;
+      autoOpened.current = true;
+      if (sheetOpen) return;
+      focusOnClose.current = urlField;
+      setSheetOpen(true);
+    },
+    [wide, sheetOpen],
+  );
+  const onCloseAutoFocus = useCallback((e: Event) => {
+    const target = focusOnClose.current;
+    focusOnClose.current = null;
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
+  }, []);
   // The header leaves the versions out until /api/info answers, or when it
   // fails.
   const versions = useMemo<Versions | undefined>(
@@ -66,7 +126,7 @@ function Shell({ info }: { info: Info | undefined }) {
 
   return (
     <TooltipProvider>
-      <div className="flex min-h-svh flex-wrap">
+      <div className="flex min-h-svh">
         <div className="relative flex min-w-0 flex-[999_1_560px] flex-col bg-glow">
           <ShellHeader
             versions={versions}
@@ -78,7 +138,7 @@ function Shell({ info }: { info: Info | undefined }) {
           <HealthBanner />
           <main className="flex flex-1 flex-col items-center justify-center px-4 pt-6 pb-20 md:px-6 md:pt-10">
             <div className="w-full max-w-[680px]">
-              <DownloadForm saveFolders={saveFolders} />
+              <DownloadForm saveFolders={saveFolders} onQueued={onQueued} />
             </div>
           </main>
           <YtDlpAge version={info?.tools.ytDlp} now={today} />
@@ -88,6 +148,7 @@ function Shell({ info }: { info: Info | undefined }) {
           open={panelOpen}
           onOpenChange={setPanelOpen}
           saveFolders={saveFolders}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       </div>
       <Toaster />

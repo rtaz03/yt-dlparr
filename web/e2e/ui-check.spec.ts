@@ -52,9 +52,34 @@ async function check(
 }
 
 test("empty form", async ({ page }) => {
+  await mockJobs(page, []);
   await check(page, "empty", async (p) => {
     await expect(p.getByLabel("Video URL")).toBeVisible();
   });
+});
+
+// Wide screens start with the panel docked open; the closed state is the
+// user's choice, kept across reloads.
+test("Downloads panel closed by the user at 1280", async ({ page }) => {
+  await mockJobs(page, []);
+  await check(
+    page,
+    "panel-closed",
+    async (p) => {
+      const button = p.getByRole("button", { name: /^Downloads/ });
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await p.getByRole("button", { name: "Close downloads" }).click();
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      await p.reload();
+      await expect(p.getByRole("banner")).toContainText(/yt-dlp \d/);
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      await expect(
+        p.getByRole("complementary", { name: "Downloads" }),
+      ).toHaveCount(0);
+      await settled(p);
+    },
+    [{ width: 1280, height: 900, fullPage: true }],
+  );
 });
 
 test("Downloads panel open and empty", async ({ page }) => {
@@ -181,15 +206,18 @@ async function mockJobs(page: Page, jobs: unknown[]) {
   );
 }
 
-// Below 1024 px the panel is a modal Sheet, which hides the page (and the
-// header's button) from assistive tech while open. Waits for the Sheet's
-// slide-in to end, so the shot and axe see its final colours.
+// At 1024 px and wider the panel docks and starts open. Below that it is a
+// modal Sheet, which hides the page (and the header's button) from
+// assistive tech while open. Waits for the Sheet's slide-in to end, so the
+// shot and axe see its final colours.
 async function openPanel(page: Page) {
   const button = page.getByRole("button", {
     name: /^Downloads/,
     includeHidden: true,
   });
-  await button.click();
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("heading", { level: 2, name: "Downloads" }),
@@ -547,6 +575,33 @@ test("form: submitting", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+// The first download the server accepts opens the closed panel. Docked, it
+// leaves focus in the URL field for the next link; as a Sheet, it takes
+// focus as a dialog does.
+test("after first submit", async ({ page }) => {
+  await mockJobs(page, []);
+  await page.route("/api/jobs", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 201, json: baseJob })
+      : route.fallback(),
+  );
+  await check(page, "after-first-submit", async (p) => {
+    const url = p.getByLabel("Video URL");
+    await url.fill(baseJob.url);
+    await url.press("Enter");
+    await expect(
+      p.getByRole("heading", { level: 2, name: "Downloads" }),
+    ).toBeVisible();
+    await expect(p.getByRole("article")).toHaveCount(1);
+    if ((p.viewportSize()?.width ?? 0) >= 1024) {
+      await expect(url).toBeFocused();
+    } else {
+      await expect(p.getByRole("dialog", { name: "Downloads" })).toBeVisible();
+    }
+    await settled(p);
+  });
+});
+
 test("form: empty submit lines the URL error up with its label", async ({
   page,
 }) => {
@@ -573,6 +628,7 @@ test("Advanced popover: Tab order follows its button", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+  await page.getByRole("button", { name: "Close downloads" }).click();
   const button = page.getByRole("button", { name: "Advanced options" });
   const first = page.getByRole("tab", { name: /^Subtitles/ });
   await openAdvancedFromKeyboard(page);
@@ -601,6 +657,11 @@ test("Advanced popover: Tab from its last control reaches the docked panel", asy
   await page.getByLabel("Languages").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The panel's resize handle, on its left edge, comes first.
+  await expect(
+    page.getByRole("separator", { name: "Resize downloads panel" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Close downloads" }),
   ).toBeFocused();
@@ -627,6 +688,72 @@ test("Advanced popover beside the docked panel at 1024", async ({ page }) => {
     [{ width: 1024, height: 768, fullPage: false }],
   );
 });
+
+// The docked panel's resize handle, from the keyboard: Home is the widest
+// the window allows, End the narrowest.
+async function resizePanel(page: Page, key: "Home" | "End") {
+  const handle = page.getByRole("separator", {
+    name: "Resize downloads panel",
+  });
+  await handle.focus();
+  await page.keyboard.press(key);
+  await expect(handle).toHaveAttribute(
+    "aria-valuenow",
+    (await handle.getAttribute(
+      key === "Home" ? "aria-valuemax" : "aria-valuemin",
+    )) ?? "",
+  );
+}
+
+for (const [state, key] of [
+  ["panel-width-min", "End"],
+  ["panel-width-max", "Home"],
+] as const) {
+  test(`Downloads panel resized: ${state}`, async ({ page }) => {
+    await mockJobs(page, [{ ...baseJob, ...panelJobs.downloading }]);
+    await check(
+      page,
+      state,
+      async (p) => {
+        await openPanel(p);
+        await resizePanel(p, key);
+        await expect(p.getByRole("article")).toHaveCount(1);
+        await settled(p);
+      },
+      [{ width: 1280, height: 900, fullPage: true }],
+    );
+  });
+}
+
+// At the panel's widest, the form and the Advanced popover still fit in
+// the column beside it.
+for (const width of [1024, 1280]) {
+  test(`the form fits beside the widest panel at ${width}`, async ({
+    page,
+  }) => {
+    await mockJobs(page, []);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    await openPanel(page);
+    await resizePanel(page, "Home");
+    const panel = await page
+      .getByRole("complementary", { name: "Downloads" })
+      .boundingBox();
+    expect(panel?.width).toBe(Math.min(720, Math.floor(width * 0.6)));
+    await openAdvancedTab(page, /^SponsorBlock/);
+    await settled(page);
+    for (const box of await Promise.all([
+      page.getByRole("textbox", { name: "Video URL" }).boundingBox(),
+      page.getByRole("button", { name: "Download", exact: true }).boundingBox(),
+      page.getByRole("dialog").boundingBox(),
+    ])) {
+      if (!box || !panel) throw new Error("control or panel not shown");
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(panel.x);
+    }
+  });
+}
 
 test("keyboard focus shows a visible ring on the header's link and button", async ({
   page,

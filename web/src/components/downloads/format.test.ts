@@ -6,6 +6,7 @@ import {
   formatEta,
   jobTitle,
   optionsSummary,
+  originalPage,
   playlistLine,
   progressLine,
   progressValueText,
@@ -187,6 +188,46 @@ describe("playlistLine", () => {
   it("shows what it has", () => {
     expect(playlistLine({ playlistCount: 3 })).toBe("Playlist · 3 items");
     expect(playlistLine({ playlistTitle: "Mix" })).toBe("Mix");
+  });
+});
+
+describe("originalPage", () => {
+  it("names the host without its www.", () => {
+    expect(originalPage("https://www.youtube.com/watch?v=x7Qp2LmA9Zc")).toEqual(
+      {
+        href: "https://www.youtube.com/watch?v=x7Qp2LmA9Zc",
+        label: "opens on youtube.com",
+      },
+    );
+  });
+
+  it("names the site when yt-dlp reported one", () => {
+    expect(
+      originalPage("https://www.youtube.com/watch?v=x7Qp2LmA9Zc", "YouTube")
+        ?.label,
+    ).toBe("opens on YouTube");
+  });
+
+  it("falls back to the host for an empty site", () => {
+    expect(originalPage("https://vimeo.com/1", "")?.label).toBe(
+      "opens on vimeo.com",
+    );
+  });
+
+  it("keeps other subdomains", () => {
+    expect(originalPage("http://m.example.org/a")?.label).toBe(
+      "opens on m.example.org",
+    );
+  });
+
+  it.each([
+    "ftp://example.com/a.mp3",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "not a url",
+    "",
+  ])("refuses %s", (url) => {
+    expect(originalPage(url)).toBeNull();
   });
 });
 

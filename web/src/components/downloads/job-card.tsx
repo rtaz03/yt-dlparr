@@ -1,4 +1,4 @@
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import { Progress as ProgressPrimitive } from "radix-ui";
 import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
@@ -8,6 +8,7 @@ import {
   formatBytes,
   jobTitle,
   optionsSummary,
+  originalPage,
   playlistLine,
   progressLine,
   progressValueText,
@@ -52,14 +53,58 @@ function Action({
   );
 }
 
+// The heading links to the job's original page in a new tab, with no
+// referrer; the card's name stays the heading's text alone.
+function CardTitle({
+  id,
+  title,
+  url,
+  site,
+}: {
+  id: string;
+  title: string;
+  url: string;
+  site?: string;
+}) {
+  const page = originalPage(url, site);
+  const clamp = "line-clamp-2 font-medium [overflow-wrap:anywhere]";
+  if (!page) {
+    return (
+      <div id={id} title={title} className={clamp}>
+        {title}
+      </div>
+    );
+  }
+  return (
+    <div title={title} className={clamp}>
+      <a
+        href={page.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        referrerPolicy="no-referrer"
+        className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        <span id={id}>{title}</span>
+        <ExternalLinkIcon
+          className="ml-1 inline-block size-3.5 align-[-2px] text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span className="sr-only">, {page.label}</span>
+      </a>
+    </div>
+  );
+}
+
 function CardShell({
   title,
+  url,
   source,
   meta,
   badge,
   children,
 }: {
   title: string;
+  url: string;
   source?: JobMeta;
   meta: string;
   badge: ReactNode;
@@ -75,13 +120,7 @@ function CardShell({
     >
       <div className="flex justify-between gap-2">
         <div className="min-w-0">
-          <div
-            id={titleId}
-            title={title}
-            className="line-clamp-2 font-medium [overflow-wrap:anywhere]"
-          >
-            {title}
-          </div>
+          <CardTitle id={titleId} title={title} url={url} site={source?.site} />
           {from && (
             <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {from}
@@ -160,6 +199,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        url={job.url}
         source={job.meta}
         meta={`${summary} · waiting for a slot`}
         badge={<StateBadge tone="neutral">Queued</StateBadge>}
@@ -179,6 +219,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        url={job.url}
         source={job.meta}
         meta={summary}
         badge={<StateBadge tone="neutral">{phaseLabel[phase]}</StateBadge>}
@@ -199,6 +240,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        url={job.url}
         source={job.meta}
         meta={file ? `${summary} · ${formatBytes(file.size)}` : summary}
         badge={<StateBadge tone="done">Done</StateBadge>}
@@ -226,6 +268,7 @@ export const JobCard = memo(function JobCard({
   return (
     <CardShell
       title={title}
+      url={job.url}
       source={job.meta}
       meta={summary}
       badge={
@@ -272,6 +315,7 @@ export const ExpiredCard = memo(function ExpiredCard({
   return (
     <CardShell
       title={jobTitle(record.url, record.files, record.meta)}
+      url={record.url}
       source={record.meta}
       meta={`${optionsSummary(record.kind, record.options)} · expired`}
       badge={<StateBadge tone="neutral">Expired</StateBadge>}

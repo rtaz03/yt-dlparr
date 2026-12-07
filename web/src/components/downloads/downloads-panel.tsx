@@ -1,5 +1,12 @@
-import { XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { InboxIcon, XIcon } from "lucide-react";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useEventCallback, useMediaQuery } from "usehooks-ts";
 import type { Job, JobState } from "@/api/client.ts";
 import {
@@ -12,14 +19,17 @@ import { useJobsState } from "@/lib/jobs-context.tsx";
 import { useCardActions } from "./card-actions.ts";
 import { jobTitle } from "./format.ts";
 import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
+import { ResizeHandle, usePanelWidth } from "./resize-handle.tsx";
 
 // The Downloads panel (design brief: Downloads panel): docked on the right
 // on wide screens, a Sheet on narrow ones. The server's jobs come first, then
 // this browser's records the server no longer holds, as Expired. A visually
 // hidden status line announces state changes; the list itself is not live,
-// so progress doesn't flood a screen reader.
+// so progress doesn't flood a screen reader. The docked panel's left edge
+// is a handle that resizes it (resize-handle.tsx); the Sheet is full width.
 
-const wideQuery = "(min-width: 1024px)";
+/** Where the panel docks; below it, the panel is a Sheet. */
+export const wideQuery = "(min-width: 1024px)";
 
 export type DownloadsPanelProps = {
   id: string;
@@ -27,6 +37,8 @@ export type DownloadsPanelProps = {
   onOpenChange: (open: boolean) => void;
   /** From /api/info, to show where a file was saved. */
   saveFolders?: SaveFolders;
+  /** Where the narrow Sheet sends focus as it closes; Radix's default otherwise. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 function noop() {}
@@ -64,7 +76,7 @@ function useStateChanges(jobs: Job[]): string {
   return line;
 }
 
-function PanelBody({
+const PanelBody = memo(function PanelBody({
   saveFolders,
   onNeedCookies,
 }: {
@@ -109,7 +121,11 @@ function PanelBody({
         ))}
       </ul>
       {empty && (
-        <div className="px-5 pb-5 text-sm">
+        <div className="flex flex-col items-center px-5 pt-6 pb-5 text-center text-sm">
+          <InboxIcon
+            className="mb-3 size-10 text-muted-foreground"
+            aria-hidden="true"
+          />
           <p className="font-medium">No downloads yet.</p>
           <p className="text-muted-foreground">
             Paste a link and press Download. Jobs show up here.
@@ -129,7 +145,7 @@ function PanelBody({
       )}
     </div>
   );
-}
+});
 
 function Summary() {
   const { jobs } = useJobsState();
@@ -179,6 +195,7 @@ export function DownloadsPanel({
   open,
   onOpenChange,
   saveFolders,
+  onCloseAutoFocus,
 }: DownloadsPanelProps) {
   const wide = useMediaQuery(wideQuery);
   const headingId = useId();
@@ -191,6 +208,7 @@ export function DownloadsPanel({
           id={id}
           side="right"
           showCloseButton={false}
+          onCloseAutoFocus={onCloseAutoFocus}
           className="gap-0 border-l bg-card p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[420px]"
         >
           <PanelHeader
@@ -214,11 +232,43 @@ export function DownloadsPanel({
 
   if (!open) return null;
   return (
+    <DockedPanel
+      id={id}
+      headingId={headingId}
+      saveFolders={saveFolders}
+      onClose={close}
+    />
+  );
+}
+
+function DockedPanel({
+  id,
+  headingId,
+  saveFolders,
+  onClose,
+}: {
+  id: string;
+  headingId: string;
+  saveFolders?: SaveFolders;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const { width, max, setWidth } = usePanelWidth();
+  return (
     <aside
+      ref={panel}
       id={id}
       aria-labelledby={headingId}
-      className="flex max-h-svh min-w-0 flex-[1_1_380px] flex-col border-l bg-card md:sticky md:top-0 md:max-w-[420px]"
+      style={{ width }}
+      className="relative flex max-h-svh flex-none flex-col border-l bg-card md:sticky md:top-0"
     >
+      <ResizeHandle
+        controls={id}
+        panel={panel}
+        width={width}
+        max={max}
+        onResize={setWidth}
+      />
       <PanelHeader
         title={
           <h2 id={headingId} className="text-base font-medium">
@@ -230,7 +280,7 @@ export function DownloadsPanel({
             <Summary />
           </p>
         }
-        onClose={close}
+        onClose={onClose}
       />
       <PanelBody saveFolders={saveFolders} onNeedCookies={noop} />
     </aside>

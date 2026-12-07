@@ -134,6 +134,29 @@ export function playlistLine(meta: JobMeta | undefined): string | null {
   return parts.join(" · ");
 }
 
+/**
+ * Where a card's heading links: the job's own URL, and what it says to a
+ * screen reader after the heading ("opens on YouTube", or the host when
+ * yt-dlp named no site). Null unless the URL is http or https, since history
+ * records are local data.
+ */
+export function originalPage(
+  url: string,
+  site?: string,
+): { href: string; label: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  return {
+    href: url,
+    label: `opens on ${site || parsed.hostname.replace(/^www\./, "")}`,
+  };
+}
+
 export function savedLocation(folder: string | null, savedPath: string) {
   if (!folder) return savedPath;
   return `${folder.replace(/\/+$/, "")}/${savedPath}`;
