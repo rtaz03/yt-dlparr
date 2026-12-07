@@ -1,5 +1,5 @@
 import { i18n, type Messages } from "@lingui/core";
-import { localeDir } from "./locales.ts";
+import { localeDir, localeInfo, sourceLocale } from "./locales.ts";
 
 export { i18n };
 
@@ -18,15 +18,27 @@ export async function loadLocale(locale: string): Promise<void> {
 
 let latest = 0;
 
-export async function activate(locale: string): Promise<void> {
-  const call = ++latest;
-  const { messages } = await loadCatalog(locale);
-  if (call !== latest) return;
-  i18n.loadAndActivate({ locale, messages });
+function applyDocumentLocale(locale: string): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.lang = locale;
   root.dir = localeDir(locale);
+}
+
+export async function activate(locale: string): Promise<boolean> {
+  if (!localeInfo(locale)) return false;
+  const call = ++latest;
+  const { messages } = await loadCatalog(locale);
+  if (call !== latest) return false;
+  i18n.loadAndActivate({ locale, messages });
+  applyDocumentLocale(locale);
+  return true;
+}
+
+export function useSourceLocale(): void {
+  latest++;
+  i18n.loadAndActivate({ locale: sourceLocale, messages: {} });
+  applyDocumentLocale(sourceLocale);
 }
 
 export function saveLocale(locale: string): void {
@@ -43,7 +55,6 @@ export function savedLocale(): string | null {
   }
 }
 
-export function chooseLocale(locale: string): Promise<void> {
-  saveLocale(locale);
-  return activate(locale);
+export async function chooseLocale(locale: string): Promise<void> {
+  if (await activate(locale)) saveLocale(locale);
 }
