@@ -3,6 +3,7 @@ package files_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,7 +39,7 @@ func TestSweep(t *testing.T) {
 		filepath.Join(audio, "Song.mp3"),
 		filepath.Join(outside, ".y.yt-dlparr-tmp"),
 	}
-	for _, p := range append(append([]string{}, gone...), kept...) {
+	for _, p := range slices.Concat(gone, kept) {
 		writeFile(t, p, "x")
 	}
 	tmpDir := filepath.Join(video, ".d.yt-dlparr-tmp")

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -50,7 +51,7 @@ func (p *pipeResponse) SetReadDeadline(t time.Time) error {
 func (p *pipeResponse) deadlines() (write, read []time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]time.Time(nil), p.writeDeadlines...), append([]time.Time(nil), p.readDeadlines...)
+	return slices.Clone(p.writeDeadlines), slices.Clone(p.readDeadlines)
 }
 
 func (p *pipeResponse) failDeadlines(err error) {

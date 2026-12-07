@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -149,7 +150,7 @@ func (f *fakeJobs) subscriptions() (subscribed, unsubscribed int) {
 func (f *fakeJobs) createCalls() []createCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]createCall(nil), f.creates...)
+	return slices.Clone(f.creates)
 }
 
 func sampleJob() jobs.Job {
@@ -188,7 +189,7 @@ func (f *fakeTicker) start(d time.Duration) (<-chan time.Time, func()) {
 func (f *fakeTicker) state() (intervals []time.Duration, stops int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]time.Duration(nil), f.intervals...), f.stops
+	return slices.Clone(f.intervals), f.stops
 }
 
 type harness struct {
