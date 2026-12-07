@@ -68,6 +68,40 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Order**: after T1 (shares `internal/ytdlp/run.go`) and alongside or after T4 (shares the card's folder).
 
+### T7: Timeouts and retries in one place, stall timeout, yt-dlp network flags
+
+**Files**: `internal/config` (one `Timings`/limits struct with every duration and retry count, defaults, env parsing, validation), `internal/app` (wires values into each package), `internal/ytdlp/argv.go` and `run.go`, `internal/jobs` (stall timer in the worker), `internal/httpapi` (ping interval, Retry-After), `/api/info` (`eventsRetryMs` or similar, so the web reconnect delay comes from the server), `web/src/lib/events.ts`, `internal/conventions` (no duration literals in production Go outside `internal/config`, with a fixture), README settings table, `docker/compose.yaml` comments, the design (Configuration, Argv, Job, Decisions, Alternatives), `CHANGELOG.md`.
+
+**API** (from the researcher's notes, 2026-12-06, yt-dlp 2026.12.06):
+
+- Every time value is a Go duration; yt-dlp gets seconds via `strconv.FormatFloat(d.Seconds(), 'f', -1, 64)`.
+- New env vars: `YTDLPARR_SOCKET_TIMEOUT` `20s` (1s–10m), `YTDLPARR_RETRIES` `10` (0–100; used for both `--retries` and `--fragment-retries`), `YTDLPARR_STALL_TIMEOUT` `10m` (1m to `JOB_TIMEOUT`, and greater than `(retries+1) × (socket timeout + 30s retry sleep max)`), `YTDLPARR_PROXY` (optional; a secret: never in logs, errors, `/api/info`, events or debug argv logging), `YTDLPARR_LIMIT_RATE` (optional, yt-dlp rate syntax validated like `MAX_FILESIZE`). Retry sleep (exp 1s to 30s) and concurrent fragments (1) are fixed named defaults in the config struct, not env vars (owner: smaller surface; yt-dlp owns transient retries, the user owns the rest via Retry; no Go-side reruns; `--no-quiet` is the next step if stalls confuse users).
+- Fixed argv additions in the allowlist: `--socket-timeout`, `--retries`, `--fragment-retries`, `--extractor-retries=3`, `--file-access-retries=3`, `--retry-sleep=http:exp=S:M`, `fragment:` and `extractor:` (omitted when sleep is 0), `--concurrent-fragments`, `--abort-on-unavailable-fragments` (owner: a missing fragment fails the job), `--limit-rate` and `--proxy` only when set.
+- Stall timeout: any stdout or stderr line resets it; it pauses between a `YTDLPARR_PP` started and finished (the job timeout bounds FFmpeg). Firing kills the group like the job timeout and fails with `errorCode: stalled`, "The download stopped making progress." Uses the injected clock.
+- Fixed internal values (kill grace 5s, shutdown 9s, HTTP server timeouts, ping 15s, progress throttle 500ms, folder check 30s, healthcheck 3s, version check 30s, crash attempts 3, extractor and file-access retries 3, web reconnect 3s) live in the same struct as named defaults; only the env vars above are user-settable.
+- No per-job network options; `--no-quiet` not adopted (owner; revisit if users report confusing stalls).
+
+**Tests first**: config parsing and every range and the stall-vs-retry validation; proxy redaction (config error, logs, info); argv golden for defaults, sleep 0, proxy and limit-rate; stall fires on silence, resets on a line, pauses during post-processing (fake yt-dlp `hang` and a new `slow-pp` scenario); `stalled` error code in OpenAPI and the web error copy; the duration-literal convention with its fixture; web reconnect delay from info.
+
+**Order**: after the concurrency fix pass (shares `internal/app`, `internal/jobs`, `internal/ytdlp`), before T6.
+
+### T8: Remove redundant checks and prose
+
+**Files**: `scripts/test-tooling.sh` and `scripts/testdata/`, `internal/conventions/` and its `testdata/`, `AGENTS.md`, `CONTRIBUTING.md`, the agents and skills in `.agents/`, the design's Tooling and Testing sections, `.golangci.yaml`, `web/biome.json`, `.markdownlint-cli2.jsonc`.
+
+**API**: an audit, then deletions; no new behaviour. For each check or sentence, keep it only if nothing else enforces it. Remove:
+
+- tooling-test cases that only re-test a linter rule switched on as shipped (AGENTS.md's fixture rule exempts those);
+- convention tests that duplicate a configured linter rule (depguard, forbidigo, Biome, markdownlint), keeping whichever is simpler, with its fixture;
+- prose in AGENTS.md, CONTRIBUTING, agent and skill files, and the design that only restates a rule a test or linter already enforces, replacing it with nothing or a short pointer to the check where a reader would otherwise not know the rule exists;
+- dead fixtures, allowlist entries no file needs, and stale exemptions.
+
+Keep anything that encodes a decision only prose explains (why, not what). Report a table of every removal with what enforces it instead.
+
+**Tests first**: none new; after each deletion, plant the old violation once to show the remaining check still catches it, then revert.
+
+**Order**: last implementation task of the phase, after T6, T7, goleak and gremlins land (they touch the same files).
+
 ### T3: Health banner and yt-dlp age hint (web)
 
 **Files**: `web/src/components/` new `health-banner.tsx` and `ytdlp-age.tsx` (or one `status-banner`), `web/src/App.tsx`, `web/src/api/client.ts` and `web/orval.config.ts` if the probes tag is added, tests, `web/e2e/ui-check.spec.ts` states.
