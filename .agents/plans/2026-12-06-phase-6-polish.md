@@ -58,6 +58,16 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Tests first**: a convention check that `README.md` contains no link to or mention of `AGENTS.md`, with a fixture README that does.
 
+### T6: Job metadata (title, channel, duration, site)
+
+**Files**: `internal/ytdlp` (argv, parse), `internal/jobs` (Job.meta), `internal/jobstore` round-trip, `api/openapi.yaml` + `just generate`, `scripts/record-fixtures.sh` and re-recorded fixtures, the job card in `web/src`, the design (Argv, Job, Events), conventions if the argv allowlist test needs the new print.
+
+**API**: one more fixed argv entry, `--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j`, verified by the researcher at the pinned yt-dlp. The runner parses `YTDLPARR_M` lines into an optional `meta` {title, uploader, durationSeconds, site, playlistTitle, playlistCount}; strings are length-capped and control characters stripped. The first item sets `meta`; for playlists the card shows playlistTitle and "N items". The manager stores `meta` on the job and publishes a `job` event; the store persists it. No thumbnails (third-party image requests and CSP; rejected in Alternatives). The card: title (two-line clamp) on top, muted "Site · Channel · 12:34", then the existing kind/quality line; falls back to the URL until meta arrives or when the job fails before extraction.
+
+**Tests first**: argv allowlist; parser (valid, missing fields, oversized, control chars, non-JSON); manager publishes meta once; store round-trip of meta and of jobs without it; httpapi response schema; web card with and without meta, playlist, long title clamp (MSW + faker); ui-check states.
+
+**Order**: after T1 (shares `internal/ytdlp/run.go`) and alongside or after T4 (shares the card's folder).
+
 ### T3: Health banner and yt-dlp age hint (web)
 
 **Files**: `web/src/components/` new `health-banner.tsx` and `ytdlp-age.tsx` (or one `status-banner`), `web/src/App.tsx`, `web/src/api/client.ts` and `web/orval.config.ts` if the probes tag is added, tests, `web/e2e/ui-check.spec.ts` states.
@@ -72,7 +82,7 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 ## Integration and review
 
-Coordinator merges, updates the design, runs `end-of-phase` with all four reviewers. Planned commits: `feat(config): require allowed hosts and add a log level`, `docs(docs): add a security policy and issue forms`, `ci(ci): stop publishing sha tags`, `docs(docs): add contributing and release guides`, `feat(web): show health problems and an old yt-dlp hint`, `refactor(web): run the download form on react-hook-form`.
+Coordinator merges, updates the design, runs `end-of-phase` with all four reviewers. Planned commits: `feat(config): require allowed hosts and add a log level`, `docs(docs): add a security policy and issue forms`, `ci(ci): stop publishing sha tags`, `docs(docs): add contributing and release guides`, `feat(jobs): show the title, channel and duration of each download`, `feat(web): show health problems and an old yt-dlp hint`, `refactor(web): run the download form on react-hook-form`.
 
 ## Out of scope
 
