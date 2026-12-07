@@ -56,6 +56,8 @@ While yt-dlp runs, the job's phase moves between `downloading` and `postprocessi
 
 A run that takes longer than `YTDLPARR_JOB_TIMEOUT` is killed and fails with `errorCode: timeout`.
 
+yt-dlp retries dropped connections and failed fragments itself, quietly, up to `YTDLPARR_RETRIES` times. If it prints nothing at all for `YTDLPARR_STALL_TIMEOUT` (ten minutes by default), the run is killed and fails with `errorCode: stalled`. The stall clock stops while a post-processor such as FFmpeg runs, since those print nothing until they finish.
+
 ### Publishing
 
 When yt-dlp exits successfully having reported exactly one file, the server checks that the file really is inside the staging folder. If the job asked to save to the server, the job enters `saving` and the file is published into the save folder for its kind:

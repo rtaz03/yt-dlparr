@@ -50,14 +50,19 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for audio, relative to the save folder. |
 | `YTDLPARR_DATA_DIR` | `/data` | Job list, staging folders and the yt-dlp and Deno caches. Mount it so jobs survive restarts. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
+| `YTDLPARR_LIMIT_RATE` | unset | Download speed limit per job in bytes per second, such as `500K` or `5M`; unset sets no limit. |
 | `YTDLPARR_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds yt-dlp's output for each job; cookies never appear in the log. |
 | `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. |
 | `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
 | `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused when the data folder or the save folder has less free space; `0` turns the check off. |
 | `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
+| `YTDLPARR_PROXY` | unset | Proxy for yt-dlp's traffic, such as `http://host:3128` or `socks5://user:password@host:1080`. It is never logged or shown. |
 | `YTDLPARR_RESTRICT_FILENAMES` | `false` | Keep file names to ASCII with no spaces. |
+| `YTDLPARR_RETRIES` | `10` | How often yt-dlp retries a failed request or fragment, from `0` to `100`, waiting 1 s, then 2 s, 4 s and so on up to 30 s between tries. |
+| `YTDLPARR_SOCKET_TIMEOUT` | `20s` | How long yt-dlp waits on a silent connection before it retries, from `1s` to `10m`. |
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
+| `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
 

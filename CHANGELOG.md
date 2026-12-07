@@ -8,9 +8,14 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 - `YTDLPARR_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`). At `debug` the log carries yt-dlp's output for each job, never cookies.
 - The example `compose.yaml` takes its user from `PUID` and `PGID` in the shell or a `.env` file, defaulting to 1000:1000.
+- A stall timeout: a download that shows no progress for `YTDLPARR_STALL_TIMEOUT` (default `10m`) is stopped and fails with "The download stopped making progress." (`errorCode: stalled`). Silent post-processing doesn't count.
+- `YTDLPARR_SOCKET_TIMEOUT` (default `20s`) and `YTDLPARR_RETRIES` (default `10`) tune yt-dlp's own retries, which now wait 1 s, doubling up to 30 s, between tries.
+- `YTDLPARR_PROXY` sends yt-dlp's traffic through a proxy; it never appears in the log, errors or `/api/info`. `YTDLPARR_LIMIT_RATE` caps each download's speed.
+- `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
 
 ### Changed
 
+- A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.
 - **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
 
 - The image is about half the size (about 133 MB compressed, down from about 290 MB): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature.
