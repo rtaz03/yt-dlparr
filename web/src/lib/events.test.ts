@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, Progress } from "@/api/client.ts";
-import { FakeEventSource, makeJob } from "@/test-fakes.ts";
+import { FakeEventSource, job as fakeJob } from "@/test-fakes.ts";
 import { applyEvent, connectEvents, type JobEvent } from "./events.ts";
 
-const base = makeJob({
+const base = fakeJob({
+  id: "job-1",
   options: { audioOnly: true },
   state: "running",
   phase: "downloading",
@@ -52,7 +53,7 @@ describe("applyEvent", () => {
   });
 
   it("ignores progress for an unknown or finished job", () => {
-    const done = job({ state: "completed", phase: null });
+    const done = job({ state: "completed", phase: null, progress: null });
     expect(
       applyEvent([done], { type: "progress", progress })[0]?.progress,
     ).toBeNull();

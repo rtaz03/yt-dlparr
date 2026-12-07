@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import license, { type Dependency } from "rollup-plugin-license";
 import { defineConfig, type Plugin } from "vite";
 import { devNotices } from "./plugins/dev-notices.ts";
+import { noTestOnlyModules } from "./plugins/test-only-modules.ts";
 
 const outDir = "dist";
 const nodeModules = path.resolve(import.meta.dirname, "node_modules");
@@ -101,6 +102,7 @@ export default defineConfig({
     tailwindcss(),
     thirdPartyNotices(),
     devNotices(path.resolve(import.meta.dirname, outDir)),
+    noTestOnlyModules(),
   ],
   resolve: {
     alias: {

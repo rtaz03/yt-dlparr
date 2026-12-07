@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import {
   afterEach,
   beforeAll,
@@ -9,14 +10,17 @@ import {
   vi,
 } from "vitest";
 import App from "./App.tsx";
-import type { Info, Job } from "./api/client.ts";
+import type { Job } from "./api/client.ts";
 import {
-  FakeEventSource,
-  jsonResponse,
-  makeJob,
-  routeFetch,
-  sampleJob,
-} from "./test-fakes.ts";
+  getGetInfoMockHandler,
+  getGetInfoResponseMock,
+} from "./api/gen/info/info.msw.ts";
+import {
+  getCreateJobMockHandler,
+  getListJobsMockHandler,
+} from "./api/gen/jobs/jobs.msw.ts";
+import { FakeEventSource, job, problem, trackRequests } from "./test-fakes.ts";
+import { server } from "./test-server.ts";
 
 // Render counts per component, so the tests can check a progress event
 // re-renders only what shows it.
@@ -76,18 +80,12 @@ vi.mock("@/components/downloads/job-card.tsx", async (importOriginal) => {
   };
 });
 
-const info: Info = {
+const info = getGetInfoResponseMock({
   version: "0.1.0",
-  commit: "abc1234",
-  goVersion: "go1.26.0",
   tools: { ytDlp: "2026.12.06", ffmpeg: "8.0", deno: "2.6.0" },
   saveFolders: { video: "/media/video", audio: "/media/music" },
   limits: { maxFilesize: null, maxQueued: 100 },
-};
-
-function isInfo(path: string): boolean {
-  return path === "/api/info";
-}
+});
 
 const playlistURL = "https://www.youtube.com/playlist?list=PL0123456789";
 const playlistError =
@@ -99,30 +97,6 @@ function expectURLError(message: string) {
   const shown = screen.getByText(message);
   expect(input.getAttribute("aria-describedby")).toContain(shown.id);
   expect(input).toHaveAccessibleDescription(message);
-}
-
-// Mocks fetch: /api/info answers with `info`, the POST answers with
-// `created`, then each job GET answers with the next entry of `polls` (the
-// last one repeats).
-function mockApi(created: Response, polls: Job[] = []) {
-  let i = 0;
-  const fetchMock = vi.fn((path: string, init?: RequestInit) => {
-    if (isInfo(path)) {
-      return Promise.resolve(jsonResponse(200, info));
-    }
-    if (init?.method === "POST") {
-      return Promise.resolve(created);
-    }
-    const next = polls[Math.min(i, polls.length - 1)];
-    i++;
-    return Promise.resolve(jsonResponse(200, next));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-function postCalls(fetchMock: ReturnType<typeof mockApi>) {
-  return fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
 }
 
 async function submit(url: string) {
@@ -148,6 +122,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  server.use(getGetInfoMockHandler(info));
 });
 
 afterEach(() => {
@@ -157,7 +132,6 @@ afterEach(() => {
 
 describe("App shell", () => {
   it("shows the yt-dlparr and yt-dlp versions from /api/info", async () => {
-    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     const header = screen.getByRole("banner");
     await tick(0);
@@ -165,7 +139,6 @@ describe("App shell", () => {
   });
 
   it("names the Downloads button with no count when nothing is active", async () => {
-    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     expect(screen.getByRole("button", { name: "Downloads" })).toHaveAttribute(
@@ -175,7 +148,6 @@ describe("App shell", () => {
   });
 
   it("opens the Downloads panel with its level-2 heading", async () => {
-    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
@@ -189,7 +161,6 @@ describe("App shell", () => {
   });
 
   it("returns focus to the Downloads button when the docked panel closes", async () => {
-    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
@@ -208,10 +179,7 @@ describe("App shell", () => {
   });
 
   it("keeps the shell when /api/info fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
-    );
+    server.use(http.get("*/api/info", () => HttpResponse.error()));
     render(<App />);
     await tick(0);
     expect(
@@ -233,19 +201,16 @@ describe("App", () => {
   });
 
   it("posts the form's request as JSON, with the save folders from /api/info", async () => {
-    const fetchMock = mockApi(jsonResponse(201, sampleJob), [sampleJob]);
+    server.use(getCreateJobMockHandler(job({ state: "queued" })));
+    const requests = trackRequests();
     render(<App />);
     await tick(0);
     await submit("https://example.com/watch?v=1");
 
-    const post = postCalls(fetchMock)[0];
-    expect(post).toBeDefined();
-    const [path, init] = post as [string, RequestInit];
-    expect(path).toBe("/api/jobs");
-    expect(new Headers(init.headers).get("Content-Type")).toBe(
-      "application/json",
-    );
-    expect(JSON.parse(init.body as string)).toMatchObject({
+    expect(requests.methods()).toEqual(["GET", "POST"]);
+    const [post] = requests.to("POST", "/api/jobs");
+    expect(post?.headers.get("Content-Type")).toBe("application/json");
+    expect(await post?.json()).toMatchObject({
       url: "https://example.com/watch?v=1",
       options: {
         audioOnly: false,
@@ -256,19 +221,20 @@ describe("App", () => {
   });
 
   it("shows the server's url field error with aria-invalid and aria-describedby", async () => {
-    const fetchMock = mockApi(
-      jsonResponse(400, {
-        type: "about:blank",
-        title: "Bad Request",
-        status: 400,
-        detail: "Some fields are invalid.",
-        fields: { url: playlistError },
-      }),
+    server.use(
+      http.post("*/api/jobs", () =>
+        problem(400, {
+          title: "Bad Request",
+          detail: "Some fields are invalid.",
+          fields: { url: playlistError },
+        }),
+      ),
     );
+    const requests = trackRequests();
     render(<App />);
     await submit(playlistURL);
 
-    expect(postCalls(fetchMock)).toHaveLength(1);
+    expect(requests.to("POST", "/api/jobs")).toHaveLength(1);
     expectURLError(playlistError);
     expect(document.activeElement).toBe(screen.getByLabelText("Video URL"));
   });
@@ -279,12 +245,9 @@ describe("App renders", () => {
     vi.stubGlobal("EventSource", FakeEventSource);
     FakeEventSource.instances = [];
     const running = ["a", "b", "c"].map((id) =>
-      makeJob({ id, state: "running", phase: "downloading" }),
+      job({ id, state: "running", phase: "downloading", progress: null }),
     );
-    routeFetch({
-      "GET /api/info": () => jsonResponse(200, info),
-      "GET /api/jobs": () => jsonResponse(200, running),
-    });
+    server.use(getListJobsMockHandler(running));
     render(<App />);
     const es = FakeEventSource.instances.at(-1);
     await act(async () => {
@@ -319,12 +282,12 @@ describe("App title", () => {
     document.title = "yt-dlparr";
     vi.stubGlobal("EventSource", FakeEventSource);
     FakeEventSource.instances = [];
-    const queued = makeJob({ options: { downloadToBrowser: false } });
-    routeFetch({
-      "GET /api/info": () => jsonResponse(200, info),
-      "GET /api/jobs": () => jsonResponse(200, []),
-      "POST /api/jobs": () => jsonResponse(201, queued),
+    const queued = job({
+      url: "https://example.com/watch?v=1",
+      state: "queued",
+      options: { downloadToBrowser: false },
     });
+    server.use(getListJobsMockHandler([]), getCreateJobMockHandler(queued));
     const view = render(<App />);
     const es = FakeEventSource.instances.at(-1);
     await act(async () => {
@@ -338,7 +301,7 @@ describe("App title", () => {
     expect(document.title).toBe("(1) yt-dlparr");
     await act(async () => {
       es?.emit("job", { ...queued, state: "running", phase: "downloading" });
-      es?.emit("job", makeJob({ id: "job-2", state: "queued" }));
+      es?.emit("job", job({ id: "job-2", state: "queued" }));
     });
     expect(document.title).toBe("(2) yt-dlparr");
     await act(async () => {
@@ -364,7 +327,7 @@ describe("App title", () => {
     expect(document.title).toBe("yt-dlparr");
 
     await act(async () => {
-      es?.emit("job", makeJob({ id: "job-3", state: "queued" }));
+      es?.emit("job", job({ id: "job-3", state: "queued" }));
     });
     expect(document.title).toBe("(1) yt-dlparr");
     view.unmount();

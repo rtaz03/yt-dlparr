@@ -18,6 +18,10 @@ export default defineConfig({
       // Every generated file carries Orval's header; the index files would not.
       indexFiles: false,
       formatter: "biome",
+      // MSW handlers and faker factories beside each tag file
+      // (*.msw.ts), for the tests only: plugins/test-only-modules.ts fails
+      // the build if one reaches the bundle.
+      mock: { generators: [{ type: "msw" }] },
       // Every call goes through apiFetch, which reads non-JSON error bodies
       // (such as a proxy's 502 page) without throwing.
       override: {

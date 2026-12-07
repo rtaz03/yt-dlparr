@@ -19,7 +19,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { removeCookies, saveCookies } from "@/lib/cookies.ts";
 import type { SaveFolders } from "@/lib/options.ts";
-import { cookieEntry as entry, makeJob } from "@/test-fakes.ts";
+import { cookieEntry as entry, job as fakeJob } from "@/test-fakes.ts";
 import { DownloadForm } from "./download-form.tsx";
 
 const jobs = vi.hoisted(() => ({
@@ -44,7 +44,7 @@ const bothFolders: SaveFolders = {
 };
 const noFolders: SaveFolders = { video: null, audio: null };
 
-const job = makeJob({ kind: "video", options: {} });
+const job = fakeJob({ kind: "video", options: {} });
 
 const cookieText = [
   "# Netscape HTTP Cookie File",

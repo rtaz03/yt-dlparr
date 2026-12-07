@@ -37,6 +37,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.10",
+    "@faker-js/faker": "10.6.0",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
@@ -49,6 +50,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
+    "msw": "2.15.0",
     "orval": "^8.52.0",
     "rollup-plugin-license": "3.7.2",
     "shadcn": "^4.24.1",

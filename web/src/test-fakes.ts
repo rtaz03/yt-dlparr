@@ -1,11 +1,14 @@
 // Test doubles shared by the web tests: an EventSource the test drives by
-// hand, a sample job, a cookies.txt entry, a fetch router answering JSON
-// per method and path, and a render counter for components.
+// hand, jobs from the generated faker factory, a cookies.txt entry, problem
+// responses, a log of the requests MSW answered, and a render counter for
+// components.
 
+import { HttpResponse } from "msw";
 import { type FunctionComponent, memo, type ReactNode } from "react";
-import { vi } from "vitest";
 import type { Job } from "@/api/client.ts";
+import { getGetJobResponseMock } from "@/api/gen/jobs/jobs.msw.ts";
 import type { EventSourceLike } from "@/lib/events.ts";
+import { server } from "@/test-server.ts";
 
 export class FakeEventSource implements EventSourceLike {
   static instances: FakeEventSource[] = [];
@@ -48,26 +51,13 @@ export class FakeEventSource implements EventSourceLike {
   }
 }
 
-export const sampleJob: Job = {
-  id: "job-1",
-  url: "https://example.com/watch?v=1",
-  kind: "audio",
-  options: { audioOnly: true, audioFormat: "mp3" },
-  state: "queued",
-  phase: null,
-  progress: null,
-  error: null,
-  errorCode: null,
-  createdAt: "2026-12-06T10:00:00Z",
-  startedAt: null,
-  finishedAt: null,
-  expiresAt: null,
-  files: [],
-};
-
-/** A fresh job: nothing it holds is shared with `sampleJob` or `patch`. */
-export function makeJob(patch: Partial<Job>): Job {
-  return structuredClone({ ...sampleJob, ...patch });
+/**
+ * A job from Orval's faker factory with `patch` on top. Anything a test
+ * checks it sets here; the rest is random (seeded per test in test-msw.ts).
+ * Nothing it holds is shared with `patch`.
+ */
+export function job(patch: Partial<Job> = {}): Job {
+  return structuredClone(getGetJobResponseMock(patch));
 }
 
 /** One cookies.txt entry for `domain` with a fixed expiry and value. */
@@ -77,42 +67,33 @@ export function cookieEntry(domain: string, name: string): string {
   );
 }
 
-export function jsonResponse(status: number, body?: unknown): Response {
-  if (status === 204) return new Response(null, { status });
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-type Route = (init?: RequestInit) => Response | Promise<Response>;
-
-/** Stubs fetch with "METHOD /path" routes; anything else is a 404. */
-export function routeFetch(routes: Record<string, Route>) {
-  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
-    const route = routes[`${init?.method ?? "GET"} ${path}`];
-    if (!route) {
-      return jsonResponse(404, {
-        type: "about:blank",
-        title: "Not Found",
-        status: 404,
-        detail: "No such route.",
-      });
-    }
-    return route(init);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-export function callsTo(
-  fetchMock: ReturnType<typeof routeFetch>,
-  method: string,
-  path: string,
-) {
-  return fetchMock.mock.calls.filter(
-    ([p, init]) => p === path && (init?.method ?? "GET") === method,
+/** An RFC 9457 problem response, as the server sends errors. */
+export function problem(status: number, body: Record<string, unknown> = {}) {
+  return HttpResponse.json(
+    { type: "about:blank", title: "Error", status, detail: "", ...body },
+    { status, headers: { "Content-Type": "application/problem+json" } },
   );
+}
+
+/**
+ * Records every request the MSW server sees from now until the test ends,
+ * each a clone whose body can still be read.
+ */
+export function trackRequests() {
+  const seen: Request[] = [];
+  server.events.on("request:start", ({ request }) => {
+    seen.push(request.clone());
+  });
+  return {
+    to(method: string, path: string): Request[] {
+      return seen.filter(
+        (r) => r.method === method && new URL(r.url).pathname === path,
+      );
+    },
+    methods(): string[] {
+      return seen.map((r) => r.method);
+    },
+  };
 }
 
 type Render<P> = (props: P) => ReactNode;

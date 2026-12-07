@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+import { problem, trackRequests } from "@/test-fakes.ts";
+import { server } from "@/test-server.ts";
 import {
   createJob,
   fileUrl,
@@ -9,10 +12,16 @@ import {
   type Options,
   ProblemError,
 } from "./client.ts";
+import { apiFetch } from "./fetch.ts";
+import {
+  getGetInfoMockHandler,
+  getGetInfoResponseMock,
+} from "./gen/info/info.msw.ts";
+import { getCreateJobMockHandler } from "./gen/jobs/jobs.msw.ts";
 
 // A completed audio job shaped like the design's Job example, with every
 // Options field present.
-const sampleJob = {
+const designJob = {
   id: "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b",
   url: "https://www.youtube.com/watch?v=almHxrDJeuE",
   kind: "audio",
@@ -52,11 +61,11 @@ const sampleJob = {
 } satisfies Job;
 
 const runningJob = {
-  ...sampleJob,
+  ...designJob,
   state: "running",
   phase: "downloading",
   progress: {
-    jobId: sampleJob.id,
+    jobId: designJob.id,
     phase: "downloading",
     percent: 42.1,
     downloadedBytes: 1048576,
@@ -70,28 +79,9 @@ const runningJob = {
   files: [],
 } satisfies Job;
 
-function jsonResponse(
-  status: number,
-  body: unknown,
-  contentType = "application/json",
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": contentType },
-  });
-}
-
-function problemResponse(status: number, body: object): Response {
-  return jsonResponse(status, body, "application/problem+json");
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("types", () => {
   it("round-trips a sample job from the design", () => {
-    for (const job of [sampleJob, runningJob]) {
+    for (const job of [designJob, runningJob]) {
       const parsed: Job = JSON.parse(JSON.stringify(job));
       expect(parsed).toEqual(job);
     }
@@ -107,36 +97,29 @@ describe("types", () => {
 
 describe("createJob", () => {
   it("posts the url and options as JSON and returns the job", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, runningJob));
-    vi.stubGlobal("fetch", fetchMock);
+    server.use(getCreateJobMockHandler(runningJob));
+    const requests = trackRequests();
 
-    const job = await createJob({
+    const created = await createJob({
       url: "https://example.com/v",
       options: { audioOnly: true },
     });
 
-    expect(job).toEqual(runningJob);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(path).toBe("/api/jobs");
-    expect(init.method).toBe("POST");
-    expect(new Headers(init.headers).get("Content-Type")).toBe(
-      "application/json",
-    );
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(created).toEqual(runningJob);
+    expect(requests.methods()).toEqual(["POST"]);
+    const [post] = requests.to("POST", "/api/jobs");
+    expect(post?.headers.get("Content-Type")).toBe("application/json");
+    expect(await post?.json()).toEqual({
       url: "https://example.com/v",
       options: { audioOnly: true },
     });
   });
 
   it("throws a ProblemError carrying the detail and field errors on 400", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        problemResponse(400, {
-          type: "about:blank",
+    server.use(
+      http.post("*/api/jobs", () =>
+        problem(400, {
           title: "Bad Request",
-          status: 400,
           detail: "Some fields are invalid.",
           fields: { url: "Enter an http or https URL." },
         }),
@@ -157,14 +140,15 @@ describe("createJob", () => {
   });
 
   it("falls back to the status when the body is not JSON", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response("<html>oops</html>", {
-          status: 502,
-          statusText: "Bad Gateway",
-          headers: { "Content-Type": "text/html" },
-        }),
+    server.use(
+      http.post(
+        "*/api/jobs",
+        () =>
+          new HttpResponse("<html>oops</html>", {
+            status: 502,
+            statusText: "Bad Gateway",
+            headers: { "Content-Type": "text/html" },
+          }),
       ),
     );
     const err = await createJob({ url: "https://x.test", options: {} }).catch(
@@ -177,13 +161,14 @@ describe("createJob", () => {
   });
 
   it("falls back to the status when a JSON body is malformed", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response("{not json", {
-          status: 500,
-          headers: { "Content-Type": "application/problem+json" },
-        }),
+    server.use(
+      http.post(
+        "*/api/jobs",
+        () =>
+          new HttpResponse("{not json", {
+            status: 500,
+            headers: { "Content-Type": "application/problem+json" },
+          }),
       ),
     );
     await expect(
@@ -196,10 +181,7 @@ describe("network failures", () => {
   const request = { url: "https://x.test", options: {} };
 
   it("turns a fetch TypeError into a plain message", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
-    );
+    server.use(http.post("*/api/jobs", () => HttpResponse.error()));
     const err = await createJob(request).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(NetworkError);
     expect((err as Error).message).toBe(
@@ -208,33 +190,52 @@ describe("network failures", () => {
   });
 
   it("turns a body read that fails mid-stream into the same message", async () => {
-    const res = jsonResponse(200, sampleJob);
-    vi.spyOn(res, "text").mockRejectedValue(new TypeError("network error"));
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res));
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"id":'));
+        controller.error(new TypeError("network error"));
+      },
+    });
+    server.use(
+      http.post(
+        "*/api/jobs",
+        () =>
+          new HttpResponse(body, {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
     await expect(createJob(request)).rejects.toBeInstanceOf(NetworkError);
   });
 
   it("passes an abort through unchanged", async () => {
+    server.use(http.post("*/api/jobs", () => new Promise<never>(() => {})));
     const abort = new DOMException("aborted", "AbortError");
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
-    await expect(createJob(request)).rejects.toBe(abort);
+    const controller = new AbortController();
+    const pending = apiFetch("/api/jobs", {
+      method: "POST",
+      signal: controller.signal,
+    });
+    controller.abort(abort);
+    await expect(pending).rejects.toBe(abort);
   });
 });
 
 describe("getInfo", () => {
   it("returns capabilities and versions", async () => {
-    const info = {
+    const info = getGetInfoResponseMock({
       version: "0.1.0",
       commit: "abc1234",
       goVersion: "go1.27.4",
       tools: { ytDlp: "2026.12.06", ffmpeg: "9.1", deno: "2.9.8" },
       saveFolders: { video: null, audio: "/audio" },
       limits: { maxFilesize: null, maxQueued: 100 },
-    } satisfies Info;
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, info));
-    vi.stubGlobal("fetch", fetchMock);
+    }) satisfies Info;
+    server.use(getGetInfoMockHandler(info));
+    const requests = trackRequests();
     expect(await getInfo()).toEqual(info);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/info");
+    expect(requests.to("GET", "/api/info")).toHaveLength(1);
   });
 });
 

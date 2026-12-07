@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Job } from "@/api/client.ts";
-import { makeJob } from "@/test-fakes.ts";
+import { job as fakeJob } from "@/test-fakes.ts";
 import {
   clearHistory,
   expiredRecords,
@@ -11,7 +11,12 @@ import {
   toRecord,
 } from "./history.ts";
 
-const base = makeJob({
+const base = fakeJob({
+  id: "job-1",
+  url: "https://example.com/watch?v=1",
+  kind: "audio",
+  error: null,
+  createdAt: "2026-12-06T10:00:00Z",
   options: { audioOnly: true, audioFormat: "mp3", useCookies: true },
   state: "completed",
   startedAt: "2026-12-06T10:00:01Z",

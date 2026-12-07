@@ -9,16 +9,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
+import {
+  getCancelJobMockHandler,
+  getCreateJobMockHandler,
+  getDeleteJobMockHandler,
+  getListJobsMockHandler,
+} from "@/api/gen/jobs/jobs.msw.ts";
 import { Toaster } from "@/components/ui/sonner";
 import { clearHistory, listHistory, recordJob } from "@/lib/history.ts";
 import { JobsProvider } from "@/lib/jobs-context.tsx";
-import {
-  callsTo,
-  FakeEventSource,
-  jsonResponse,
-  makeJob,
-  routeFetch,
-} from "@/test-fakes.ts";
+import { FakeEventSource, job, trackRequests } from "@/test-fakes.ts";
+import { server } from "@/test-server.ts";
 import { DownloadsPanel } from "./downloads-panel.tsx";
 
 const cardRenders = vi.hoisted(() => new Map<string, number>());
@@ -36,14 +37,17 @@ vi.mock("./job-card.tsx", async (importOriginal) => {
 
 const saveFolders = { video: "/media/video", audio: "/media/music" };
 
-const running = makeJob({
+const running = job({
   id: "run",
   url: "https://example.com/big-buck-bunny",
   kind: "video",
   options: { videoQuality: "1080" },
   state: "running",
   phase: "downloading",
+  error: null,
+  errorCode: null,
   createdAt: "2026-12-06T10:05:00Z",
+  files: [],
   progress: {
     jobId: "run",
     phase: "downloading",
@@ -55,14 +59,29 @@ const running = makeJob({
     pass: 1,
   },
 });
-const queued = makeJob({
+const queued = job({
   id: "queue",
   url: "https://vimeo.com/76979871",
+  kind: "audio",
+  options: { audioOnly: true, audioFormat: "mp3" },
+  state: "queued",
+  phase: null,
+  progress: null,
+  error: null,
+  errorCode: null,
   createdAt: "2026-12-06T10:04:00Z",
+  files: [],
 });
-const done = makeJob({
+const done = job({
   id: "done",
+  url: "https://example.com/rainy-window",
+  kind: "audio",
+  options: { audioOnly: true, audioFormat: "mp3" },
   state: "completed",
+  phase: null,
+  progress: null,
+  error: null,
+  errorCode: null,
   createdAt: "2026-12-06T10:03:00Z",
   files: [
     {
@@ -75,13 +94,18 @@ const done = makeJob({
 });
 const ytdlpError =
   "ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden";
-const failed = makeJob({
+const failed = job({
   id: "fail",
   url: "https://example.com/watch/private-clip",
+  kind: "audio",
+  options: { audioOnly: true, audioFormat: "mp3", useCookies: false },
   state: "failed",
+  phase: null,
+  progress: null,
   error: ytdlpError,
   errorCode: "ytdlp",
   createdAt: "2026-12-06T10:02:00Z",
+  files: [],
 });
 
 function setWide(wide: boolean) {
@@ -100,13 +124,13 @@ async function mount(
   serverJobs: Job[],
   opts: { onOpenChange?: (open: boolean) => void } = {},
 ) {
-  const fetchMock = routeFetch({
-    "GET /api/jobs": () => jsonResponse(200, serverJobs),
-    "POST /api/jobs": () => jsonResponse(201, makeJob({ id: "new" })),
-    "POST /api/jobs/run/cancel": () =>
-      jsonResponse(200, { ...running, state: "cancelled", progress: null }),
-    "DELETE /api/jobs/fail": () => jsonResponse(204),
-  });
+  server.use(
+    getListJobsMockHandler(serverJobs),
+    getCreateJobMockHandler(job({ id: "new", state: "queued" })),
+    getCancelJobMockHandler({ ...running, state: "cancelled", progress: null }),
+    getDeleteJobMockHandler(),
+  );
+  const requests = trackRequests();
   render(
     <JobsProvider loadCookies={async () => undefined} startDownload={vi.fn()}>
       <DownloadsPanel
@@ -122,10 +146,8 @@ async function mount(
   await act(async () => {
     es?.open();
   });
-  await waitFor(() =>
-    expect(callsTo(fetchMock, "GET", "/api/jobs")).toHaveLength(1),
-  );
-  return { fetchMock, es };
+  await waitFor(() => expect(requests.to("GET", "/api/jobs")).toHaveLength(1));
+  return { requests, es };
 }
 
 function card(name: string | RegExp) {
@@ -185,7 +207,7 @@ describe("DownloadsPanel", () => {
   });
 
   it("re-renders only the card whose job a progress event changed", async () => {
-    const other = makeJob({ ...running, id: "other", url: "https://a.test/b" });
+    const other = job({ ...running, id: "other", url: "https://a.test/b" });
     const { es } = await mount([running, other, queued]);
     await screen.findByRole("article", { name: /big-buck-bunny/ });
     cardRenders.clear();
@@ -196,12 +218,13 @@ describe("DownloadsPanel", () => {
   });
 
   it("cancels a running job", async () => {
-    const { fetchMock } = await mount([running]);
+    const { requests } = await mount([running]);
     const c = await screen.findByRole("article", { name: /big-buck-bunny/ });
     await act(async () => {
       fireEvent.click(within(c).getByRole("button", { name: "Cancel" }));
     });
-    expect(callsTo(fetchMock, "POST", "/api/jobs/run/cancel")).toHaveLength(1);
+    expect(requests.to("POST", "/api/jobs/run/cancel")).toHaveLength(1);
+    expect(requests.methods()).toEqual(["GET", "POST"]);
     expect(within(c).getByText("Cancelled")).toBeVisible();
   });
 
@@ -228,7 +251,7 @@ describe("DownloadsPanel", () => {
   });
 
   it("shows yt-dlp's error verbatim with Retry and Remove", async () => {
-    const { fetchMock } = await mount([failed]);
+    const { requests } = await mount([failed]);
     const c = await screen.findByRole("article", { name: /private-clip/ });
     expect(within(c).getByText("Failed")).toBeVisible();
     expect(within(c).getByText(ytdlpError).tagName).toBe("PRE");
@@ -236,8 +259,8 @@ describe("DownloadsPanel", () => {
     await act(async () => {
       fireEvent.click(within(c).getByRole("button", { name: "Retry" }));
     });
-    const [post] = callsTo(fetchMock, "POST", "/api/jobs");
-    expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+    const [post] = requests.to("POST", "/api/jobs");
+    expect(await post?.json()).toEqual({
       url: failed.url,
       options: failed.options,
     });
@@ -245,7 +268,8 @@ describe("DownloadsPanel", () => {
     await act(async () => {
       fireEvent.click(within(c).getByRole("button", { name: "Remove" }));
     });
-    expect(callsTo(fetchMock, "DELETE", "/api/jobs/fail")).toHaveLength(1);
+    expect(requests.to("DELETE", "/api/jobs/fail")).toHaveLength(1);
+    expect(requests.methods()).toEqual(["GET", "POST", "DELETE"]);
     await waitFor(() =>
       expect(
         screen.queryByRole("article", { name: /private-clip/ }),
@@ -254,14 +278,14 @@ describe("DownloadsPanel", () => {
   });
 
   it("tells the user to load cookies when Retry needs them", async () => {
-    const { fetchMock } = await mount([
+    const { requests } = await mount([
       { ...failed, options: { useCookies: true } },
     ]);
     const c = await screen.findByRole("article", { name: /private-clip/ });
     await act(async () => {
       fireEvent.click(within(c).getByRole("button", { name: "Retry" }));
     });
-    expect(callsTo(fetchMock, "POST", "/api/jobs")).toHaveLength(0);
+    expect(requests.methods()).toEqual(["GET"]);
     expect(
       await screen.findByText(
         "Load your cookies in Advanced options, Sign-in, then retry.",
@@ -271,7 +295,7 @@ describe("DownloadsPanel", () => {
 
   it("lists the server's jobs first, then local records as Expired", async () => {
     await recordJob(
-      makeJob({
+      job({
         id: "old",
         url: "https://example.com/sintel",
         kind: "video",
@@ -302,7 +326,9 @@ describe("DownloadsPanel", () => {
   });
 
   it("clears the history", async () => {
-    await recordJob(makeJob({ id: "old", url: "https://example.com/gone" }));
+    await recordJob(
+      job({ id: "old", url: "https://example.com/gone", files: [] }),
+    );
     await mount([]);
     await screen.findByRole("article", { name: /gone/ });
     await act(async () => {
