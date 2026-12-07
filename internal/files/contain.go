@@ -6,7 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
 var ErrNotContained = errors.New("path is outside its folder")
@@ -27,18 +28,10 @@ func Contained(root, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !within(rootReal, resolved) {
+	if !pathsafe.Within(rootReal, resolved) {
 		return "", fmt.Errorf("%w: %s", ErrNotContained, path)
 	}
 	return resolved, nil
-}
-
-func within(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || filepath.IsAbs(rel) {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func resolve(path string) (string, error) {
@@ -79,7 +72,7 @@ func InCookies(dataDir, path string) bool {
 	if err != nil {
 		return true
 	}
-	return within(cookies, p)
+	return pathsafe.Within(cookies, p)
 }
 
 func realPath(path string) (string, error) {

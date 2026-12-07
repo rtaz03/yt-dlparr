@@ -66,6 +66,7 @@ cleanup() {
   fi
   rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" || true
   rm -rf "$depguard_pkg" || true
+  rm -f internal/pathsafe/zz_depguard_plant_$$.go internal/files/zz_depguard_plant_$$.go || true
   tt_unlock "$lock"
 }
 
@@ -241,6 +242,10 @@ depguard_case() {
 depguard_case app-imported-outside-cmd.go.txt "$depguard_pkg/plant.go" only-cmd-imports-app \
   "a package outside cmd importing internal/app fails depguard"
 rm -rf "$depguard_pkg"
+depguard_case pathsafe-imports-internal.go.txt "internal/pathsafe/zz_depguard_plant_$$.go" pathsafe-is-a-leaf \
+  "pathsafe importing another internal package fails depguard"
+depguard_case files-imports-ytdlp.go.txt "internal/files/zz_depguard_plant_$$.go" files-imports-only-pathsafe \
+  "files importing an internal package other than pathsafe fails depguard"
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
 rm -f "$promise_plant"

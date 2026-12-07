@@ -113,7 +113,7 @@ func TestJarWriteRefusesExistingFile(t *testing.T) {
 func TestJarRejectsBadJobIDs(t *testing.T) {
 	base := t.TempDir()
 	jar := cookies.Jar{Dir: filepath.Join(base, "cookies")}
-	for _, id := range []string{"", "../escape", "a/b", ".hidden", "-x", strings.Repeat("a", 129)} {
+	for _, id := range []string{"", ".", "..", "../escape", "a/b", `a\b`} {
 		require.Error(t, jar.Write(id, "x"), "%q", id)
 		require.Error(t, jar.Remove(id), "%q", id)
 	}

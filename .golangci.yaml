@@ -64,33 +64,45 @@ linters:
               desc: ytdlp imports no other internal package
           allow:
             - github.com/rtaz03/yt-dlparr/internal/ytdlp
-        files-is-a-leaf:
+        files-imports-only-pathsafe:
           list-mode: lax
           files:
             - "**/internal/files/**"
           deny:
             - pkg: github.com/rtaz03/yt-dlparr/internal/
-              desc: files imports no other internal package
+              desc: files imports no internal package but pathsafe
           allow:
             - github.com/rtaz03/yt-dlparr/internal/files
-        cookies-is-a-leaf:
+            - github.com/rtaz03/yt-dlparr/internal/pathsafe$
+        cookies-imports-only-pathsafe:
           list-mode: lax
           files:
             - "**/internal/cookies/**"
           deny:
             - pkg: github.com/rtaz03/yt-dlparr/internal/
-              desc: cookies imports no other internal package
+              desc: cookies imports no internal package but pathsafe
           allow:
             - github.com/rtaz03/yt-dlparr/internal/cookies
-        config-is-a-leaf:
+            - github.com/rtaz03/yt-dlparr/internal/pathsafe$
+        config-imports-only-pathsafe:
           list-mode: lax
           files:
             - "**/internal/config/**"
           deny:
             - pkg: github.com/rtaz03/yt-dlparr/internal/
-              desc: config imports no other internal package
+              desc: config imports no internal package but pathsafe
           allow:
             - github.com/rtaz03/yt-dlparr/internal/config
+            - github.com/rtaz03/yt-dlparr/internal/pathsafe$
+        pathsafe-is-a-leaf:
+          list-mode: lax
+          files:
+            - "**/internal/pathsafe/**"
+          deny:
+            - pkg: github.com/rtaz03/yt-dlparr/internal/
+              desc: pathsafe imports no other internal package
+          allow:
+            - github.com/rtaz03/yt-dlparr/internal/pathsafe
         jobstore-imports-only-jobs:
           list-mode: lax
           files:

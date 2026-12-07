@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
 const (
@@ -13,35 +15,25 @@ const (
 	fileMode = 0o600
 )
 
-var errBadJobID = errors.New("invalid job ID")
-
 type Jar struct {
 	Dir string
-}
-
-func validJobID(id string) bool {
-	if len(id) == 0 || len(id) > 128 {
-		return false
-	}
-	for i := range len(id) {
-		c := id[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case (c == '-' || c == '_') && i > 0:
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func (j Jar) Path(jobID string) string {
 	return filepath.Join(j.Dir, jobID+".txt")
 }
 
+func (j Jar) safePath(jobID string) (string, error) {
+	if _, err := pathsafe.Join(j.Dir, jobID); err != nil {
+		return "", err
+	}
+	return pathsafe.Join(j.Dir, jobID+".txt")
+}
+
 func (j Jar) Write(jobID, text string) error {
-	if !validJobID(jobID) {
-		return errBadJobID
+	path, err := j.safePath(jobID)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(j.Dir, dirMode); err != nil {
 		return fmt.Errorf("create cookies folder: %w", err)
@@ -49,7 +41,6 @@ func (j Jar) Write(jobID, text string) error {
 	if err := os.Chmod(j.Dir, dirMode); err != nil {
 		return fmt.Errorf("restrict cookies folder: %w", err)
 	}
-	path := j.Path(jobID)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode) //nolint:gosec // jobID is validated and the folder is the operator's data folder
 	if err != nil {
 		return fmt.Errorf("create cookies file: %w", err)
@@ -66,10 +57,11 @@ func (j Jar) Write(jobID, text string) error {
 }
 
 func (j Jar) Remove(jobID string) error {
-	if !validJobID(jobID) {
-		return errBadJobID
+	path, err := j.safePath(jobID)
+	if err != nil {
+		return err
 	}
-	if err := os.Remove(j.Path(jobID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove cookies file: %w", err)
 	}
 	return nil

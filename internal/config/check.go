@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
 var (
@@ -111,7 +113,7 @@ func overlaps(a, b string) bool {
 	if err != nil {
 		return true
 	}
-	return inside(ra, rb) || inside(rb, ra)
+	return pathsafe.Within(ra, rb) || pathsafe.Within(rb, ra)
 }
 
 func realDir(dir string) (string, error) {
@@ -120,14 +122,6 @@ func realDir(dir string) (string, error) {
 		return "", err
 	}
 	return filepath.EvalSymlinks(abs)
-}
-
-func inside(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || filepath.IsAbs(rel) {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func pathErr(err error) error {

@@ -31,7 +31,7 @@ func TestStagingCreateRemove(t *testing.T) {
 
 func TestStagingRejectsBadJobIDs(t *testing.T) {
 	s := files.Staging{Root: filepath.Join(t.TempDir(), "staging")}
-	for _, id := range []string{"", ".", "..", "a/b", "../x", `a\b`, "a b", "-x", ".hidden"} {
+	for _, id := range []string{"", ".", "..", "a/b", "../x", `a\b`, "/etc"} {
 		_, err := s.Create(id)
 		require.Error(t, err, "%q", id)
 		assert.Error(t, s.Remove(id), "%q", id)
