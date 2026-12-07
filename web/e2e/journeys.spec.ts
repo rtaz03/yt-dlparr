@@ -5,7 +5,7 @@ import { expect, test } from "./csp.ts";
 
 // The user journeys against the built binary and the fake yt-dlp
 // (scripts/e2e-server.sh). The fake picks its scenario from the URL's last
-// path segment and replays internal/ytdlp/testdata/fixtures; each file it
+// path segment and replays internal/ytdlp/ytdlptest/testdata/fixtures; each file it
 // writes holds "fake media for <name>\n".
 //
 // All tests share one server, so the panel also lists other tests' jobs:

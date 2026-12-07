@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -14,23 +16,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	errNoSource        = errors.New("ytdlptest: cannot locate source")
-	errUnsupportedPath = errors.New("ytdlptest: unsupported path")
-)
+const inputsRoot = "testdata"
+
+var errUnsupportedPath = errors.New("ytdlptest: unsupported path")
 
 func Build(ctx context.Context, dir string) error {
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		return errNoSource
+	src := filepath.Join(dir, "src")
+	if err := extract(src); err != nil {
+		return fmt.Errorf("ytdlptest: %w", err)
 	}
-	testdata := filepath.Join(filepath.Dir(self), "..", "testdata")
-	fixtures, err := filepath.Abs(filepath.Join(testdata, "fixtures"))
-	if err != nil {
-		return err
-	}
+	fixtures := filepath.Join(src, "fixtures")
 	if strings.Contains(fixtures, "'") {
 		return fmt.Errorf("%w %q", errUnsupportedPath, fixtures)
+	}
+	fake := filepath.Join(src, "fakeytdlp")
+	if err := os.WriteFile(filepath.Join(fake, "go.mod"), []byte(fakeModule()), 0o600); err != nil {
+		return fmt.Errorf("ytdlptest: %w", err)
 	}
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -38,10 +39,11 @@ func Build(ctx context.Context, dir string) error {
 	}
 	out := filepath.Join(dir, "yt-dlp")
 	cmd := exec.CommandContext(ctx, goBin, "build", //nolint:gosec // fixed arguments.
+		"-trimpath",
 		"-o", out,
 		"-ldflags=-X 'main.fixturesDir="+fixtures+"'",
 		".")
-	cmd.Dir = filepath.Join(testdata, "fakeytdlp")
+	cmd.Dir = fake
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ytdlptest: go build: %w\n%s", err, b)
 	}
@@ -51,6 +53,28 @@ func Build(ctx context.Context, dir string) error {
 		}
 	}
 	return nil
+}
+
+func fakeModule() string {
+	return "module fakeytdlp\n\ngo " + strings.TrimPrefix(runtime.Version(), "go") + "\n"
+}
+
+func extract(dst string) error {
+	return fs.WalkDir(inputs, inputsRoot, func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(name, inputsRoot), "/")
+		target := filepath.Join(dst, filepath.FromSlash(rel))
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o750)
+		}
+		b, err := fs.ReadFile(inputs, path.Clean(name))
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, b, 0o600)
+	})
 }
 
 func Main(ctx context.Context, m *testing.M, dir *string) int {

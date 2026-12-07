@@ -146,7 +146,7 @@ linters:
               desc: ytdlptest is imported only from tests
             - pkg: github.com/rtaz03/yt-dlparr/internal/jobstore/jobstoretest
               desc: jobstoretest is imported only from tests
-            - pkg: github.com/rtaz03/yt-dlparr/internal/ytdlp/testdata/fakeytdlp
+            - pkg: github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest/testdata/fakeytdlp
               desc: the fake yt-dlp is imported only from tests
             - pkg: github.com/rtaz03/yt-dlparr/internal/testutil
               desc: testutil is imported only from tests

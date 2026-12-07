@@ -1,6 +1,6 @@
 # yt-dlp fixtures
 
-The fake yt-dlp (`internal/ytdlp/testdata/fakeytdlp`) replays these files in tests. It picks one by the last path segment of the URL after `--` (`https://fixtures.invalid/<scenario>`).
+The fake yt-dlp (`internal/ytdlp/ytdlptest/testdata/fakeytdlp`) replays these files in tests. It picks one by the last path segment of the URL after `--` (`https://fixtures.invalid/<scenario>`).
 
 ## Format
 
@@ -20,7 +20,7 @@ Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 
 ## Synthetic
 
-`synthetic-*.jsonl` files are written by hand for scenarios that can't be recorded (see the design's [Testing](../../../../.agents/plans/2026-12-06-yt-dlparr-design.md#testing) section):
+`synthetic-*.jsonl` files are written by hand for scenarios that can't be recorded (see the design's [Testing](../../../../../.agents/plans/2026-12-06-yt-dlparr-design.md#testing) section):
 
 | Scenario | Outcome |
 | --- | --- |

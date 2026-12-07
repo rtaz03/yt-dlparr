@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Go server and the Vite dev server together; Ctrl-C stops both.
 #
-# The server runs on the fake yt-dlp (internal/ytdlp/testdata/fakeytdlp),
+# The server runs on the fake yt-dlp (internal/ytdlp/ytdlptest/testdata/fakeytdlp),
 # built here the same way ytdlptest.Build does it, first on PATH with its
 # ffmpeg and deno links. Paste https://fixtures.invalid/audio (or /failure)
 # into the form. YTDLPARR_DEV_REAL=1 uses the yt-dlp, ffmpeg and deno on PATH.
@@ -31,8 +31,8 @@ mkdir -p "$tmp/bin" "$tmp/data" "$tmp/video" "$tmp/audio"
 if [[ "${YTDLPARR_DEV_REAL:-}" == 1 ]]; then
   echo "dev: using yt-dlp, ffmpeg and deno from PATH" >&2
 else
-  fixtures="$root/internal/ytdlp/testdata/fixtures"
-  (cd internal/ytdlp/testdata/fakeytdlp &&
+  fixtures="$root/internal/ytdlp/ytdlptest/testdata/fixtures"
+  (cd internal/ytdlp/ytdlptest/testdata/fakeytdlp &&
     go build -o "$tmp/bin/yt-dlp" -ldflags="-X 'main.fixturesDir=$fixtures'" .)
   ln -s yt-dlp "$tmp/bin/ffmpeg"
   ln -s yt-dlp "$tmp/bin/deno"

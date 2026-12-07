@@ -46,7 +46,7 @@ Other commands:
 
 ## Tests
 
-Write the test first and watch it fail, then write the code. Tests never run the real yt-dlp: they use the fake yt-dlp in `internal/ytdlp/testdata/fakeytdlp`, which replays recorded fixtures.
+Write the test first and watch it fail, then write the code. Tests never run the real yt-dlp: they use the fake yt-dlp in `internal/ytdlp/ytdlptest/testdata/fakeytdlp`, which replays recorded fixtures.
 
 | Layer | What goes there | Where | Command |
 | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ Every flag that reaches yt-dlp comes from one typed allowlist; there is no raw "
 
 ## Fixtures
 
-The fake yt-dlp replays `internal/ytdlp/testdata/fixtures/`: recorded scenarios (`audio`, `video`, `failure`) and hand-written `synthetic-*.jsonl` ones. Its [README](internal/ytdlp/testdata/fixtures/README.md) describes the format and each scenario.
+The fake yt-dlp replays `internal/ytdlp/ytdlptest/testdata/fixtures/`: recorded scenarios (`audio`, `video`, `failure`) and hand-written `synthetic-*.jsonl` ones. Its [README](internal/ytdlp/ytdlptest/testdata/fixtures/README.md) describes the format and each scenario.
 
 `just record-fixtures` re-records the recorded ones with the pinned yt-dlp. It needs the network and a local `ffmpeg` and `deno`, and never runs in CI. Re-record when yt-dlp is bumped or the argv changes, and review the diff: the recorder refuses output with home-directory paths, temporary folders or names from the video's metadata, but a human still reads it. A scenario that can't be recorded, such as a hang or a second file, gets a synthetic fixture.
 

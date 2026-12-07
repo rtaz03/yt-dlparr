@@ -34,8 +34,8 @@ scripts/build.sh >&2
 rm -rf "$dir"
 mkdir -p "$dir/bin" "$dir/data" "$dir/video" "$dir/audio"
 
-fixtures="$root/internal/ytdlp/testdata/fixtures"
-(cd internal/ytdlp/testdata/fakeytdlp &&
+fixtures="$root/internal/ytdlp/ytdlptest/testdata/fixtures"
+(cd internal/ytdlp/ytdlptest/testdata/fakeytdlp &&
   go build -o "$dir/bin/yt-dlp" -ldflags="-X 'main.fixturesDir=$fixtures'" .)
 for tool in ffmpeg deno; do
   if ! command -v "$tool" >/dev/null; then

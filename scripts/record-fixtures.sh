@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Records the yt-dlp fixtures that the fake yt-dlp replays in tests:
-# internal/ytdlp/testdata/fixtures/<scenario>.jsonl.
+# internal/ytdlp/ytdlptest/testdata/fixtures/<scenario>.jsonl.
 #
 # Scenarios: audio and video (the default job of each kind, from one CC BY
 # test video) and failure (a video ID that doesn't exist).
@@ -29,7 +29,7 @@ SOURCE_URL='https://www.youtube.com/watch?v=almHxrDJeuE'
 # Well-formed, but no video has this ID.
 FAILURE_URL='https://www.youtube.com/watch?v=yTdLpArR000'
 
-FIXTURES_DIR="internal/ytdlp/testdata/fixtures"
+FIXTURES_DIR="internal/ytdlp/ytdlptest/testdata/fixtures"
 
 # rf_now_ms: milliseconds since the epoch.
 rf_now_ms() {

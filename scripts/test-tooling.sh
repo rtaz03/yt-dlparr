@@ -7,8 +7,8 @@
 # arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
 # docker/ffmpeg/verify-signature.sh, the capability diff in
 # docker/ffmpeg/check.sh, the generated-code drift check in
-# scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
-# pre-commit hook's spec check.
+# scripts/generate.sh, the lint boundaries in scripts/lint.sh, Go's test cache
+# for the fake yt-dlp's fixtures and the pre-commit hook's spec check.
 # Every home-directory path is built at runtime, so none appears in this file.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -699,6 +699,40 @@ mkdir "$tmp/live.lock"
 echo "$$" >"$tmp/live.lock/pid"
 expect 1 "a lock whose PID is alive is not taken over" tt_lock "$tmp/live.lock" 1
 expect_eq "the live lock keeps its holder" "$$" "$(cat "$tmp/live.lock/pid" 2>/dev/null)"
+
+# Go's test cache: the fake yt-dlp reads its fixtures in a subprocess the cache
+# can't see, so ytdlptest embeds them and the test binary changes with them.
+# Each case runs a fake test in a copy of the module, appends a blank line to
+# the fixture it replays, and runs it again; in the fixture copy ytdlptest
+# reads them from disk, and the second run must come from the cache.
+# fc_copy <folder>: copies the module's Go sources and fixtures, dated in the
+# past so the cache will store results.
+fc_copy() {
+  git ls-files --cached --others --exclude-standard -- go.mod go.sum internal/ytdlp internal/testutil |
+    tar -cf - -T - | tar -xf - -C "$1"
+  find "$1" -exec touch -t 202001010000 {} +
+}
+# fc_second_run <folder>: prints the second run's result line.
+fc_second_run() {
+  local run=(go test -run '^TestScenarioFallsBackToSynthetic$' ./internal/ytdlp/ytdlptest/integration/)
+  (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly "${run[@]}" >/dev/null 2>&1) || return 1
+  printf '\n' >>"$1/internal/ytdlp/ytdlptest/testdata/fixtures/synthetic-untagged-failure.jsonl"
+  (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly "${run[@]}" 2>&1 | tail -1)
+}
+mkdir "$tmp/fc-tracked" "$tmp/fc-untracked"
+fc_copy "$tmp/fc-tracked"
+fc_copy "$tmp/fc-untracked"
+cp scripts/testdata/gocache/inputs_untracked.go "$tmp/fc-untracked/internal/ytdlp/ytdlptest/inputs.go"
+if [[ "$(fc_second_run "$tmp/fc-tracked")" =~ ^ok.*[0-9]s$ ]]; then
+  pass "a changed fake fixture reruns the tests that replay it"
+else
+  fail "a changed fake fixture reruns the tests that replay it"
+fi
+if [[ "$(fc_second_run "$tmp/fc-untracked")" == *"(cached)"* ]]; then
+  pass "the cache check catches a fake whose fixtures go untracked"
+else
+  fail "the cache check catches a fake whose fixtures go untracked"
+fi
 
 # pre-commit: a staged spec change without its regenerated code, in a
 # throwaway index so the developer's staging area is untouched
