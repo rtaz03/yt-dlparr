@@ -1,0 +1,15 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+
+msgid "Saved {name}."
+msgstr "Saved {name}."
+
+msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
+msgstr "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
+
+msgid "msg.url_too_long"
+msgstr "The URL is too long (at most {maxBytes} bytes)."
+
+msgid "Done"
+msgstr "Done"

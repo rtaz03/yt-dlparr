@@ -1,0 +1,18 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"X-Machine-Translated: yes\n"
+
+msgid "Saved {name}."
+msgstr "{name} enregistré."
+
+msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
+msgstr ""
+"{0, plural, one {# cookie pour {domains}.} many {# de cookies pour {domains}.} "
+"other {# cookies pour {domains}.}}"
+
+msgid "msg.url_too_long"
+msgstr "L’URL est trop longue (au plus {maxBytes} octets)."
+
+msgid "Done"
+msgstr "Terminé"

@@ -116,7 +116,7 @@ It adds the new message to every catalog in `web/src/locales/`, with an empty tr
 1. Add the locale to `LOCALES` in `web/src/i18n/locales.ts`, named in its own language, with `machineTranslated` and its direction.
 2. Teach `matchLocale` in `web/src/i18n/detect.ts` any browser tags that should pick it, with a test in `detect.test.ts`.
 3. Run `npm run extract --prefix web` to create `web/src/locales/<locale>/messages.po`, then fill in every `msgstr`, keeping `{placeholders}` and plural forms intact.
-4. Check it with the pseudo-locales: `ui-check` runs `en-XA` (about 40% longer) and `ar-XB` (right to left) at 390 and 1280 px and fails on a control whose text overflows.
+4. Check it with the pseudo-locales: `ui-check` runs `en-XA` (about 40% longer) and `ar-XB` (right to left), and the real `de` and `ja`, at 390 and 1280 px and fails on a control whose text overflows. A unit test (`web/plugins/catalog-check.test.ts`) fails on a missing message, a dropped or renamed placeholder, or plural forms the locale doesn't use.
 
 ## Fixtures
 

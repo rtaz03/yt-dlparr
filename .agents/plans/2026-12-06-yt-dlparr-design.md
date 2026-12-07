@@ -469,6 +469,7 @@ Every message the server writes for a user (problems, field errors, job failures
 - `params` values are strings or whole numbers the template needs: a setting value, a format, a size, a line or exit number. Never cookie text, a path or a URL. `cookies` reports a reason and line number (`InvalidError`), which `jobs.CookieMessage` turns into a code.
 - Readiness causes keep their check names (`startup`, `shutdown`, `folders`, `job-store`) as codes; `/readyz` stays plain text. The plain-text 404s (`no_such_check`, `ui_not_built`) have codes too, though only their `detail` is sent.
 - Startup errors (`config.UserError`), logs and yt-dlp's own text stay English and have no codes.
+- Every catalog but English is a machine-drafted translation, its PO header marked `X-Machine-Translated: yes`, kept terse like the English: German uses the formal "Sie", French and Spanish informal imperatives, Japanese です/ます; product and format names stay untranslated. A unit test (`web/plugins/catalog-check.ts`, with fixtures in `web/plugins/testdata/catalogs/`) fails on a missing or stale message, a placeholder set that differs from the English, a plural without exactly the locale's CLDR categories, or a missing header. `lingui compile --strict` has no fallback locale, so a missing translation fails it too. An accessible name a translation gives must still contain the control's visible text (axe `label-content-name-mismatch`, checked by `ui-check` in `de` and `ja`).
 
 ### Logging
 

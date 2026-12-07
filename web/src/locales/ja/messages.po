@@ -6,1122 +6,1123 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: @lingui/cli\n"
 "Language: ja\n"
+"X-Machine-Translated: yes\n"
 
 #: src/components/downloads/format.ts
 msgid "opens on {where}"
-msgstr ""
+msgstr "{where} で開きます"
 
 #: src/components/downloads/job-card.tsx
 msgid "Audio"
-msgstr ""
+msgstr "音声"
 
 #: src/components/downloads/format.ts
 msgid "Converting"
-msgstr ""
+msgstr "変換中"
 
 #: src/components/form/download-form.tsx
 msgid "Type"
-msgstr ""
+msgstr "種類"
 
 #: src/components/downloads/format.ts
 msgid "Embedding thumbnail"
-msgstr ""
+msgstr "サムネイルを埋め込み中"
 
 #: src/components/form/advanced-options.tsx
 msgid "Non-music"
-msgstr ""
+msgstr "音楽以外"
 
 #: src/components/downloads/format.ts
 msgid "subtitles embedded"
-msgstr ""
+msgstr "字幕を埋め込み済み"
 
 #: src/components/downloads/format.ts
 msgid "audio extracted"
-msgstr ""
+msgstr "音声を抽出済み"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off: the video is downloaded as is."
-msgstr ""
+msgstr "オフ：動画はそのままダウンロードされます。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Segments"
-msgstr ""
+msgstr "区間"
 
 #. placeholder {0}: c.entryCount
 #: src/components/form/advanced-options.tsx
 msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
-msgstr ""
+msgstr "{0, plural, other {{domains} の Cookie が # 件です。}}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Downloads the video's subtitles and writes them into the video, so players can turn them on."
-msgstr ""
+msgstr "動画の字幕をダウンロードして動画に書き込み、プレーヤーで表示できるようにします。"
 
 #: src/components/downloads/job-card.tsx
 msgid "Download all"
-msgstr ""
+msgstr "すべてダウンロード"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "No downloads yet."
-msgstr ""
+msgstr "まだダウンロードはありません。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Export its cookies with a browser extension that saves cookies.txt in Netscape format."
-msgstr ""
+msgstr "cookies.txt を Netscape 形式で保存するブラウザー拡張機能で Cookie をエクスポートしてください。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut out"
-msgstr ""
+msgstr "カット"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's thumbnail to the file as cover art."
-msgstr ""
+msgstr "動画のサムネイルをカバーアートとしてファイルに追加します。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Metadata"
-msgstr ""
+msgstr "メタデータ"
 
 #: src/components/downloads/job-card.tsx
 msgid "Retry"
-msgstr ""
+msgstr "再試行"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark as chapters"
-msgstr ""
+msgstr "チャプターとしてマーク"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Failed"
-msgstr ""
+msgstr "失敗"
 
 #: src/components/downloads/format.ts
 msgid "SponsorBlock applied"
-msgstr ""
+msgstr "SponsorBlock を適用済み"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
-msgstr ""
+msgstr "待機中"
 
 #: src/lib/jobs-context.tsx
 msgid "Downloaded {name}."
-msgstr ""
+msgstr "{name} をダウンロードしました。"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (smallest)"
-msgstr ""
+msgstr "品質 {q}（最小）"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Downloading"
-msgstr ""
+msgstr "ダウンロード中"
 
 #: src/components/form/download-form.tsx
 msgid "Save to server"
-msgstr ""
+msgstr "サーバーに保存"
 
 #: src/components/downloads/format.ts
 msgid "Video · {quality} {container}"
-msgstr ""
+msgstr "動画 · {quality} {container}"
 
 #: src/components/form/download-form.tsx
 #: src/lib/jobs-context.tsx
 msgid "Undo"
-msgstr ""
+msgstr "元に戻す"
 
 #: src/components/form/advanced-options.tsx
 msgid "Recaps of earlier episodes, or previews of what comes later."
-msgstr ""
+msgstr "前回までのあらすじや、次回以降の予告。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Comma-separated codes such as en,fr, or all."
-msgstr ""
+msgstr "en,fr のようなカンマ区切りのコード、または all。"
 
 #: src/lib/ytdlp-age.ts
 msgid "yt-dlp is {days, plural, one {# day} other {# days}} old. If downloads fail, update the image."
-msgstr ""
+msgstr "yt-dlp は {days, plural, other {# 日}}前のものです。ダウンロードが失敗する場合は、イメージを更新してください。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
-msgstr ""
+msgstr "またはここに貼り付け"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
-msgstr ""
+msgstr "オフ"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Load cookies"
-msgstr ""
+msgstr "Cookie を読み込む"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark"
-msgstr ""
+msgstr "マーク"
 
 #: src/components/downloads/format.ts
 msgid "more than 99 hours left"
-msgstr ""
+msgstr "残り 99 時間以上"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {label}."
-msgstr ""
+msgstr "{title}：{label}。"
 
 #: src/components/downloads/format.ts
 msgid "Merging video and audio"
-msgstr ""
+msgstr "動画と音声を結合中"
 
 #: src/components/downloads/format.ts
 msgid "{eta} left"
-msgstr ""
+msgstr "残り {eta}"
 
 #: src/components/downloads/format.ts
 msgid "about {amount} left"
-msgstr ""
+msgstr "残り約 {amount}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed subtitles in the video"
-msgstr ""
+msgstr "字幕を動画に埋め込む"
 
 #: src/components/form/advanced-options.tsx
 msgid "Chapters"
-msgstr ""
+msgstr "チャプター"
 
 #: src/components/health-banner.tsx
 msgid "A data or save folder can't be written to. Check its permissions and free space."
-msgstr ""
+msgstr "データまたは保存フォルダーに書き込めません。権限と空き容量を確認してください。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut"
-msgstr ""
+msgstr "カット"
 
 #: src/lib/option-labels.ts
 msgid "Best quality"
-msgstr ""
+msgstr "最高画質"
 
 #: src/components/form/advanced-options.tsx
 msgid "Changed"
-msgstr ""
+msgstr "変更あり"
 
 #: src/components/form/download-form.tsx
 msgid "Audio only"
-msgstr ""
+msgstr "音声のみ"
 
 #: src/components/form/advanced-options.tsx
 msgid "End cards, credits and closing bumpers."
-msgstr ""
+msgstr "終了画面、クレジット、締めのジングル。"
 
 #: src/lib/error-message.ts
 msgid "Something went wrong. Try again."
-msgstr ""
+msgstr "問題が発生しました。もう一度お試しください。"
 
 #: src/components/form/download-form.tsx
 msgid "Quality"
-msgstr ""
+msgstr "品質"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/cookies-dialog.tsx
 msgid "Cancel"
-msgstr ""
+msgstr "キャンセル"
 
 #: src/components/form/advanced-options.tsx
 msgid "{format} files can't hold a thumbnail."
-msgstr ""
+msgstr "{format} ファイルにはサムネイルを入れられません。"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Done"
-msgstr ""
+msgstr "完了"
 
 #: src/components/downloads/format.ts
 msgid "Downloaded {size}"
-msgstr ""
+msgstr "{size} ダウンロード済み"
 
 #: src/components/form/download-form.tsx
 msgid "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
-msgstr ""
+msgstr "1080p を超える MP4 は VP9 か AV1 になり、一部のプレーヤーではトランスコードされます。最高のストリームには MKV を選んでください。"
 
 #: src/components/downloads/format.ts
 msgid "Size unknown"
-msgstr ""
+msgstr "サイズ不明"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (best)"
-msgstr ""
+msgstr "品質 {q}（最高）"
 
 #: src/components/downloads/job-card.tsx
 msgid "Files ({count})"
-msgstr ""
+msgstr "ファイル（{count}）"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Choose a file"
-msgstr ""
+msgstr "ファイルを選択"
 
 #: src/components/downloads/format.ts
 msgid "Audio · {format}"
-msgstr ""
+msgstr "音声 · {format}"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Nothing running"
-msgstr ""
+msgstr "実行中のものはありません"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/header.tsx
 msgid "Downloads"
-msgstr ""
+msgstr "ダウンロード"
 
 #: src/components/form/advanced-options.tsx
 msgid "Replace"
-msgstr ""
+msgstr "置き換え"
 
 #: src/components/form/advanced-options.tsx
 msgid "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "選んだ区間をスキップできるチャプターにします。YouTube のみ、コミュニティ提供のデータです。動画 ID は SponsorBlock API に送信されます。"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Paste a link and press Download. Jobs show up here."
-msgstr ""
+msgstr "リンクを貼り付けて「ダウンロード」を押してください。ジョブはここに表示されます。"
 
 #: src/components/health-banner.tsx
 msgid "Server health"
-msgstr ""
+msgstr "サーバーの状態"
 
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
-msgstr ""
+msgstr "言語"
 
 #: src/components/downloads/job-card.tsx
 msgid "Metadata for Jellyfin"
-msgstr ""
+msgstr "Jellyfin 用メタデータ"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
-msgstr ""
+msgstr "SponsorBlock を適用中"
 
 #: src/components/downloads/format.ts
 msgid "Downloading audio"
-msgstr ""
+msgstr "音声をダウンロード中"
 
 #: src/components/downloads/format.ts
 msgid "Saving to server"
-msgstr ""
+msgstr "サーバーに保存中"
 
 #: src/components/downloads/format.ts
 msgid "Embedding subtitles"
-msgstr ""
+msgstr "字幕を埋め込み中"
 
 #: src/components/form/download-form.tsx
 msgid "Video URL"
-msgstr ""
+msgstr "動画の URL"
 
 #. placeholder {0}: file.name
 #: src/components/downloads/job-card.tsx
 msgid "Download {0} from {title}"
-msgstr ""
+msgstr "{title} の {0} をダウンロード"
 
 #: src/components/downloads/format.ts
 msgid "Extracting audio"
-msgstr ""
+msgstr "音声を抽出中"
 
 #: src/components/health-banner.tsx
 msgid "The server is still starting."
-msgstr ""
+msgstr "サーバーはまだ起動中です。"
 
 #: src/lib/option-labels.ts
 msgid "Best available"
-msgstr ""
+msgstr "利用可能な最良"
 
 #: src/components/form/download-form.tsx
 msgid "Format"
-msgstr ""
+msgstr "形式"
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro"
-msgstr ""
+msgstr "イントロ"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed"
-msgstr ""
+msgstr "埋め込み"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q}"
-msgstr ""
+msgstr "品質 {q}"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality"
-msgstr ""
+msgstr "音質"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saved to {location}"
-msgstr ""
+msgstr "{location} に保存済み"
 
 #: src/components/form/advanced-options.tsx
 msgid "The creator plugging their own merch, Patreon, courses or other channels."
-msgstr ""
+msgstr "クリエイターによるグッズ、Patreon、講座、他チャンネルの宣伝。"
 
 #: src/components/form/advanced-options.tsx
 msgid "{more} more"
-msgstr ""
+msgstr "他 {more} 件"
 
 #: src/lib/jobs-context.tsx
 msgid "Saved {name}."
-msgstr ""
+msgstr "{name} を保存しました。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Load a cookies.txt first."
-msgstr ""
+msgstr "先に cookies.txt を読み込んでください。"
 
 #: src/api/fetch.ts
 #: src/components/health-banner.tsx
 msgid "Can't reach the server. Check it's running."
-msgstr ""
+msgstr "サーバーに接続できません。起動しているか確認してください。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Save cookies"
-msgstr ""
+msgstr "Cookie を保存"
 
 #: src/components/downloads/job-card.tsx
 msgid "Expired"
-msgstr ""
+msgstr "期限切れ"
 
 #: src/components/downloads/card-actions.ts
 msgid "Load your cookies in Advanced options, Sign-in, then retry."
-msgstr ""
+msgstr "「詳細オプション」の「ログイン」で Cookie を読み込んでから、再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_format"
-msgstr ""
+msgstr "mp3 と m4a にのみ適用されます。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_range"
-msgstr ""
+msgstr "0 から 10 の整数にしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.categories_empty"
-msgstr ""
+msgstr "カテゴリーを 1 つ以上選んでください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_repeated"
-msgstr ""
+msgstr "カテゴリー {category} が重複しています。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_unknown"
-msgstr ""
+msgstr "不明なカテゴリー {category} です。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_bad_line"
-msgstr ""
+msgstr "{line} 行目は cookies.txt のエントリーではありません。Netscape 形式でもう一度エクスポートしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_empty"
-msgstr ""
+msgstr "Cookie が見つかりません。ログインした状態で cookies.txt をエクスポートしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_invalid"
-msgstr ""
+msgstr "この Cookie は有効な cookies.txt ファイルではありません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_lost"
-msgstr ""
+msgstr "Cookie は再起動後に保持されません。ブラウザーから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_enabled"
-msgstr ""
+msgstr "Cookie が送信されましたが、useCookies がオフです。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_sent"
-msgstr ""
+msgstr "このジョブでは Cookie が送信されていません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_text"
-msgstr ""
+msgstr "Cookie は NUL バイトを含まない UTF-8 テキストにしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_too_large"
-msgstr ""
+msgstr "Cookie は 200 KiB 以下にしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cross_origin"
-msgstr ""
+msgstr "他のサイトからのリクエストは許可されていません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.delivery_missing"
-msgstr ""
+msgstr "「サーバーに保存」か「ブラウザーにダウンロード」をオンにしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_outside_stage"
-msgstr ""
+msgstr "ファイルがダウンロードフォルダーの外に作られたため削除しました。サーバーのファイル名テンプレートを確認してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_too_large"
-msgstr ""
+msgstr "何もダウンロードされませんでした。ファイルがサーバーの上限（{limit}）を超えている可能性があります。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.host_not_allowed"
-msgstr ""
+msgstr "このホスト名は許可されていません。YTDLPARR_ALLOWED_HOSTS を確認してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.internal_error"
-msgstr ""
+msgstr "サーバーで問題が発生しました。ログを確認してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_saving"
-msgstr ""
+msgstr "保存中に中断されました。保存フォルダーを確認してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_too_many"
-msgstr ""
+msgstr "中断された回数が多すぎます。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.invalid_fields"
-msgstr ""
+msgstr "無効な項目があります。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.live_socks"
-msgstr ""
+msgstr "ライブ配信は SOCKS プロキシを通せません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.low_disk"
-msgstr ""
+msgstr "サーバーのディスク容量が不足しています。空きを作ってから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_bool"
-msgstr ""
+msgstr "true か false にしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_list"
-msgstr ""
+msgstr "リストにしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_object"
-msgstr ""
+msgstr "オブジェクトにしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_one_of"
-msgstr ""
+msgstr "{values} のいずれかにしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_string"
-msgstr ""
+msgstr "文字列にしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_whole"
-msgstr ""
+msgstr "整数にしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_endpoint"
-msgstr ""
+msgstr "その API エンドポイントはありません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_file"
-msgstr ""
+msgstr "そのファイルはありません。ジョブの期限が切れた可能性があります。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_job"
-msgstr ""
+msgstr "そのジョブはありません。期限が切れた可能性があります。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_such_check"
-msgstr ""
+msgstr "その名前のチェックはありません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_cancellable"
-msgstr ""
+msgstr "キャンセルできるのは待機中か実行中のジョブだけです。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_deletable"
-msgstr ""
+msgstr "削除できるのは終了したジョブだけです。先にキャンセルしてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_ready"
-msgstr ""
+msgstr "サーバーの準備ができていません。数秒後に再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.queue_full"
-msgstr ""
+msgstr "待機列がいっぱいです。いくつかのダウンロードが終わってから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_json"
-msgstr ""
+msgstr "リクエストは application/json で送ってください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_object"
-msgstr ""
+msgstr "リクエストは JSON オブジェクトで送ってください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_too_large"
-msgstr ""
+msgstr "リクエストが大きすぎます。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_folder_missing"
-msgstr ""
+msgstr "{kind} の保存フォルダーが設定されていません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_shutdown"
-msgstr ""
+msgstr "停止によりファイルの保存が中断されました。ダウンロードを再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.saved_file_missing"
-msgstr ""
+msgstr "保存したファイルが移動または削除されました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stalled"
-msgstr ""
+msgstr "ダウンロードが進まなくなりました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.storage_failed"
-msgstr ""
+msgstr "ファイルを保存できませんでした。詳しくはサーバーのログを確認してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stored_invalid"
-msgstr ""
+msgstr "保存されたジョブが無効だったため、実行されませんでした。ブラウザーから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.subtitle_langs_invalid"
-msgstr ""
+msgstr "all か、en や pt-BR のようなカンマ区切りの言語コードを 10 個まで指定してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.thumbnail_unsupported"
-msgstr ""
+msgstr "{container} にはサムネイルを埋め込めません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.timed_out"
-msgstr ""
+msgstr "ダウンロードがタイムアウトしました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_downloads"
-msgstr ""
+msgstr "実行中のダウンロードが多すぎます。1 つ終わってから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_jobs"
-msgstr ""
+msgstr "サーバーが抱えるアクティブなジョブが多すぎます。いくつか終わってから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_streams"
-msgstr ""
+msgstr "開いているイベントストリームが多すぎます。他のタブを閉じてから再試行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ui_not_built"
-msgstr ""
+msgstr "Web UI がビルドされていません。just build を実行してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.unknown_field"
-msgstr ""
+msgstr "不明な項目です。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_empty"
-msgstr ""
+msgstr "動画の URL を入力してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_invalid_characters"
-msgstr ""
+msgstr "URL に無効な文字が含まれています。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_not_http"
-msgstr ""
+msgstr "http:// または https:// で始まる完全な URL を入力してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_playlist"
-msgstr ""
+msgstr "再生リストとチャンネルにはまだ対応していません。1 本の動画の URL を貼り付けてください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_too_long"
-msgstr ""
+msgstr "URL が長すぎます（最大 {maxBytes} バイト）。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_user_info"
-msgstr ""
+msgstr "URL からユーザー名とパスワードを削除してください。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_couldnt_run"
-msgstr ""
+msgstr "yt-dlp を実行できませんでした。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_error"
-msgstr ""
+msgstr "yt-dlp がエラーを報告しました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_exit_code"
-msgstr ""
+msgstr "yt-dlp がコード {exitCode} で終了しました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_file_missing"
-msgstr ""
+msgstr "yt-dlp のファイルが見つかりません。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_multiple_files"
-msgstr ""
+msgstr "yt-dlp が複数のファイルを報告しました。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_no_file"
-msgstr ""
+msgstr "yt-dlp はファイルを作らずに終了しました。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Reminders to like, subscribe, comment or follow."
-msgstr ""
+msgstr "高評価、チャンネル登録、コメント、フォローの呼びかけ。"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Download"
-msgstr ""
+msgstr "ダウンロード"
 
 #: src/components/form/fields.tsx
 msgid "About {label}"
-msgstr ""
+msgstr "{label}について"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Close the private window without signing out, so the cookies stay valid."
-msgstr ""
+msgstr "Cookie を有効なままにするため、ログアウトせずにプライベートウィンドウを閉じてください。"
 
 #: src/components/downloads/format.ts
 msgid "99+ h"
-msgstr ""
+msgstr "99+ 時間"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "This browser couldn't save the cookies. Try again."
-msgstr ""
+msgstr "このブラウザーは Cookie を保存できませんでした。もう一度お試しください。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Teasers and greetings at the start that hold off the content."
-msgstr ""
+msgstr "本編を先延ばしにする冒頭の予告や挨拶。"
 
 #: src/components/downloads/format.ts
 msgid "from {playlist}"
-msgstr ""
+msgstr "{playlist} より"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sponsor"
-msgstr ""
+msgstr "スポンサー"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality applies only to MP3 and M4A."
-msgstr ""
+msgstr "音質は MP3 と M4A にのみ適用されます。"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Clear history"
-msgstr ""
+msgstr "履歴を消去"
 
 #: src/components/form/advanced-options.tsx
 msgid "Load cookies.txt"
-msgstr ""
+msgstr "cookies.txt を読み込む"
 
 #: src/components/form/advanced-options.tsx
 msgid "For age-restricted, members-only or Premium videos. Cookies stay in this browser and are sent only with jobs that use them."
-msgstr ""
+msgstr "年齢制限付き、メンバー限定、Premium の動画向けです。Cookie はこのブラウザーに保存され、使用するジョブと一緒にのみ送られます。"
 
 #: src/components/downloads/format.ts
 msgid "Downloading video"
-msgstr ""
+msgstr "動画をダウンロード中"
 
 #: src/components/form/advanced-options.tsx
 msgid "Outro"
-msgstr ""
+msgstr "アウトロ"
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · expired"
-msgstr ""
+msgstr "{summary} · 期限切れ"
 
 #: src/components/downloads/job-card.tsx
 msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr ""
+msgstr "Jellyfin が組み合わせられるよう、ファイルは同じ名前のまま一緒に置いてください。ブラウザーが複数のダウンロードの許可を求めることがあります。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
-msgstr ""
+msgstr "メディアプレーヤーで表示されるようファイルに書き込みます。"
 
 #: src/components/downloads/format.ts
 msgid "Embedding metadata"
-msgstr ""
+msgstr "メタデータを埋め込み中"
 
 #: src/components/form/advanced-options.tsx
 msgid "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "選んだ区間を削除します。YouTube のみ、コミュニティ提供のデータです。動画 ID は SponsorBlock API に送信されます。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sends your saved cookies with this download, so the site sees you as signed in."
-msgstr ""
+msgstr "保存した Cookie をこのダウンロードと一緒に送り、サイトにログイン済みとして扱われるようにします。"
 
 #: src/components/downloads/format.ts
 msgid "merged"
-msgstr ""
+msgstr "結合済み"
 
 #. placeholder {0}: phaseLabel(phase)
 #: src/components/downloads/job-card.tsx
 msgid "{0}…"
-msgstr ""
+msgstr "{0}…"
 
 #: src/components/form/advanced-options.tsx
 msgid "Hook"
-msgstr ""
+msgstr "フック"
 
 #: src/components/downloads/format.ts
 msgid "{label} · Retrying ({attempt}/{max})"
-msgstr ""
+msgstr "{label} · 再試行中（{attempt}/{max}）"
 
 #: src/components/form/advanced-options.tsx
 msgid "Preview"
-msgstr ""
+msgstr "予告"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Close downloads"
-msgstr ""
+msgstr "ダウンロードを閉じる"
 
 #: src/components/header.tsx
 msgid "active"
-msgstr ""
+msgstr "実行中"
 
 #: src/components/downloads/format.ts
 msgid "{head}, {left}"
-msgstr ""
+msgstr "{head}、{left}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Filler"
-msgstr ""
+msgstr "雑談"
 
 #: src/components/form/advanced-options.tsx
 msgid "Tangents and jokes the main content doesn't need."
-msgstr ""
+msgstr "本編に不要な脱線や冗談。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Thumbnail"
-msgstr ""
+msgstr "サムネイル"
 
 #: src/components/downloads/format.ts
 msgid "converted"
-msgstr ""
+msgstr "変換済み"
 
 #: src/components/form/advanced-options.tsx
 msgid "With YouTube Premium cookies, choose MKV for the highest-bitrate streams."
-msgstr ""
+msgstr "YouTube Premium の Cookie を使う場合は、最高ビットレートのストリームを得るために MKV を選んでください。"
 
 #: src/lib/jobs-context.tsx
 msgid "Couldn't download {title}."
-msgstr ""
+msgstr "{title} をダウンロードできませんでした。"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/advanced-options.tsx
 msgid "Remove"
-msgstr ""
+msgstr "削除"
 
 #: src/components/form/advanced-options.tsx
 msgid "Saved {savedAt}."
-msgstr ""
+msgstr "{savedAt} に保存。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Subtitles"
-msgstr ""
+msgstr "字幕"
 
 #: src/components/health-banner.tsx
 msgid "The server can't save the download list. Check the data folder."
-msgstr ""
+msgstr "サーバーがダウンロード一覧を保存できません。データフォルダーを確認してください。"
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · waiting for a slot"
-msgstr ""
+msgstr "{summary} · 空き待ち"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saving"
-msgstr ""
+msgstr "保存中"
 
 #. placeholder {0}: job.files.length
 #: src/components/downloads/job-card.tsx
 msgid "Download all {0} files of {title}"
-msgstr ""
+msgstr "{title} の {0} 個のファイルをすべてダウンロード"
 
 #: src/components/health-banner.tsx
 msgid "The server's {name} check is failing."
-msgstr ""
+msgstr "サーバーの {name} チェックが失敗しています。"
 
 #: src/components/form/download-form.tsx
 msgid "Download to browser"
-msgstr ""
+msgstr "ブラウザーにダウンロード"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's chapter markers to the file, so players can jump between sections."
-msgstr ""
+msgstr "動画のチャプターをファイルに追加し、プレーヤーでセクション間を移動できるようにします。"
 
 #: src/lib/jobs-context.tsx
 msgid "Cleared the history."
-msgstr ""
+msgstr "履歴を消去しました。"
 
 #: src/components/language-select.tsx
 msgid "machine-translated"
-msgstr ""
+msgstr "機械翻訳"
 
 #: src/components/health-banner.tsx
 msgid "Hide"
-msgstr ""
+msgstr "非表示"
 
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Processing"
-msgstr ""
+msgstr "処理中"
 
 #: src/components/form/advanced-options.tsx
 msgid "Self-promo"
-msgstr ""
+msgstr "自己宣伝"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Video"
-msgstr ""
+msgstr "動画"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them."
-msgstr ""
+msgstr "Cookie があれば、yt-dlp はログインが必要な動画を取得できます。Cookie はこのブラウザーに保存され、使用するジョブと一緒にのみサーバーへ送られます。"
 
 #: src/components/downloads/format.ts
 msgid "Downloaded"
-msgstr ""
+msgstr "ダウンロード済み"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Cancelled"
-msgstr ""
+msgstr "キャンセル済み"
 
 #: src/components/language-select.tsx
 msgid "Language"
-msgstr ""
+msgstr "言語"
 
 #: src/components/health-banner.tsx
 msgid "The server is shutting down."
-msgstr ""
+msgstr "サーバーを停止しています。"
 
 #: src/components/header.tsx
 msgid "Licences"
-msgstr ""
+msgstr "ライセンス"
 
 #: src/components/form/download-form.tsx
 msgid "Removed the saved cookies."
-msgstr ""
+msgstr "保存した Cookie を削除しました。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Writes the title, uploader, date and description into the file's tags."
-msgstr ""
+msgstr "タイトル、投稿者、日付、説明をファイルのタグに書き込みます。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Paid promotions and ad reads, such as “this video is brought to you by…”."
-msgstr ""
+msgstr "「この動画は…の提供でお送りします」のような有料の宣伝や広告の読み上げ。"
 
 #: src/components/downloads/job-card.tsx
 msgid "Download progress"
-msgstr ""
+msgstr "ダウンロードの進行状況"
 
 #: src/components/form/advanced-options.tsx
 msgid "Interaction"
-msgstr ""
+msgstr "リマインダー"
 
 #: src/components/form/advanced-options.tsx
 #: src/components/form/download-form.tsx
 msgid "Advanced options"
-msgstr ""
+msgstr "詳細オプション"
 
 #: src/components/downloads/format.ts
 msgid "thumbnail embedded"
-msgstr ""
+msgstr "サムネイルを埋め込み済み"
 
 #: src/components/form/advanced-options.tsx
 msgid "Use cookies"
-msgstr ""
+msgstr "Cookie を使う"
 
 #: src/components/downloads/resize-handle.tsx
 msgid "Resize downloads panel"
-msgstr ""
+msgstr "ダウンロードパネルのサイズを変更"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {state}."
-msgstr ""
+msgstr "{title}：{state}。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Open a private window and sign in to the site."
-msgstr ""
+msgstr "プライベートウィンドウを開いて、サイトにログインしてください。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro animations or opening bumpers with no real content."
-msgstr ""
+msgstr "内容のないイントロアニメーションやオープニングのジングル。"
 
 #: src/components/downloads/format.ts
 msgid "metadata embedded"
-msgstr ""
+msgstr "メタデータを埋め込み済み"
 
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
-msgstr ""
+msgstr "Cookie の期限が切れている可能性があります。「詳細オプション」の「ログイン」で再度エクスポートしてください。"
 
 #. placeholder {0}: f.name
 #: src/components/downloads/job-card.tsx
 msgid "{0}, metadata for Jellyfin"
-msgstr ""
+msgstr "{0}、Jellyfin 用メタデータ"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"
-msgstr ""
+msgstr "既定の品質"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{running, plural, other {# running}} · {queued, plural, other {# queued}}"
-msgstr ""
+msgstr "{running, plural, other {実行中 #}} · {queued, plural, other {待機中 #}}"
 
 #: src/components/health-banner.tsx
 msgid "Downloads may fail."
-msgstr ""
+msgstr "ダウンロードが失敗する可能性があります。"
 
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 msgid "Close"
-msgstr ""
+msgstr "閉じる"
 
 #: src/components/form/advanced-options.tsx
 msgid "On"
-msgstr ""
+msgstr "オン"
 
 #: src/lib/jobs-context.tsx
 msgid "Cancelled {title}."
-msgstr ""
+msgstr "{title} をキャンセルしました。"
 
 #: src/components/health-banner.tsx
 msgid "The server isn't ready."
-msgstr ""
+msgstr "サーバーの準備ができていません。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sign-in"
-msgstr ""
+msgstr "ログイン"
 
 #: src/components/form/advanced-options.tsx
 msgid "Parts of a music video that aren't the music."
-msgstr ""
+msgstr "ミュージックビデオのうち音楽ではない部分。"
 
 #: src/lib/jobs-context.tsx
 msgid "Queued {title}."
-msgstr ""
+msgstr "{title} を待機列に追加しました。"

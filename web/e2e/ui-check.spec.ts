@@ -939,8 +939,10 @@ async function openAdvancedInAnyLanguage(page: Page, tab: number) {
 for (const [locale, dir] of [
   ["en-XA", "ltr"],
   ["ar-XB", "rtl"],
+  ["de", "ltr"],
+  ["ja", "ltr"],
 ] as const) {
-  test(`pseudo-locale ${locale}: no clipped controls`, async ({ page }) => {
+  test(`locale ${locale}: no clipped controls`, async ({ page }) => {
     await page.addInitScript({
       content: `localStorage.setItem("yt-dlparr:locale", "${locale}");`,
     });

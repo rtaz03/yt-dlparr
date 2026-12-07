@@ -6,1122 +6,1123 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: @lingui/cli\n"
 "Language: es\n"
+"X-Machine-Translated: yes\n"
 
 #: src/components/downloads/format.ts
 msgid "opens on {where}"
-msgstr ""
+msgstr "se abre en {where}"
 
 #: src/components/downloads/job-card.tsx
 msgid "Audio"
-msgstr ""
+msgstr "Audio"
 
 #: src/components/downloads/format.ts
 msgid "Converting"
-msgstr ""
+msgstr "Convirtiendo"
 
 #: src/components/form/download-form.tsx
 msgid "Type"
-msgstr ""
+msgstr "Tipo"
 
 #: src/components/downloads/format.ts
 msgid "Embedding thumbnail"
-msgstr ""
+msgstr "Incrustando miniatura"
 
 #: src/components/form/advanced-options.tsx
 msgid "Non-music"
-msgstr ""
+msgstr "Sin música"
 
 #: src/components/downloads/format.ts
 msgid "subtitles embedded"
-msgstr ""
+msgstr "subtítulos incrustados"
 
 #: src/components/downloads/format.ts
 msgid "audio extracted"
-msgstr ""
+msgstr "audio extraído"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off: the video is downloaded as is."
-msgstr ""
+msgstr "Desactivado: el vídeo se descarga tal cual."
 
 #: src/components/form/advanced-options.tsx
 msgid "Segments"
-msgstr ""
+msgstr "Segmentos"
 
 #. placeholder {0}: c.entryCount
 #: src/components/form/advanced-options.tsx
 msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
-msgstr ""
+msgstr "{0, plural, one {# cookie para {domains}.} many {# cookies para {domains}.} other {# cookies para {domains}.}}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Downloads the video's subtitles and writes them into the video, so players can turn them on."
-msgstr ""
+msgstr "Descarga los subtítulos del vídeo y los incrusta para que los reproductores puedan activarlos."
 
 #: src/components/downloads/job-card.tsx
 msgid "Download all"
-msgstr ""
+msgstr "Descargar todo"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "No downloads yet."
-msgstr ""
+msgstr "Aún no hay descargas."
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Export its cookies with a browser extension that saves cookies.txt in Netscape format."
-msgstr ""
+msgstr "Exporta sus cookies con una extensión del navegador que guarde cookies.txt en formato Netscape."
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut out"
-msgstr ""
+msgstr "Recortar"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's thumbnail to the file as cover art."
-msgstr ""
+msgstr "Añade la miniatura del vídeo al archivo como portada."
 
 #: src/components/form/advanced-options.tsx
 msgid "Metadata"
-msgstr ""
+msgstr "Metadatos"
 
 #: src/components/downloads/job-card.tsx
 msgid "Retry"
-msgstr ""
+msgstr "Reintentar"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark as chapters"
-msgstr ""
+msgstr "Marcar como capítulos"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Failed"
-msgstr ""
+msgstr "Fallido"
 
 #: src/components/downloads/format.ts
 msgid "SponsorBlock applied"
-msgstr ""
+msgstr "SponsorBlock aplicado"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
-msgstr ""
+msgstr "En cola"
 
 #: src/lib/jobs-context.tsx
 msgid "Downloaded {name}."
-msgstr ""
+msgstr "{name} descargado."
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (smallest)"
-msgstr ""
+msgstr "Calidad {q} (la más ligera)"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Downloading"
-msgstr ""
+msgstr "Descargando"
 
 #: src/components/form/download-form.tsx
 msgid "Save to server"
-msgstr ""
+msgstr "Guardar en el servidor"
 
 #: src/components/downloads/format.ts
 msgid "Video · {quality} {container}"
-msgstr ""
+msgstr "Vídeo · {quality} {container}"
 
 #: src/components/form/download-form.tsx
 #: src/lib/jobs-context.tsx
 msgid "Undo"
-msgstr ""
+msgstr "Deshacer"
 
 #: src/components/form/advanced-options.tsx
 msgid "Recaps of earlier episodes, or previews of what comes later."
-msgstr ""
+msgstr "Resúmenes de episodios anteriores o avances de lo que viene."
 
 #: src/components/form/advanced-options.tsx
 msgid "Comma-separated codes such as en,fr, or all."
-msgstr ""
+msgstr "Códigos separados por comas, como en,fr, o all."
 
 #: src/lib/ytdlp-age.ts
 msgid "yt-dlp is {days, plural, one {# day} other {# days}} old. If downloads fail, update the image."
-msgstr ""
+msgstr "yt-dlp tiene {days, plural, one {# día} many {# días} other {# días}} de antigüedad. Si las descargas fallan, actualiza la imagen."
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
-msgstr ""
+msgstr "O pégalo aquí"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
-msgstr ""
+msgstr "Desactivado"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Load cookies"
-msgstr ""
+msgstr "Cargar cookies"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark"
-msgstr ""
+msgstr "Marcar"
 
 #: src/components/downloads/format.ts
 msgid "more than 99 hours left"
-msgstr ""
+msgstr "quedan más de 99 horas"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {label}."
-msgstr ""
+msgstr "{title}: {label}."
 
 #: src/components/downloads/format.ts
 msgid "Merging video and audio"
-msgstr ""
+msgstr "Combinando vídeo y audio"
 
 #: src/components/downloads/format.ts
 msgid "{eta} left"
-msgstr ""
+msgstr "Quedan {eta}"
 
 #: src/components/downloads/format.ts
 msgid "about {amount} left"
-msgstr ""
+msgstr "quedan unos {amount}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed subtitles in the video"
-msgstr ""
+msgstr "Incrustar subtítulos en el vídeo"
 
 #: src/components/form/advanced-options.tsx
 msgid "Chapters"
-msgstr ""
+msgstr "Capítulos"
 
 #: src/components/health-banner.tsx
 msgid "A data or save folder can't be written to. Check its permissions and free space."
-msgstr ""
+msgstr "No se puede escribir en una carpeta de datos o de guardado. Comprueba sus permisos y el espacio libre."
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut"
-msgstr ""
+msgstr "Recortar"
 
 #: src/lib/option-labels.ts
 msgid "Best quality"
-msgstr ""
+msgstr "Máxima calidad"
 
 #: src/components/form/advanced-options.tsx
 msgid "Changed"
-msgstr ""
+msgstr "Cambiado"
 
 #: src/components/form/download-form.tsx
 msgid "Audio only"
-msgstr ""
+msgstr "Solo audio"
 
 #: src/components/form/advanced-options.tsx
 msgid "End cards, credits and closing bumpers."
-msgstr ""
+msgstr "Pantallas finales, créditos y cortinillas de cierre."
 
 #: src/lib/error-message.ts
 msgid "Something went wrong. Try again."
-msgstr ""
+msgstr "Algo salió mal. Inténtalo de nuevo."
 
 #: src/components/form/download-form.tsx
 msgid "Quality"
-msgstr ""
+msgstr "Calidad"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/cookies-dialog.tsx
 msgid "Cancel"
-msgstr ""
+msgstr "Cancelar"
 
 #: src/components/form/advanced-options.tsx
 msgid "{format} files can't hold a thumbnail."
-msgstr ""
+msgstr "Los archivos {format} no admiten miniatura."
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Done"
-msgstr ""
+msgstr "Listo"
 
 #: src/components/downloads/format.ts
 msgid "Downloaded {size}"
-msgstr ""
+msgstr "Descargado {size}"
 
 #: src/components/form/download-form.tsx
 msgid "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
-msgstr ""
+msgstr "Por encima de 1080p, MP4 lleva VP9 o AV1, que algunos reproductores transcodifican. Elige MKV para la mejor calidad."
 
 #: src/components/downloads/format.ts
 msgid "Size unknown"
-msgstr ""
+msgstr "Tamaño desconocido"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (best)"
-msgstr ""
+msgstr "Calidad {q} (la mejor)"
 
 #: src/components/downloads/job-card.tsx
 msgid "Files ({count})"
-msgstr ""
+msgstr "Archivos ({count})"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Choose a file"
-msgstr ""
+msgstr "Elegir un archivo"
 
 #: src/components/downloads/format.ts
 msgid "Audio · {format}"
-msgstr ""
+msgstr "Audio · {format}"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Nothing running"
-msgstr ""
+msgstr "Nada en curso"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/header.tsx
 msgid "Downloads"
-msgstr ""
+msgstr "Descargas"
 
 #: src/components/form/advanced-options.tsx
 msgid "Replace"
-msgstr ""
+msgstr "Reemplazar"
 
 #: src/components/form/advanced-options.tsx
 msgid "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "Convierte los segmentos elegidos en capítulos que puedes saltar. Solo YouTube, datos de la comunidad. El ID del vídeo se envía a la API de SponsorBlock."
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Paste a link and press Download. Jobs show up here."
-msgstr ""
+msgstr "Pega un enlace y pulsa Descargar. Las tareas aparecen aquí."
 
 #: src/components/health-banner.tsx
 msgid "Server health"
-msgstr ""
+msgstr "Estado del servidor"
 
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
-msgstr ""
+msgstr "Idiomas"
 
 #: src/components/downloads/job-card.tsx
 msgid "Metadata for Jellyfin"
-msgstr ""
+msgstr "Metadatos para Jellyfin"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
-msgstr ""
+msgstr "Aplicando SponsorBlock"
 
 #: src/components/downloads/format.ts
 msgid "Downloading audio"
-msgstr ""
+msgstr "Descargando audio"
 
 #: src/components/downloads/format.ts
 msgid "Saving to server"
-msgstr ""
+msgstr "Guardando en el servidor"
 
 #: src/components/downloads/format.ts
 msgid "Embedding subtitles"
-msgstr ""
+msgstr "Incrustando subtítulos"
 
 #: src/components/form/download-form.tsx
 msgid "Video URL"
-msgstr ""
+msgstr "URL del vídeo"
 
 #. placeholder {0}: file.name
 #: src/components/downloads/job-card.tsx
 msgid "Download {0} from {title}"
-msgstr ""
+msgstr "Descargar {0} de {title}"
 
 #: src/components/downloads/format.ts
 msgid "Extracting audio"
-msgstr ""
+msgstr "Extrayendo audio"
 
 #: src/components/health-banner.tsx
 msgid "The server is still starting."
-msgstr ""
+msgstr "El servidor aún se está iniciando."
 
 #: src/lib/option-labels.ts
 msgid "Best available"
-msgstr ""
+msgstr "Mejor disponible"
 
 #: src/components/form/download-form.tsx
 msgid "Format"
-msgstr ""
+msgstr "Formato"
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro"
-msgstr ""
+msgstr "Intro"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed"
-msgstr ""
+msgstr "Incrustar"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q}"
-msgstr ""
+msgstr "Calidad {q}"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality"
-msgstr ""
+msgstr "Calidad de audio"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saved to {location}"
-msgstr ""
+msgstr "Guardado en {location}"
 
 #: src/components/form/advanced-options.tsx
 msgid "The creator plugging their own merch, Patreon, courses or other channels."
-msgstr ""
+msgstr "El creador promocionando su merch, Patreon, cursos u otros canales."
 
 #: src/components/form/advanced-options.tsx
 msgid "{more} more"
-msgstr ""
+msgstr "{more} más"
 
 #: src/lib/jobs-context.tsx
 msgid "Saved {name}."
-msgstr ""
+msgstr "{name} guardado."
 
 #: src/components/form/advanced-options.tsx
 msgid "Load a cookies.txt first."
-msgstr ""
+msgstr "Carga primero un cookies.txt."
 
 #: src/api/fetch.ts
 #: src/components/health-banner.tsx
 msgid "Can't reach the server. Check it's running."
-msgstr ""
+msgstr "No se puede conectar con el servidor. Comprueba que está en marcha."
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Save cookies"
-msgstr ""
+msgstr "Guardar cookies"
 
 #: src/components/downloads/job-card.tsx
 msgid "Expired"
-msgstr ""
+msgstr "Caducado"
 
 #: src/components/downloads/card-actions.ts
 msgid "Load your cookies in Advanced options, Sign-in, then retry."
-msgstr ""
+msgstr "Carga tus cookies en Opciones avanzadas, Inicio de sesión, y vuelve a intentarlo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_format"
-msgstr ""
+msgstr "Solo se aplica a mp3 y m4a."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_range"
-msgstr ""
+msgstr "Debe ser un número entero de 0 a 10."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.categories_empty"
-msgstr ""
+msgstr "Elige al menos una categoría."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_repeated"
-msgstr ""
+msgstr "La categoría {category} aparece dos veces."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_unknown"
-msgstr ""
+msgstr "Categoría desconocida: {category}."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_bad_line"
-msgstr ""
+msgstr "La línea {line} no es una entrada de cookies.txt. Exporta el archivo de nuevo en formato Netscape."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_empty"
-msgstr ""
+msgstr "No se encontraron cookies. Exporta cookies.txt con la sesión iniciada."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_invalid"
-msgstr ""
+msgstr "Estas cookies no son un archivo cookies.txt válido."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_lost"
-msgstr ""
+msgstr "Las cookies no se conservan tras un reinicio. Reintenta desde el navegador."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_enabled"
-msgstr ""
+msgstr "Se enviaron cookies, pero useCookies está desactivado."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_sent"
-msgstr ""
+msgstr "No se enviaron cookies con esta tarea."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_text"
-msgstr ""
+msgstr "Las cookies deben ser texto UTF-8 sin bytes NUL."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_too_large"
-msgstr ""
+msgstr "Las cookies no pueden superar los 200 KiB."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cross_origin"
-msgstr ""
+msgstr "No se permiten peticiones desde otros sitios."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.delivery_missing"
-msgstr ""
+msgstr "Activa Guardar en el servidor o Descargar al navegador."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_outside_stage"
-msgstr ""
+msgstr "El archivo acabó fuera de su carpeta de descarga y se eliminó. Revisa las plantillas de nombre del servidor."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_too_large"
-msgstr ""
+msgstr "No se descargó nada. Probablemente el archivo supera el límite del servidor ({limit})."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.host_not_allowed"
-msgstr ""
+msgstr "Este nombre de host no está permitido. Revisa YTDLPARR_ALLOWED_HOSTS."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.internal_error"
-msgstr ""
+msgstr "Algo salió mal en el servidor. Revisa su registro."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_saving"
-msgstr ""
+msgstr "Se interrumpió al guardar. Revisa la carpeta de guardado."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_too_many"
-msgstr ""
+msgstr "Se interrumpió demasiadas veces."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.invalid_fields"
-msgstr ""
+msgstr "Algunos campos no son válidos."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.live_socks"
-msgstr ""
+msgstr "Las emisiones en directo no pueden pasar por un proxy SOCKS."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.low_disk"
-msgstr ""
+msgstr "El servidor tiene poco espacio en disco. Libera espacio y vuelve a intentarlo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_bool"
-msgstr ""
+msgstr "Debe ser true o false."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_list"
-msgstr ""
+msgstr "Debe ser una lista."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_object"
-msgstr ""
+msgstr "Debe ser un objeto."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_one_of"
-msgstr ""
+msgstr "Debe ser uno de {values}."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_string"
-msgstr ""
+msgstr "Debe ser una cadena."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_whole"
-msgstr ""
+msgstr "Debe ser un número entero."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_endpoint"
-msgstr ""
+msgstr "No existe ese endpoint de la API."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_file"
-msgstr ""
+msgstr "No existe ese archivo. Puede que su tarea haya caducado."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_job"
-msgstr ""
+msgstr "No existe esa tarea. Puede que haya caducado."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_such_check"
-msgstr ""
+msgstr "Ninguna comprobación tiene ese nombre."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_cancellable"
-msgstr ""
+msgstr "Solo se puede cancelar una tarea en cola o en curso."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_deletable"
-msgstr ""
+msgstr "Solo se puede eliminar una tarea terminada. Cancélala primero."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_ready"
-msgstr ""
+msgstr "El servidor no está listo. Inténtalo de nuevo en unos segundos."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.queue_full"
-msgstr ""
+msgstr "La cola está llena. Inténtalo de nuevo cuando terminen algunas descargas."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_json"
-msgstr ""
+msgstr "Envía la petición como application/json."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_object"
-msgstr ""
+msgstr "Envía la petición como un objeto JSON."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_too_large"
-msgstr ""
+msgstr "La petición es demasiado grande."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_folder_missing"
-msgstr ""
+msgstr "No hay carpeta de guardado configurada para {kind}."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_shutdown"
-msgstr ""
+msgstr "El apagado interrumpió el guardado del archivo. Reintenta la descarga."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.saved_file_missing"
-msgstr ""
+msgstr "El archivo guardado se movió o se eliminó."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stalled"
-msgstr ""
+msgstr "La descarga dejó de avanzar."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.storage_failed"
-msgstr ""
+msgstr "No se pudo guardar el archivo. Revisa el registro del servidor."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stored_invalid"
-msgstr ""
+msgstr "La tarea guardada no era válida, así que no se ejecutó. Reintenta desde el navegador."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.subtitle_langs_invalid"
-msgstr ""
+msgstr "Usa all o hasta 10 códigos de idioma separados por comas, como en o pt-BR."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.thumbnail_unsupported"
-msgstr ""
+msgstr "No se puede incrustar una miniatura en {container}."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.timed_out"
-msgstr ""
+msgstr "Se agotó el tiempo de la descarga."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_downloads"
-msgstr ""
+msgstr "Hay demasiadas descargas en curso. Inténtalo de nuevo cuando termine una."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_jobs"
-msgstr ""
+msgstr "El servidor tiene demasiadas tareas activas. Inténtalo de nuevo cuando terminen algunas."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_streams"
-msgstr ""
+msgstr "Hay demasiados flujos de eventos abiertos. Cierra otra pestaña y vuelve a intentarlo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ui_not_built"
-msgstr ""
+msgstr "La interfaz web no está compilada. Ejecuta just build."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.unknown_field"
-msgstr ""
+msgstr "Campo desconocido."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_empty"
-msgstr ""
+msgstr "Introduce la URL de un vídeo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_invalid_characters"
-msgstr ""
+msgstr "La URL contiene caracteres no válidos."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_not_http"
-msgstr ""
+msgstr "Introduce una URL completa http:// o https://."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_playlist"
-msgstr ""
+msgstr "Las listas y los canales aún no son compatibles. Pega la URL de un solo vídeo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_too_long"
-msgstr ""
+msgstr "La URL es demasiado larga (máximo {maxBytes} bytes)."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_user_info"
-msgstr ""
+msgstr "Quita el nombre de usuario y la contraseña de la URL."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_couldnt_run"
-msgstr ""
+msgstr "yt-dlp no pudo ejecutarse."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_error"
-msgstr ""
+msgstr "yt-dlp informó de un error."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_exit_code"
-msgstr ""
+msgstr "yt-dlp terminó con el código {exitCode}."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_file_missing"
-msgstr ""
+msgstr "Falta el archivo de yt-dlp."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_multiple_files"
-msgstr ""
+msgstr "yt-dlp informó de más de un archivo."
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_no_file"
-msgstr ""
+msgstr "yt-dlp terminó sin ningún archivo."
 
 #: src/components/form/advanced-options.tsx
 msgid "Reminders to like, subscribe, comment or follow."
-msgstr ""
+msgstr "Recordatorios para dar like, suscribirse, comentar o seguir."
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Download"
-msgstr ""
+msgstr "Descargar"
 
 #: src/components/form/fields.tsx
 msgid "About {label}"
-msgstr ""
+msgstr "Acerca de {label}"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Close the private window without signing out, so the cookies stay valid."
-msgstr ""
+msgstr "Cierra la ventana privada sin cerrar sesión, para que las cookies sigan siendo válidas."
 
 #: src/components/downloads/format.ts
 msgid "99+ h"
-msgstr ""
+msgstr "99+ h"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "This browser couldn't save the cookies. Try again."
-msgstr ""
+msgstr "Este navegador no pudo guardar las cookies. Inténtalo de nuevo."
 
 #: src/components/form/advanced-options.tsx
 msgid "Teasers and greetings at the start that hold off the content."
-msgstr ""
+msgstr "Adelantos y saludos al inicio que retrasan el contenido."
 
 #: src/components/downloads/format.ts
 msgid "from {playlist}"
-msgstr ""
+msgstr "de {playlist}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sponsor"
-msgstr ""
+msgstr "Patrocinio"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality applies only to MP3 and M4A."
-msgstr ""
+msgstr "La calidad de audio solo se aplica a MP3 y M4A."
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Clear history"
-msgstr ""
+msgstr "Borrar historial"
 
 #: src/components/form/advanced-options.tsx
 msgid "Load cookies.txt"
-msgstr ""
+msgstr "Cargar cookies.txt"
 
 #: src/components/form/advanced-options.tsx
 msgid "For age-restricted, members-only or Premium videos. Cookies stay in this browser and are sent only with jobs that use them."
-msgstr ""
+msgstr "Para vídeos con restricción de edad, solo para miembros o Premium. Las cookies se quedan en este navegador y solo se envían con las tareas que las usan."
 
 #: src/components/downloads/format.ts
 msgid "Downloading video"
-msgstr ""
+msgstr "Descargando vídeo"
 
 #: src/components/form/advanced-options.tsx
 msgid "Outro"
-msgstr ""
+msgstr "Cierre"
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · expired"
-msgstr ""
+msgstr "{summary} · caducado"
 
 #: src/components/downloads/job-card.tsx
 msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr ""
+msgstr "Guarda los archivos juntos con los mismos nombres para que Jellyfin los empareje. Tu navegador puede pedir permiso para varias descargas."
 
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
-msgstr ""
+msgstr "Se escriben en el archivo para que los reproductores los muestren."
 
 #: src/components/downloads/format.ts
 msgid "Embedding metadata"
-msgstr ""
+msgstr "Incrustando metadatos"
 
 #: src/components/form/advanced-options.tsx
 msgid "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "Elimina los segmentos elegidos. Solo YouTube, datos de la comunidad. El ID del vídeo se envía a la API de SponsorBlock."
 
 #: src/components/form/advanced-options.tsx
 msgid "Sends your saved cookies with this download, so the site sees you as signed in."
-msgstr ""
+msgstr "Envía tus cookies guardadas con esta descarga, para que el sitio te vea con la sesión iniciada."
 
 #: src/components/downloads/format.ts
 msgid "merged"
-msgstr ""
+msgstr "combinado"
 
 #. placeholder {0}: phaseLabel(phase)
 #: src/components/downloads/job-card.tsx
 msgid "{0}…"
-msgstr ""
+msgstr "{0}…"
 
 #: src/components/form/advanced-options.tsx
 msgid "Hook"
-msgstr ""
+msgstr "Gancho"
 
 #: src/components/downloads/format.ts
 msgid "{label} · Retrying ({attempt}/{max})"
-msgstr ""
+msgstr "{label} · Reintentando ({attempt}/{max})"
 
 #: src/components/form/advanced-options.tsx
 msgid "Preview"
-msgstr ""
+msgstr "Avance"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Close downloads"
-msgstr ""
+msgstr "Cerrar descargas"
 
 #: src/components/header.tsx
 msgid "active"
-msgstr ""
+msgstr "activas"
 
 #: src/components/downloads/format.ts
 msgid "{head}, {left}"
-msgstr ""
+msgstr "{head}, {left}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Filler"
-msgstr ""
+msgstr "Relleno"
 
 #: src/components/form/advanced-options.tsx
 msgid "Tangents and jokes the main content doesn't need."
-msgstr ""
+msgstr "Digresiones y bromas que el contenido principal no necesita."
 
 #: src/components/form/advanced-options.tsx
 msgid "Thumbnail"
-msgstr ""
+msgstr "Miniatura"
 
 #: src/components/downloads/format.ts
 msgid "converted"
-msgstr ""
+msgstr "convertido"
 
 #: src/components/form/advanced-options.tsx
 msgid "With YouTube Premium cookies, choose MKV for the highest-bitrate streams."
-msgstr ""
+msgstr "Con cookies de YouTube Premium, elige MKV para las pistas de mayor bitrate."
 
 #: src/lib/jobs-context.tsx
 msgid "Couldn't download {title}."
-msgstr ""
+msgstr "No se pudo descargar {title}."
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/advanced-options.tsx
 msgid "Remove"
-msgstr ""
+msgstr "Quitar"
 
 #: src/components/form/advanced-options.tsx
 msgid "Saved {savedAt}."
-msgstr ""
+msgstr "Guardadas el {savedAt}."
 
 #: src/components/form/advanced-options.tsx
 msgid "Subtitles"
-msgstr ""
+msgstr "Subtítulos"
 
 #: src/components/health-banner.tsx
 msgid "The server can't save the download list. Check the data folder."
-msgstr ""
+msgstr "El servidor no puede guardar la lista de descargas. Comprueba la carpeta de datos."
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · waiting for a slot"
-msgstr ""
+msgstr "{summary} · esperando turno"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saving"
-msgstr ""
+msgstr "Guardando"
 
 #. placeholder {0}: job.files.length
 #: src/components/downloads/job-card.tsx
 msgid "Download all {0} files of {title}"
-msgstr ""
+msgstr "Descargar todo: {0} archivos de {title}"
 
 #: src/components/health-banner.tsx
 msgid "The server's {name} check is failing."
-msgstr ""
+msgstr "La comprobación {name} del servidor está fallando."
 
 #: src/components/form/download-form.tsx
 msgid "Download to browser"
-msgstr ""
+msgstr "Descargar al navegador"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's chapter markers to the file, so players can jump between sections."
-msgstr ""
+msgstr "Añade los capítulos del vídeo al archivo para que los reproductores puedan saltar entre secciones."
 
 #: src/lib/jobs-context.tsx
 msgid "Cleared the history."
-msgstr ""
+msgstr "Historial borrado."
 
 #: src/components/language-select.tsx
 msgid "machine-translated"
-msgstr ""
+msgstr "traducción automática"
 
 #: src/components/health-banner.tsx
 msgid "Hide"
-msgstr ""
+msgstr "Ocultar"
 
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Processing"
-msgstr ""
+msgstr "Procesando"
 
 #: src/components/form/advanced-options.tsx
 msgid "Self-promo"
-msgstr ""
+msgstr "Autopromoción"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Video"
-msgstr ""
+msgstr "Vídeo"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them."
-msgstr ""
+msgstr "Las cookies permiten a yt-dlp obtener vídeos que requieren iniciar sesión. Se quedan en este navegador y solo van al servidor con las tareas que las usan."
 
 #: src/components/downloads/format.ts
 msgid "Downloaded"
-msgstr ""
+msgstr "Descargado"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Cancelled"
-msgstr ""
+msgstr "Cancelado"
 
 #: src/components/language-select.tsx
 msgid "Language"
-msgstr ""
+msgstr "Idioma"
 
 #: src/components/health-banner.tsx
 msgid "The server is shutting down."
-msgstr ""
+msgstr "El servidor se está apagando."
 
 #: src/components/header.tsx
 msgid "Licences"
-msgstr ""
+msgstr "Licencias"
 
 #: src/components/form/download-form.tsx
 msgid "Removed the saved cookies."
-msgstr ""
+msgstr "Cookies guardadas eliminadas."
 
 #: src/components/form/advanced-options.tsx
 msgid "Writes the title, uploader, date and description into the file's tags."
-msgstr ""
+msgstr "Escribe el título, el autor, la fecha y la descripción en las etiquetas del archivo."
 
 #: src/components/form/advanced-options.tsx
 msgid "Paid promotions and ad reads, such as “this video is brought to you by…”."
-msgstr ""
+msgstr "Promociones pagadas y anuncios leídos, como «este vídeo está patrocinado por…»."
 
 #: src/components/downloads/job-card.tsx
 msgid "Download progress"
-msgstr ""
+msgstr "Progreso de la descarga"
 
 #: src/components/form/advanced-options.tsx
 msgid "Interaction"
-msgstr ""
+msgstr "Interacción"
 
 #: src/components/form/advanced-options.tsx
 #: src/components/form/download-form.tsx
 msgid "Advanced options"
-msgstr ""
+msgstr "Opciones avanzadas"
 
 #: src/components/downloads/format.ts
 msgid "thumbnail embedded"
-msgstr ""
+msgstr "miniatura incrustada"
 
 #: src/components/form/advanced-options.tsx
 msgid "Use cookies"
-msgstr ""
+msgstr "Usar cookies"
 
 #: src/components/downloads/resize-handle.tsx
 msgid "Resize downloads panel"
-msgstr ""
+msgstr "Cambiar tamaño del panel de descargas"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {state}."
-msgstr ""
+msgstr "{title}: {state}."
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Open a private window and sign in to the site."
-msgstr ""
+msgstr "Abre una ventana privada e inicia sesión en el sitio."
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro animations or opening bumpers with no real content."
-msgstr ""
+msgstr "Animaciones o cortinillas de apertura sin contenido real."
 
 #: src/components/downloads/format.ts
 msgid "metadata embedded"
-msgstr ""
+msgstr "metadatos incrustados"
 
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
-msgstr ""
+msgstr "Puede que tus cookies hayan caducado. Expórtalas de nuevo en Opciones avanzadas, Inicio de sesión."
 
 #. placeholder {0}: f.name
 #: src/components/downloads/job-card.tsx
 msgid "{0}, metadata for Jellyfin"
-msgstr ""
+msgstr "{0}, metadatos para Jellyfin"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"
-msgstr ""
+msgstr "Calidad predeterminada"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{running, plural, other {# running}} · {queued, plural, other {# queued}}"
-msgstr ""
+msgstr "{running, plural, one {# en curso} many {# en curso} other {# en curso}} · {queued, plural, one {# en cola} many {# en cola} other {# en cola}}"
 
 #: src/components/health-banner.tsx
 msgid "Downloads may fail."
-msgstr ""
+msgstr "Las descargas pueden fallar."
 
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 msgid "Close"
-msgstr ""
+msgstr "Cerrar"
 
 #: src/components/form/advanced-options.tsx
 msgid "On"
-msgstr ""
+msgstr "Activado"
 
 #: src/lib/jobs-context.tsx
 msgid "Cancelled {title}."
-msgstr ""
+msgstr "{title} cancelado."
 
 #: src/components/health-banner.tsx
 msgid "The server isn't ready."
-msgstr ""
+msgstr "El servidor no está listo."
 
 #: src/components/form/advanced-options.tsx
 msgid "Sign-in"
-msgstr ""
+msgstr "Inicio de sesión"
 
 #: src/components/form/advanced-options.tsx
 msgid "Parts of a music video that aren't the music."
-msgstr ""
+msgstr "Partes de un videoclip que no son música."
 
 #: src/lib/jobs-context.tsx
 msgid "Queued {title}."
-msgstr ""
+msgstr "{title} en cola."

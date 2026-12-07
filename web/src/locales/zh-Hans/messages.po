@@ -6,1122 +6,1123 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: @lingui/cli\n"
 "Language: zh-Hans\n"
+"X-Machine-Translated: yes\n"
 
 #: src/components/downloads/format.ts
 msgid "opens on {where}"
-msgstr ""
+msgstr "在 {where} 打开"
 
 #: src/components/downloads/job-card.tsx
 msgid "Audio"
-msgstr ""
+msgstr "音频"
 
 #: src/components/downloads/format.ts
 msgid "Converting"
-msgstr ""
+msgstr "正在转换"
 
 #: src/components/form/download-form.tsx
 msgid "Type"
-msgstr ""
+msgstr "类型"
 
 #: src/components/downloads/format.ts
 msgid "Embedding thumbnail"
-msgstr ""
+msgstr "正在嵌入缩略图"
 
 #: src/components/form/advanced-options.tsx
 msgid "Non-music"
-msgstr ""
+msgstr "非音乐"
 
 #: src/components/downloads/format.ts
 msgid "subtitles embedded"
-msgstr ""
+msgstr "已嵌入字幕"
 
 #: src/components/downloads/format.ts
 msgid "audio extracted"
-msgstr ""
+msgstr "已提取音频"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off: the video is downloaded as is."
-msgstr ""
+msgstr "关闭：按原样下载视频。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Segments"
-msgstr ""
+msgstr "片段"
 
 #. placeholder {0}: c.entryCount
 #: src/components/form/advanced-options.tsx
 msgid "{0, plural, one {# cookie for {domains}.} other {# cookies for {domains}.}}"
-msgstr ""
+msgstr "{0, plural, other {{domains} 的 # 个 Cookie。}}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Downloads the video's subtitles and writes them into the video, so players can turn them on."
-msgstr ""
+msgstr "下载视频字幕并写入视频，播放器可将其打开。"
 
 #: src/components/downloads/job-card.tsx
 msgid "Download all"
-msgstr ""
+msgstr "全部下载"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "No downloads yet."
-msgstr ""
+msgstr "还没有下载。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Export its cookies with a browser extension that saves cookies.txt in Netscape format."
-msgstr ""
+msgstr "用能以 Netscape 格式保存 cookies.txt 的浏览器扩展导出其 Cookie。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut out"
-msgstr ""
+msgstr "剪除"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's thumbnail to the file as cover art."
-msgstr ""
+msgstr "将视频缩略图作为封面写入文件。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Metadata"
-msgstr ""
+msgstr "元数据"
 
 #: src/components/downloads/job-card.tsx
 msgid "Retry"
-msgstr ""
+msgstr "重试"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark as chapters"
-msgstr ""
+msgstr "标记为章节"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Failed"
-msgstr ""
+msgstr "失败"
 
 #: src/components/downloads/format.ts
 msgid "SponsorBlock applied"
-msgstr ""
+msgstr "已应用 SponsorBlock"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
-msgstr ""
+msgstr "排队中"
 
 #: src/lib/jobs-context.tsx
 msgid "Downloaded {name}."
-msgstr ""
+msgstr "已下载 {name}。"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (smallest)"
-msgstr ""
+msgstr "质量 {q}（最小）"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Downloading"
-msgstr ""
+msgstr "下载中"
 
 #: src/components/form/download-form.tsx
 msgid "Save to server"
-msgstr ""
+msgstr "保存到服务器"
 
 #: src/components/downloads/format.ts
 msgid "Video · {quality} {container}"
-msgstr ""
+msgstr "视频 · {quality} {container}"
 
 #: src/components/form/download-form.tsx
 #: src/lib/jobs-context.tsx
 msgid "Undo"
-msgstr ""
+msgstr "撤销"
 
 #: src/components/form/advanced-options.tsx
 msgid "Recaps of earlier episodes, or previews of what comes later."
-msgstr ""
+msgstr "前情回顾或后续预告。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Comma-separated codes such as en,fr, or all."
-msgstr ""
+msgstr "用逗号分隔的代码，如 en,fr，或 all。"
 
 #: src/lib/ytdlp-age.ts
 msgid "yt-dlp is {days, plural, one {# day} other {# days}} old. If downloads fail, update the image."
-msgstr ""
+msgstr "yt-dlp 版本已有 {days, plural, other {# 天}}。如果下载失败，请更新镜像。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
-msgstr ""
+msgstr "或粘贴到这里"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
-msgstr ""
+msgstr "关闭"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Load cookies"
-msgstr ""
+msgstr "载入 Cookie"
 
 #: src/components/form/advanced-options.tsx
 msgid "Mark"
-msgstr ""
+msgstr "标记"
 
 #: src/components/downloads/format.ts
 msgid "more than 99 hours left"
-msgstr ""
+msgstr "剩余超过 99 小时"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {label}."
-msgstr ""
+msgstr "{title}：{label}。"
 
 #: src/components/downloads/format.ts
 msgid "Merging video and audio"
-msgstr ""
+msgstr "正在合并视频和音频"
 
 #: src/components/downloads/format.ts
 msgid "{eta} left"
-msgstr ""
+msgstr "剩余 {eta}"
 
 #: src/components/downloads/format.ts
 msgid "about {amount} left"
-msgstr ""
+msgstr "约剩 {amount}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed subtitles in the video"
-msgstr ""
+msgstr "将字幕嵌入视频"
 
 #: src/components/form/advanced-options.tsx
 msgid "Chapters"
-msgstr ""
+msgstr "章节"
 
 #: src/components/health-banner.tsx
 msgid "A data or save folder can't be written to. Check its permissions and free space."
-msgstr ""
+msgstr "数据或保存文件夹无法写入。请检查权限和可用空间。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Cut"
-msgstr ""
+msgstr "剪除"
 
 #: src/lib/option-labels.ts
 msgid "Best quality"
-msgstr ""
+msgstr "最佳质量"
 
 #: src/components/form/advanced-options.tsx
 msgid "Changed"
-msgstr ""
+msgstr "已更改"
 
 #: src/components/form/download-form.tsx
 msgid "Audio only"
-msgstr ""
+msgstr "仅音频"
 
 #: src/components/form/advanced-options.tsx
 msgid "End cards, credits and closing bumpers."
-msgstr ""
+msgstr "片尾卡片、演职员表和结尾过场。"
 
 #: src/lib/error-message.ts
 msgid "Something went wrong. Try again."
-msgstr ""
+msgstr "出错了。请重试。"
 
 #: src/components/form/download-form.tsx
 msgid "Quality"
-msgstr ""
+msgstr "质量"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/cookies-dialog.tsx
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
 #: src/components/form/advanced-options.tsx
 msgid "{format} files can't hold a thumbnail."
-msgstr ""
+msgstr "{format} 文件无法包含缩略图。"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Done"
-msgstr ""
+msgstr "完成"
 
 #: src/components/downloads/format.ts
 msgid "Downloaded {size}"
-msgstr ""
+msgstr "已下载 {size}"
 
 #: src/components/form/download-form.tsx
 msgid "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
-msgstr ""
+msgstr "1080p 以上的 MP4 使用 VP9 或 AV1，部分播放器会转码。选择 MKV 可获得最佳流。"
 
 #: src/components/downloads/format.ts
 msgid "Size unknown"
-msgstr ""
+msgstr "大小未知"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q} (best)"
-msgstr ""
+msgstr "质量 {q}（最佳）"
 
 #: src/components/downloads/job-card.tsx
 msgid "Files ({count})"
-msgstr ""
+msgstr "文件（{count}）"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Choose a file"
-msgstr ""
+msgstr "选择文件"
 
 #: src/components/downloads/format.ts
 msgid "Audio · {format}"
-msgstr ""
+msgstr "音频 · {format}"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Nothing running"
-msgstr ""
+msgstr "没有进行中的任务"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/header.tsx
 msgid "Downloads"
-msgstr ""
+msgstr "下载"
 
 #: src/components/form/advanced-options.tsx
 msgid "Replace"
-msgstr ""
+msgstr "替换"
 
 #: src/components/form/advanced-options.tsx
 msgid "Turns the chosen segments into chapters you can skip. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "将所选片段变为可跳过的章节。仅限 YouTube，数据来自社区。视频 ID 会发送到 SponsorBlock API。"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Paste a link and press Download. Jobs show up here."
-msgstr ""
+msgstr "粘贴链接并点击“下载”。任务会显示在这里。"
 
 #: src/components/health-banner.tsx
 msgid "Server health"
-msgstr ""
+msgstr "服务器状态"
 
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
-msgstr ""
+msgstr "语言"
 
 #: src/components/downloads/job-card.tsx
 msgid "Metadata for Jellyfin"
-msgstr ""
+msgstr "Jellyfin 元数据"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
-msgstr ""
+msgstr "正在应用 SponsorBlock"
 
 #: src/components/downloads/format.ts
 msgid "Downloading audio"
-msgstr ""
+msgstr "正在下载音频"
 
 #: src/components/downloads/format.ts
 msgid "Saving to server"
-msgstr ""
+msgstr "正在保存到服务器"
 
 #: src/components/downloads/format.ts
 msgid "Embedding subtitles"
-msgstr ""
+msgstr "正在嵌入字幕"
 
 #: src/components/form/download-form.tsx
 msgid "Video URL"
-msgstr ""
+msgstr "视频 URL"
 
 #. placeholder {0}: file.name
 #: src/components/downloads/job-card.tsx
 msgid "Download {0} from {title}"
-msgstr ""
+msgstr "下载 {title} 中的 {0}"
 
 #: src/components/downloads/format.ts
 msgid "Extracting audio"
-msgstr ""
+msgstr "正在提取音频"
 
 #: src/components/health-banner.tsx
 msgid "The server is still starting."
-msgstr ""
+msgstr "服务器仍在启动。"
 
 #: src/lib/option-labels.ts
 msgid "Best available"
-msgstr ""
+msgstr "最佳可用"
 
 #: src/components/form/download-form.tsx
 msgid "Format"
-msgstr ""
+msgstr "格式"
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro"
-msgstr ""
+msgstr "片头"
 
 #: src/components/form/advanced-options.tsx
 msgid "Embed"
-msgstr ""
+msgstr "嵌入"
 
 #: src/components/form/download-form.tsx
 msgid "Quality {q}"
-msgstr ""
+msgstr "质量 {q}"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality"
-msgstr ""
+msgstr "音频质量"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saved to {location}"
-msgstr ""
+msgstr "已保存到 {location}"
 
 #: src/components/form/advanced-options.tsx
 msgid "The creator plugging their own merch, Patreon, courses or other channels."
-msgstr ""
+msgstr "创作者推广自己的周边、Patreon、课程或其他频道。"
 
 #: src/components/form/advanced-options.tsx
 msgid "{more} more"
-msgstr ""
+msgstr "另外 {more} 个"
 
 #: src/lib/jobs-context.tsx
 msgid "Saved {name}."
-msgstr ""
+msgstr "已保存 {name}。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Load a cookies.txt first."
-msgstr ""
+msgstr "请先载入 cookies.txt。"
 
 #: src/api/fetch.ts
 #: src/components/health-banner.tsx
 msgid "Can't reach the server. Check it's running."
-msgstr ""
+msgstr "无法连接服务器。请确认它正在运行。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Save cookies"
-msgstr ""
+msgstr "保存 Cookie"
 
 #: src/components/downloads/job-card.tsx
 msgid "Expired"
-msgstr ""
+msgstr "已过期"
 
 #: src/components/downloads/card-actions.ts
 msgid "Load your cookies in Advanced options, Sign-in, then retry."
-msgstr ""
+msgstr "请在“高级选项 > 登录”中载入 Cookie，然后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_format"
-msgstr ""
+msgstr "仅适用于 mp3 和 m4a。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.audio_quality_range"
-msgstr ""
+msgstr "必须是 0 到 10 的整数。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.categories_empty"
-msgstr ""
+msgstr "请至少选择一个类别。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_repeated"
-msgstr ""
+msgstr "类别 {category} 列出了两次。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.category_unknown"
-msgstr ""
+msgstr "未知类别 {category}。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_bad_line"
-msgstr ""
+msgstr "第 {line} 行不是 cookies.txt 条目。请以 Netscape 格式重新导出该文件。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_empty"
-msgstr ""
+msgstr "未找到 Cookie。请在登录状态下导出 cookies.txt。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_invalid"
-msgstr ""
+msgstr "这些 Cookie 不是有效的 cookies.txt 文件。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_lost"
-msgstr ""
+msgstr "重启后不会保留 Cookie。请从浏览器重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_enabled"
-msgstr ""
+msgstr "已发送 Cookie，但 useCookies 已关闭。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_sent"
-msgstr ""
+msgstr "此任务没有发送 Cookie。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_not_text"
-msgstr ""
+msgstr "Cookie 必须是不含 NUL 字节的 UTF-8 文本。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cookies_too_large"
-msgstr ""
+msgstr "Cookie 最多 200 KiB。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.cross_origin"
-msgstr ""
+msgstr "不允许来自其他网站的请求。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.delivery_missing"
-msgstr ""
+msgstr "请开启“保存到服务器”或“下载到浏览器”。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_outside_stage"
-msgstr ""
+msgstr "文件落在下载文件夹之外，已被删除。请检查服务器的文件名模板。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.file_too_large"
-msgstr ""
+msgstr "未下载任何内容。文件可能超过了服务器的限制（{limit}）。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.host_not_allowed"
-msgstr ""
+msgstr "不允许此主机名。请检查 YTDLPARR_ALLOWED_HOSTS。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.internal_error"
-msgstr ""
+msgstr "服务器出错了。请查看其日志。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_saving"
-msgstr ""
+msgstr "保存时被中断。请检查保存文件夹。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.interrupted_too_many"
-msgstr ""
+msgstr "中断次数过多。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.invalid_fields"
-msgstr ""
+msgstr "部分字段无效。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.live_socks"
-msgstr ""
+msgstr "直播无法通过 SOCKS 代理。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.low_disk"
-msgstr ""
+msgstr "服务器磁盘空间不足。请释放一些空间后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_bool"
-msgstr ""
+msgstr "必须是 true 或 false。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_list"
-msgstr ""
+msgstr "必须是列表。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_object"
-msgstr ""
+msgstr "必须是对象。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_one_of"
-msgstr ""
+msgstr "必须是 {values} 之一。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_string"
-msgstr ""
+msgstr "必须是字符串。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.must_be_whole"
-msgstr ""
+msgstr "必须是整数。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_endpoint"
-msgstr ""
+msgstr "没有这个 API 端点。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_file"
-msgstr ""
+msgstr "没有这个文件。其任务可能已过期。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_job"
-msgstr ""
+msgstr "没有这个任务。它可能已过期。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.no_such_check"
-msgstr ""
+msgstr "没有这个名称的检查。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_cancellable"
-msgstr ""
+msgstr "只能取消排队中或进行中的任务。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_deletable"
-msgstr ""
+msgstr "只能删除已结束的任务。请先取消它。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.not_ready"
-msgstr ""
+msgstr "服务器尚未就绪。请几秒后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.queue_full"
-msgstr ""
+msgstr "队列已满。请在部分下载完成后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_json"
-msgstr ""
+msgstr "请以 application/json 发送请求。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_not_object"
-msgstr ""
+msgstr "请以 JSON 对象发送请求。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.request_too_large"
-msgstr ""
+msgstr "请求过大。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_folder_missing"
-msgstr ""
+msgstr "未为 {kind} 配置保存文件夹。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.save_shutdown"
-msgstr ""
+msgstr "关闭中断了文件保存。请重试下载。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.saved_file_missing"
-msgstr ""
+msgstr "已保存的文件被移动或删除。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stalled"
-msgstr ""
+msgstr "下载停止了进展。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.storage_failed"
-msgstr ""
+msgstr "无法保存文件。详情请查看服务器日志。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.stored_invalid"
-msgstr ""
+msgstr "保存的任务无效，因此未运行。请从浏览器重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.subtitle_langs_invalid"
-msgstr ""
+msgstr "请使用 all，或最多 10 个以逗号分隔的语言代码，如 en 或 pt-BR。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.thumbnail_unsupported"
-msgstr ""
+msgstr "无法在 {container} 中嵌入缩略图。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.timed_out"
-msgstr ""
+msgstr "下载超时。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_downloads"
-msgstr ""
+msgstr "进行中的下载过多。请在其中一个完成后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_jobs"
-msgstr ""
+msgstr "服务器上的活动任务过多。请在部分任务完成后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.too_many_streams"
-msgstr ""
+msgstr "打开的事件流过多。请关闭另一个标签页后重试。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ui_not_built"
-msgstr ""
+msgstr "网页界面尚未构建。请运行 just build。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.unknown_field"
-msgstr ""
+msgstr "未知字段。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_empty"
-msgstr ""
+msgstr "请输入视频 URL。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_invalid_characters"
-msgstr ""
+msgstr "URL 包含无效字符。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_not_http"
-msgstr ""
+msgstr "请输入完整的 http:// 或 https:// URL。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_playlist"
-msgstr ""
+msgstr "暂不支持播放列表和频道。请粘贴单个视频的 URL。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_too_long"
-msgstr ""
+msgstr "URL 过长（最多 {maxBytes} 字节）。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.url_user_info"
-msgstr ""
+msgstr "请从 URL 中移除用户名和密码。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_couldnt_run"
-msgstr ""
+msgstr "yt-dlp 无法运行。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_error"
-msgstr ""
+msgstr "yt-dlp 报告了错误。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_exit_code"
-msgstr ""
+msgstr "yt-dlp 以代码 {exitCode} 退出。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_file_missing"
-msgstr ""
+msgstr "yt-dlp 的文件不见了。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_multiple_files"
-msgstr ""
+msgstr "yt-dlp 报告了多个文件。"
 
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
 msgid "msg.ytdlp_no_file"
-msgstr ""
+msgstr "yt-dlp 结束时没有生成文件。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Reminders to like, subscribe, comment or follow."
-msgstr ""
+msgstr "提醒点赞、订阅、评论或关注。"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Download"
-msgstr ""
+msgstr "下载"
 
 #: src/components/form/fields.tsx
 msgid "About {label}"
-msgstr ""
+msgstr "关于{label}"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Close the private window without signing out, so the cookies stay valid."
-msgstr ""
+msgstr "关闭无痕窗口时不要退出登录，这样 Cookie 仍然有效。"
 
 #: src/components/downloads/format.ts
 msgid "99+ h"
-msgstr ""
+msgstr "99+ 小时"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "This browser couldn't save the cookies. Try again."
-msgstr ""
+msgstr "此浏览器无法保存 Cookie。请重试。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Teasers and greetings at the start that hold off the content."
-msgstr ""
+msgstr "开头拖延正题的预告和问候。"
 
 #: src/components/downloads/format.ts
 msgid "from {playlist}"
-msgstr ""
+msgstr "来自 {playlist}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sponsor"
-msgstr ""
+msgstr "赞助"
 
 #: src/components/form/download-form.tsx
 msgid "Audio quality applies only to MP3 and M4A."
-msgstr ""
+msgstr "音频质量仅适用于 MP3 和 M4A。"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Clear history"
-msgstr ""
+msgstr "清除历史"
 
 #: src/components/form/advanced-options.tsx
 msgid "Load cookies.txt"
-msgstr ""
+msgstr "载入 cookies.txt"
 
 #: src/components/form/advanced-options.tsx
 msgid "For age-restricted, members-only or Premium videos. Cookies stay in this browser and are sent only with jobs that use them."
-msgstr ""
+msgstr "用于有年龄限制、仅限会员或 Premium 的视频。Cookie 保存在此浏览器中，只随使用它们的任务发送。"
 
 #: src/components/downloads/format.ts
 msgid "Downloading video"
-msgstr ""
+msgstr "正在下载视频"
 
 #: src/components/form/advanced-options.tsx
 msgid "Outro"
-msgstr ""
+msgstr "片尾"
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · expired"
-msgstr ""
+msgstr "{summary} · 已过期"
 
 #: src/components/downloads/job-card.tsx
 msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr ""
+msgstr "请将这些文件以相同名称放在一起，以便 Jellyfin 配对。浏览器可能会询问是否允许多个下载。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
-msgstr ""
+msgstr "写入文件，供媒体播放器显示。"
 
 #: src/components/downloads/format.ts
 msgid "Embedding metadata"
-msgstr ""
+msgstr "正在嵌入元数据"
 
 #: src/components/form/advanced-options.tsx
 msgid "Removes the chosen segments. YouTube only, crowd-sourced. The video ID is sent to the SponsorBlock API."
-msgstr ""
+msgstr "移除所选片段。仅限 YouTube，数据来自社区。视频 ID 会发送到 SponsorBlock API。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sends your saved cookies with this download, so the site sees you as signed in."
-msgstr ""
+msgstr "随此下载发送已保存的 Cookie，让网站视你为已登录。"
 
 #: src/components/downloads/format.ts
 msgid "merged"
-msgstr ""
+msgstr "已合并"
 
 #. placeholder {0}: phaseLabel(phase)
 #: src/components/downloads/job-card.tsx
 msgid "{0}…"
-msgstr ""
+msgstr "{0}…"
 
 #: src/components/form/advanced-options.tsx
 msgid "Hook"
-msgstr ""
+msgstr "开场钩子"
 
 #: src/components/downloads/format.ts
 msgid "{label} · Retrying ({attempt}/{max})"
-msgstr ""
+msgstr "{label} · 正在重试（{attempt}/{max}）"
 
 #: src/components/form/advanced-options.tsx
 msgid "Preview"
-msgstr ""
+msgstr "预告"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "Close downloads"
-msgstr ""
+msgstr "关闭下载"
 
 #: src/components/header.tsx
 msgid "active"
-msgstr ""
+msgstr "进行中"
 
 #: src/components/downloads/format.ts
 msgid "{head}, {left}"
-msgstr ""
+msgstr "{head}，{left}"
 
 #: src/components/form/advanced-options.tsx
 msgid "Filler"
-msgstr ""
+msgstr "闲聊"
 
 #: src/components/form/advanced-options.tsx
 msgid "Tangents and jokes the main content doesn't need."
-msgstr ""
+msgstr "主要内容不需要的题外话和玩笑。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Thumbnail"
-msgstr ""
+msgstr "缩略图"
 
 #: src/components/downloads/format.ts
 msgid "converted"
-msgstr ""
+msgstr "已转换"
 
 #: src/components/form/advanced-options.tsx
 msgid "With YouTube Premium cookies, choose MKV for the highest-bitrate streams."
-msgstr ""
+msgstr "使用 YouTube Premium Cookie 时，选择 MKV 可获得最高码率的流。"
 
 #: src/lib/jobs-context.tsx
 msgid "Couldn't download {title}."
-msgstr ""
+msgstr "无法下载 {title}。"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/advanced-options.tsx
 msgid "Remove"
-msgstr ""
+msgstr "移除"
 
 #: src/components/form/advanced-options.tsx
 msgid "Saved {savedAt}."
-msgstr ""
+msgstr "保存于 {savedAt}。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Subtitles"
-msgstr ""
+msgstr "字幕"
 
 #: src/components/health-banner.tsx
 msgid "The server can't save the download list. Check the data folder."
-msgstr ""
+msgstr "服务器无法保存下载列表。请检查数据文件夹。"
 
 #: src/components/downloads/job-card.tsx
 msgid "{summary} · waiting for a slot"
-msgstr ""
+msgstr "{summary} · 等待空位"
 
 #: src/components/downloads/job-card.tsx
 msgid "Saving"
-msgstr ""
+msgstr "保存中"
 
 #. placeholder {0}: job.files.length
 #: src/components/downloads/job-card.tsx
 msgid "Download all {0} files of {title}"
-msgstr ""
+msgstr "全部下载：{title} 的 {0} 个文件"
 
 #: src/components/health-banner.tsx
 msgid "The server's {name} check is failing."
-msgstr ""
+msgstr "服务器的 {name} 检查未通过。"
 
 #: src/components/form/download-form.tsx
 msgid "Download to browser"
-msgstr ""
+msgstr "下载到浏览器"
 
 #: src/components/form/advanced-options.tsx
 msgid "Adds the video's chapter markers to the file, so players can jump between sections."
-msgstr ""
+msgstr "将视频的章节标记写入文件，播放器可在各段之间跳转。"
 
 #: src/lib/jobs-context.tsx
 msgid "Cleared the history."
-msgstr ""
+msgstr "已清除历史。"
 
 #: src/components/language-select.tsx
 msgid "machine-translated"
-msgstr ""
+msgstr "机器翻译"
 
 #: src/components/health-banner.tsx
 msgid "Hide"
-msgstr ""
+msgstr "隐藏"
 
 #: src/components/downloads/format.ts
 #: src/components/downloads/job-card.tsx
 msgid "Processing"
-msgstr ""
+msgstr "处理中"
 
 #: src/components/form/advanced-options.tsx
 msgid "Self-promo"
-msgstr ""
+msgstr "自我推广"
 
 #: src/components/downloads/job-card.tsx
 #: src/components/form/download-form.tsx
 msgid "Video"
-msgstr ""
+msgstr "视频"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Cookies let yt-dlp fetch videos you must sign in to see. They stay in this browser and go to the server only with jobs that use them."
-msgstr ""
+msgstr "Cookie 让 yt-dlp 能获取需要登录才能观看的视频。它们保存在此浏览器中，只随使用它们的任务发送到服务器。"
 
 #: src/components/downloads/format.ts
 msgid "Downloaded"
-msgstr ""
+msgstr "已下载"
 
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
 #: src/components/language-select.tsx
 msgid "Language"
-msgstr ""
+msgstr "语言"
 
 #: src/components/health-banner.tsx
 msgid "The server is shutting down."
-msgstr ""
+msgstr "服务器正在关闭。"
 
 #: src/components/header.tsx
 msgid "Licences"
-msgstr ""
+msgstr "许可证"
 
 #: src/components/form/download-form.tsx
 msgid "Removed the saved cookies."
-msgstr ""
+msgstr "已移除保存的 Cookie。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Writes the title, uploader, date and description into the file's tags."
-msgstr ""
+msgstr "将标题、上传者、日期和简介写入文件标签。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Paid promotions and ad reads, such as “this video is brought to you by…”."
-msgstr ""
+msgstr "付费推广和口播广告，例如“本视频由……赞助”。"
 
 #: src/components/downloads/job-card.tsx
 msgid "Download progress"
-msgstr ""
+msgstr "下载进度"
 
 #: src/components/form/advanced-options.tsx
 msgid "Interaction"
-msgstr ""
+msgstr "互动提醒"
 
 #: src/components/form/advanced-options.tsx
 #: src/components/form/download-form.tsx
 msgid "Advanced options"
-msgstr ""
+msgstr "高级选项"
 
 #: src/components/downloads/format.ts
 msgid "thumbnail embedded"
-msgstr ""
+msgstr "已嵌入缩略图"
 
 #: src/components/form/advanced-options.tsx
 msgid "Use cookies"
-msgstr ""
+msgstr "使用 Cookie"
 
 #: src/components/downloads/resize-handle.tsx
 msgid "Resize downloads panel"
-msgstr ""
+msgstr "调整下载面板大小"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{title}: {state}."
-msgstr ""
+msgstr "{title}：{state}。"
 
 #: src/components/form/cookies-dialog.tsx
 msgid "Open a private window and sign in to the site."
-msgstr ""
+msgstr "打开无痕窗口并登录该网站。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Intro animations or opening bumpers with no real content."
-msgstr ""
+msgstr "没有实际内容的片头动画或开场过场。"
 
 #: src/components/downloads/format.ts
 msgid "metadata embedded"
-msgstr ""
+msgstr "已嵌入元数据"
 
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
-msgstr ""
+msgstr "Cookie 可能已过期。请在“高级选项 > 登录”中重新导出。"
 
 #. placeholder {0}: f.name
 #: src/components/downloads/job-card.tsx
 msgid "{0}, metadata for Jellyfin"
-msgstr ""
+msgstr "{0}，Jellyfin 元数据"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"
-msgstr ""
+msgstr "默认质量"
 
 #: src/components/downloads/downloads-panel.tsx
 msgid "{running, plural, other {# running}} · {queued, plural, other {# queued}}"
-msgstr ""
+msgstr "{running, plural, other {# 个进行中}} · {queued, plural, other {# 个排队中}}"
 
 #: src/components/health-banner.tsx
 msgid "Downloads may fail."
-msgstr ""
+msgstr "下载可能会失败。"
 
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 msgid "Close"
-msgstr ""
+msgstr "关闭"
 
 #: src/components/form/advanced-options.tsx
 msgid "On"
-msgstr ""
+msgstr "开启"
 
 #: src/lib/jobs-context.tsx
 msgid "Cancelled {title}."
-msgstr ""
+msgstr "已取消 {title}。"
 
 #: src/components/health-banner.tsx
 msgid "The server isn't ready."
-msgstr ""
+msgstr "服务器尚未就绪。"
 
 #: src/components/form/advanced-options.tsx
 msgid "Sign-in"
-msgstr ""
+msgstr "登录"
 
 #: src/components/form/advanced-options.tsx
 msgid "Parts of a music video that aren't the music."
-msgstr ""
+msgstr "音乐视频中不属于音乐的部分。"
 
 #: src/lib/jobs-context.tsx
 msgid "Queued {title}."
-msgstr ""
+msgstr "{title} 已加入队列。"

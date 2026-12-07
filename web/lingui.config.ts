@@ -11,7 +11,6 @@ export default defineConfig({
     { locale: "en-XA", extend: 0.4, prepend: "[", append: "]" },
     { locale: "ar-XB", rightToLeft: true },
   ],
-  fallbackLocales: { default: sourceLocale },
   catalogs: [
     {
       path: "<rootDir>/src/locales/{locale}/messages",
