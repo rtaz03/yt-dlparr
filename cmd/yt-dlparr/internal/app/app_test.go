@@ -118,3 +118,8 @@ func TestHTTPServerTimeouts(t *testing.T) {
 	require.NotNil(t, srv.BaseContext)
 	assert.NotNil(t, srv.BaseContext(nil))
 }
+
+func TestCommitPrefersTheLinkerValue(t *testing.T) {
+	assert.Equal(t, "abc123", commitOf("abc123"))
+	assert.Equal(t, vcsRevision(), commitOf(""))
+}

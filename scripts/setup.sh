@@ -49,6 +49,7 @@ else
 fi
 
 have golangci-lint || fail "golangci-lint not found" "brew install golangci-lint, or https://golangci-lint.run/welcome/install/"
+have jq || fail "jq not found (scripts/smoke.sh needs it)" "brew install jq, or https://jqlang.org/download/"
 have shellcheck || fail "shellcheck not found" "brew install shellcheck, or https://github.com/koalaman/shellcheck#installing"
 
 if ((missing)); then

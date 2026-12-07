@@ -54,7 +54,9 @@ type Env struct {
 	LookPath    func(string) (string, error)
 	ToolVersion func(ctx context.Context, bin string, args ...string) (string, error)
 	Listen      func(ctx context.Context, address string) (net.Listener, error)
+	HTTP        httpDoer
 	Version     string
+	Commit      string
 }
 
 type multiError interface {
@@ -65,6 +67,9 @@ type multiError interface {
 func Run(ctx context.Context, e Env) int {
 	if e.Listen == nil {
 		e.Listen = listenTCP
+	}
+	if len(e.Args) == 1 && e.Args[0] == healthcheckFlag {
+		return runHealthcheck(ctx, e)
 	}
 	if len(e.Args) == 1 && (e.Args[0] == "--version" || e.Args[0] == "-version") {
 		_, _ = fmt.Fprintf(e.Stdout, "yt-dlparr %s\n", e.Version)
@@ -184,7 +189,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	handler := httpapi.New(httpapi.Deps{
 		Jobs: manager,
 		Info: httpapi.Info{
-			Version: e.Version, Commit: vcsRevision(), GoVersion: runtime.Version(),
+			Version: e.Version, Commit: commitOf(e.Commit), GoVersion: runtime.Version(),
 			YtDlp: tools.YtDlpVersion, Ffmpeg: tools.FfmpegVersion, Deno: tools.DenoVersion,
 			VideoDir: cfg.VideoDir, AudioDir: cfg.AudioDir,
 			MaxQueued: cfg.MaxQueued, MaxFilesize: cfg.MaxFilesize,
@@ -277,6 +282,13 @@ func childEnv(getenv func(string) string) []string {
 		}
 	}
 	return env
+}
+
+func commitOf(linked string) string {
+	if linked != "" {
+		return linked
+	}
+	return vcsRevision()
 }
 
 func vcsRevision() string {

@@ -1,0 +1,17 @@
+# Allowlist: the build reads only the Go module and the web app.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!web/
+**/testdata/
+**/integration/
+**/*_test.go
+web/node_modules/
+web/dist/
+web/e2e/
+web/test-results/
+web/playwright-report/
+**/.DS_Store
+web/coverage/

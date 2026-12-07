@@ -12,7 +12,10 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/config"
 )
 
-var version = "dev"
+var (
+	version = "dev"
+	commit  = ""
+)
 
 func main() {
 	os.Exit(mainCode())
@@ -29,5 +32,6 @@ func mainCode() int {
 		LookPath:    exec.LookPath,
 		ToolVersion: config.RunVersion,
 		Version:     version,
+		Commit:      commit,
 	})
 }

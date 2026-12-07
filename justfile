@@ -46,17 +46,17 @@ test-e2e:
 check:
 	scripts/check.sh
 
-# Build the container image.
-image:
-	scripts/not-yet.sh image 3
+# Build the container image for linux/amd64 and linux/arm64 as yt-dlparr:local.
+image *args:
+	scripts/image.sh {{args}}
 
-# Run the container image.
-run-image:
-	scripts/not-yet.sh run-image 3
+# Run the local image read-only on port 8080, with folders in .cache/run-image/.
+run-image *args:
+	scripts/run-image.sh {{args}}
 
-# Smoke-test the container image.
-smoke:
-	scripts/not-yet.sh smoke 3
+# Smoke-test an image read-only: health and probes; --full also downloads (network). Default image yt-dlparr:local.
+smoke *args:
+	scripts/smoke.sh {{args}}
 
 # Record the yt-dlp fixtures with the pinned yt-dlp (needs the network, ffmpeg and deno).
 record-fixtures:
