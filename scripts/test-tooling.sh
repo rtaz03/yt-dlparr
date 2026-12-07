@@ -8,6 +8,21 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# The tests below plant edits in tracked files and restore them on exit, so two
+# runs in one working tree must not overlap: the second would save the first's
+# planted edit as the original. A lock folder inside .git serialises them.
+lock="$(git rev-parse --git-path test-tooling.lock)"
+waited=0
+until mkdir "$lock" 2>/dev/null; do
+  if ((waited >= 600)); then
+    echo "test-tooling: another run has held $lock for 10 minutes; remove it if no run is active" >&2
+    exit 1
+  fi
+  ((waited == 0)) && echo "test-tooling: waiting for another run in this tree" >&2
+  sleep 1
+  waited=$((waited + 1))
+done
+
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-tooling.XXXXXX")"
 # check-private only scans files git can see, so this one lives in the repo
 # (untracked, not ignored).
@@ -28,6 +43,7 @@ cleanup() {
   cp "$tmp/go.mod" go.mod
   rm -rf "$tmp"
   rm -f "$plant" "$link" "$depguard_plant" "$promise_plant"
+  rmdir "$lock"
 }
 trap cleanup EXIT
 
