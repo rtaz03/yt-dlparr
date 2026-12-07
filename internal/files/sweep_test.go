@@ -55,7 +55,9 @@ func TestSweep(t *testing.T) {
 	symlink(t, outside, filepath.Join(audio, "link"))
 
 	owned := map[string]bool{jobB: true}
-	require.NoError(t, files.Sweep(staging, owned, video, audio, filepath.Join(base, "absent"), ""))
+	removed, err := files.Sweep(staging, owned, video, audio, filepath.Join(base, "absent"), "")
+	require.NoError(t, err)
+	assert.Equal(t, 5, removed, "two staging entries and three temp files")
 
 	for _, p := range []string{filepath.Join(staging, jobA), filepath.Join(staging, jobC)} {
 		assert.False(t, exists(t, p), "%s", p)
@@ -72,7 +74,9 @@ func TestSweep(t *testing.T) {
 }
 
 func TestSweepMissingStagingFolder(t *testing.T) {
-	require.NoError(t, files.Sweep(filepath.Join(t.TempDir(), "staging"), nil))
+	removed, err := files.Sweep(filepath.Join(t.TempDir(), "staging"), nil)
+	require.NoError(t, err)
+	assert.Zero(t, removed)
 }
 
 func TestSweepLeavesWhatIsNotAJobFolderInACustomStagingRoot(t *testing.T) {
@@ -88,7 +92,9 @@ func TestSweepLeavesWhatIsNotAJobFolderInACustomStagingRoot(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(staging, jobA, "a.mp3"), "a")
 
-	require.NoError(t, files.Sweep(staging, nil))
+	removed, err := files.Sweep(staging, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, removed)
 
 	assert.False(t, exists(t, filepath.Join(staging, jobA)))
 	for _, p := range kept {

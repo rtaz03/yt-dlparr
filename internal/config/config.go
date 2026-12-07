@@ -88,60 +88,61 @@ type setting struct {
 	usage string
 	bool  bool
 	apply func(c *Config, v string) error
+	show  func(c Config) any
 }
 
 var settings = []setting{
 	{
-		env: "YTDLPARR_PORT", def: "8080", usage: "HTTP port, on all interfaces",
+		env: "YTDLPARR_PORT", show: func(c Config) any { return c.Port }, def: "8080", usage: "HTTP port, on all interfaces",
 		apply: func(c *Config, v string) (err error) {
 			c.Port, err = parsePositive(v, 65535)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_DATA_DIR", def: "/data", usage: "folder for staging and caches",
+		env: "YTDLPARR_DATA_DIR", show: func(c Config) any { return c.DataDir }, def: "/data", usage: "folder for staging and caches",
 		apply: func(c *Config, v string) (err error) {
 			c.DataDir, err = parseDir(v, true)
 			return err
 		},
 	},
 	{
-		env: stagingDirEnv, usage: "folder yt-dlp downloads into before saving; on the save folders' mount, saves are instant hard links; empty means the data folder's staging",
+		env: stagingDirEnv, show: func(c Config) any { return c.StagingDir }, usage: "folder yt-dlp downloads into before saving; on the save folders' mount, saves are instant hard links; empty means the data folder's staging",
 		apply: func(c *Config, v string) (err error) {
 			c.StagingDir, err = parseDir(v, false)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_VIDEO_DIR", usage: "save folder for video; empty disables saving video",
+		env: "YTDLPARR_VIDEO_DIR", show: func(c Config) any { return c.VideoDir }, usage: "save folder for video; empty disables saving video",
 		apply: func(c *Config, v string) (err error) {
 			c.VideoDir, err = parseDir(v, false)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_AUDIO_DIR", usage: "save folder for audio; empty disables saving audio",
+		env: "YTDLPARR_AUDIO_DIR", show: func(c Config) any { return c.AudioDir }, usage: "save folder for audio; empty disables saving audio",
 		apply: func(c *Config, v string) (err error) {
 			c.AudioDir, err = parseDir(v, false)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_VIDEO_TEMPLATE", def: defaultTemplate, usage: "yt-dlp output template for video",
+		env: "YTDLPARR_VIDEO_TEMPLATE", show: func(c Config) any { return c.VideoTemplate }, def: defaultTemplate, usage: "yt-dlp output template for video",
 		apply: func(c *Config, v string) error {
 			c.VideoTemplate = v
 			return ValidateTemplate(v)
 		},
 	},
 	{
-		env: "YTDLPARR_AUDIO_TEMPLATE", def: defaultTemplate, usage: "yt-dlp output template for audio",
+		env: "YTDLPARR_AUDIO_TEMPLATE", show: func(c Config) any { return c.AudioTemplate }, def: defaultTemplate, usage: "yt-dlp output template for audio",
 		apply: func(c *Config, v string) error {
 			c.AudioTemplate = v
 			return ValidateTemplate(v)
 		},
 	},
 	{
-		env: "YTDLPARR_RESTRICT_FILENAMES", def: "false", bool: true, usage: "pass --restrict-filenames to yt-dlp",
+		env: "YTDLPARR_RESTRICT_FILENAMES", show: func(c Config) any { return c.RestrictFilenames }, def: "false", bool: true, usage: "pass --restrict-filenames to yt-dlp",
 		apply: func(c *Config, v string) (err error) {
 			c.RestrictFilenames, err = strconv.ParseBool(v)
 			if err != nil {
@@ -151,28 +152,28 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_MAX_CONCURRENT", def: "2", usage: "jobs running at once",
+		env: "YTDLPARR_MAX_CONCURRENT", show: func(c Config) any { return c.MaxConcurrent }, def: "2", usage: "jobs running at once",
 		apply: func(c *Config, v string) (err error) {
 			c.MaxConcurrent, err = parsePositive(v, 1000)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_ALLOWED_HOSTS", usage: "comma-separated Host values accepted, or * for any; required",
+		env: "YTDLPARR_ALLOWED_HOSTS", show: func(c Config) any { return strings.Join(c.AllowedHosts, ",") }, usage: "comma-separated Host values accepted, or * for any; required",
 		apply: func(c *Config, v string) (err error) {
 			c.AllowedHosts, err = parseAllowedHosts(v)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_MAX_QUEUED", def: "50", usage: "queued jobs before new ones are refused with 429",
+		env: "YTDLPARR_MAX_QUEUED", show: func(c Config) any { return c.MaxQueued }, def: "50", usage: "queued jobs before new ones are refused with 429",
 		apply: func(c *Config, v string) (err error) {
 			c.MaxQueued, err = parsePositive(v, 100000)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_MAX_JOBS", usage: "jobs held, finished ones included, before the oldest finished job is dropped early; empty means 10 times the max queued",
+		env: "YTDLPARR_MAX_JOBS", show: func(c Config) any { return c.MaxJobs }, usage: "jobs held, finished ones included, before the oldest finished job is dropped early; empty means 10 times the max queued",
 		apply: func(c *Config, v string) (err error) {
 			if v == "" {
 				return nil
@@ -182,14 +183,14 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_JOB_TIMEOUT", def: durationText(DefaultJobTimeout), usage: "running time after which a job is killed",
+		env: "YTDLPARR_JOB_TIMEOUT", show: func(c Config) any { return c.Timings.JobTimeout }, def: durationText(DefaultJobTimeout), usage: "running time after which a job is killed",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.JobTimeout, err = parseDuration(v)
 			return err
 		},
 	},
 	{
-		env: stallTimeoutEnv, def: durationText(DefaultStallTimeout),
+		env: stallTimeoutEnv, show: func(c Config) any { return c.Timings.StallTimeout }, def: durationText(DefaultStallTimeout),
 		usage: "time without any yt-dlp output after which a job is killed (1m to the job timeout; unset with a job timeout of 10m or less turns it off)",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.StallTimeout, err = parseDurationIn(v, minStallTimeout, 0)
@@ -197,7 +198,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_SOCKET_TIMEOUT", def: durationText(DefaultSocketTimeout),
+		env: "YTDLPARR_SOCKET_TIMEOUT", show: func(c Config) any { return c.Timings.SocketTimeout }, def: durationText(DefaultSocketTimeout),
 		usage: "passed to yt-dlp as --socket-timeout (1s to 10m)",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.SocketTimeout, err = parseDurationIn(v, minSocketTimeout, maxSocketTimeout)
@@ -205,7 +206,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_RETRIES", def: strconv.Itoa(DefaultRetries),
+		env: "YTDLPARR_RETRIES", show: func(c Config) any { return c.Timings.Retries }, def: strconv.Itoa(DefaultRetries),
 		usage: "passed to yt-dlp as --retries and --fragment-retries (0 to 100)",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.Retries, err = parseIntIn(v, 0, maxRetries)
@@ -213,14 +214,14 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_STAGING_TTL", def: durationText(DefaultStagingTTL), usage: "how long a finished job and its unsaved file stay on the server",
+		env: "YTDLPARR_STAGING_TTL", show: func(c Config) any { return c.Timings.StagingTTL }, def: durationText(DefaultStagingTTL), usage: "how long a finished job and its unsaved file stay on the server",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.StagingTTL, err = parseDuration(v)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_MIN_FREE_SPACE", def: "1GiB",
+		env: "YTDLPARR_MIN_FREE_SPACE", show: func(c Config) any { return c.MinFreeSpace }, def: "1GiB",
 		usage: "free space below which new jobs are refused with 507 (B, KB, MB, GB, TB, KiB, MiB, GiB, TiB; 0 disables)",
 		apply: func(c *Config, v string) (err error) {
 			c.MinFreeSpace, err = parseSize(v)
@@ -228,7 +229,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_MAX_FILESIZE", usage: "passed to yt-dlp as --max-filesize, such as 500M or 2G; empty sets no limit",
+		env: "YTDLPARR_MAX_FILESIZE", show: func(c Config) any { return c.MaxFilesize }, usage: "passed to yt-dlp as --max-filesize, such as 500M or 2G; empty sets no limit",
 		apply: func(c *Config, v string) error {
 			if v != "" && !maxFilesizeRE.MatchString(v) {
 				return fmt.Errorf("%q %w", v, errNotMaxFilesize)
@@ -238,7 +239,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_LIMIT_RATE", usage: "passed to yt-dlp as --limit-rate in bytes per second, such as 500K or 5M; empty sets no limit",
+		env: "YTDLPARR_LIMIT_RATE", show: func(c Config) any { return c.LimitRate }, usage: "passed to yt-dlp as --limit-rate in bytes per second, such as 500K or 5M; empty sets no limit",
 		apply: func(c *Config, v string) error {
 			if v != "" && !maxFilesizeRE.MatchString(v) {
 				return fmt.Errorf("%q %w", v, errNotMaxFilesize)
@@ -248,14 +249,14 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_PROXY", usage: "proxy for yt-dlp's traffic, passed in its environment, such as socks5://host:1080; never logged; empty uses none",
+		env: "YTDLPARR_PROXY", show: func(c Config) any { return c.Proxy }, usage: "proxy for yt-dlp's traffic, passed in its environment, such as socks5://host:1080; never logged; empty uses none",
 		apply: func(c *Config, v string) (err error) {
 			c.Proxy, err = parseProxy(v)
 			return err
 		},
 	},
 	{
-		env: "YTDLPARR_LOG_LEVEL", def: "info", usage: "log level: debug, info, warn or error; debug adds yt-dlp's output",
+		env: "YTDLPARR_LOG_LEVEL", show: func(c Config) any { return c.LogLevel }, def: "info", usage: "log level: debug, info, warn or error; debug adds yt-dlp's output",
 		apply: func(c *Config, v string) error {
 			l, ok := logLevels[strings.ToLower(strings.TrimSpace(v))]
 			if !ok {
@@ -265,6 +266,18 @@ var settings = []setting{
 			return nil
 		},
 	},
+}
+
+func settingKey(env string) string {
+	return strings.ToLower(strings.TrimPrefix(env, envPrefix))
+}
+
+func (c Config) LogValue() slog.Value {
+	attrs := make([]slog.Attr, 0, len(settings))
+	for _, s := range settings {
+		attrs = append(attrs, slog.Any(settingKey(s.env), s.show(c))) //nolint:sloglint // keys come from the fixed settings table
+	}
+	return slog.GroupValue(attrs...)
 }
 
 var maxFilesizeRE = regexp.MustCompile(`^\d+[KMG]?$`)
@@ -380,7 +393,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if c.StagingDir == "" {
 		c.StagingDir = filepath.Join(c.DataDir, stagingFolder)
 	}
-	if err := c.applyMaxJobs(); err != nil {
+	if err := applyMaxJobs(&c); err != nil {
 		return Config{}, err
 	}
 	if !stallSet && c.Timings.JobTimeout <= c.Timings.StallTimeout {
@@ -398,7 +411,7 @@ const (
 	jobsPerQueuedSlot = 10
 )
 
-func (c *Config) applyMaxJobs() error {
+func applyMaxJobs(c *Config) error {
 	floor := c.MaxQueued + c.MaxConcurrent
 	if c.MaxJobs == 0 {
 		c.MaxJobs = max(jobsPerQueuedSlot*c.MaxQueued, floor)

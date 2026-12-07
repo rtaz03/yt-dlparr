@@ -22,17 +22,9 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/httpapi"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 	"github.com/rtaz03/yt-dlparr/web"
-)
-
-const (
-	logKeyErr     = "err"
-	logKeySetting = "setting"
-	logKeyAddr    = "addr"
-	logKeyVersion = "version"
-	logKeyLines   = "lines"
-	logKeyCopy    = "copy"
 )
 
 var errSweep = errors.New("startup sweep failed")
@@ -68,6 +60,8 @@ func Run(ctx context.Context, e Env) int {
 	if e.DeviceID == nil {
 		e.DeviceID = files.DeviceID
 	}
+	root := slog.New(logattr.ContextHandler{Handler: e.Log.Handler()})
+	e.Log = withComponent(root, componentApp)
 	if isHealthcheck(e.Args) {
 		return runHealthcheck(ctx, e)
 	}
@@ -83,7 +77,7 @@ func Run(ctx context.Context, e Env) int {
 	}
 	if err != nil {
 		for _, err := range each(err) {
-			e.Log.ErrorContext(ctx, "invalid setting", slog.Any(logKeyErr, err))
+			e.Log.ErrorContext(ctx, "invalid setting", slog.Any(logattr.Err, err))
 		}
 		return 2
 	}
@@ -93,22 +87,38 @@ func Run(ctx context.Context, e Env) int {
 	tools, err := config.Check(ctx, cfg, e.LookPath, e.ToolVersion)
 	if err != nil {
 		for _, err := range each(err) {
-			e.Log.ErrorContext(ctx, "startup check failed", slog.Any(logKeyErr, err))
+			e.Log.ErrorContext(ctx, "startup check failed", slog.Any(logattr.Err, err))
 		}
 		return 1
 	}
+	e.Log.InfoContext(ctx, "starting",
+		slog.String(logattr.Version, e.Version), slog.String(logattr.Commit, commitOf(e.Commit)), slog.String(logattr.GoVersion, runtime.Version()),
+		slog.String(logattr.YtDlpVersion, tools.YtDlpVersion), slog.String(logattr.FfmpegVersion, tools.FfmpegVersion),
+		slog.String(logattr.DenoVersion, tools.DenoVersion), slog.Any(logattr.Config, cfg))
 	warnSplitMounts(ctx, e.Log, cfg, e.DeviceID)
 	store, err := openStore(ctx, e.Log, cfg)
 	if err != nil {
-		e.Log.ErrorContext(ctx, "job store failed", slog.Any(logKeyErr, err))
+		e.Log.ErrorContext(ctx, "job store failed", slog.Any(logattr.Err, err))
 		return 1
 	}
-	code := serve(ctx, e, cfg, tools, store)
-	if err := store.Close(); err != nil {
-		e.Log.ErrorContext(ctx, "job store did not close cleanly", slog.Any(logKeyErr, err))
+	code, shutdownCtx := serve(ctx, e, root, cfg, tools, store)
+	if err := shutdownStep(shutdownCtx, e.Log, "store", store.Close); err != nil {
 		code = 1
 	}
+	e.Log.InfoContext(shutdownCtx, "stopped", slog.Int(logattr.ExitCode, code))
 	return code
+}
+
+func shutdownStep(ctx context.Context, log *slog.Logger, step string, run func() error) error {
+	began := time.Now()
+	err := run()
+	attrs := []any{slog.String(logattr.Step, step), slog.Int64(logattr.DurationMS, time.Since(began).Milliseconds())}
+	if err != nil {
+		log.ErrorContext(ctx, "shutdown step cut short", append(attrs, slog.Any(logattr.Err, err))...)
+		return err
+	}
+	log.InfoContext(ctx, "shutdown step", attrs...)
+	return nil
 }
 
 func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobstore.JSONL, error) {
@@ -117,7 +127,7 @@ func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobst
 		return nil, err
 	}
 	if report := store.LoadReport(); len(report.SkippedLines) > 0 {
-		log.WarnContext(ctx, "job store lines skipped", slog.Any(logKeyLines, report.SkippedLines), slog.String(logKeyCopy, report.CorruptCopy))
+		log.WarnContext(ctx, "job store lines skipped", slog.Any(logattr.Lines, report.SkippedLines), slog.String(logattr.CorruptCopy, report.CorruptCopy))
 	}
 	recs, err := store.List(ctx)
 	if err != nil {
@@ -131,15 +141,17 @@ func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobst
 	if err := jarFor(cfg).Sweep(); err != nil {
 		errs = append(errs, err)
 	}
-	if err := files.Sweep(cfg.StagingDir, owned, cfg.VideoDir, cfg.AudioDir); err != nil {
+	removed, err := files.Sweep(cfg.StagingDir, owned, cfg.VideoDir, cfg.AudioDir)
+	if err != nil {
 		errs = append(errs, each(err)...)
 	}
 	if len(errs) > 0 {
 		for _, err := range errs {
-			log.ErrorContext(ctx, "startup sweep failed", slog.Any(logKeyErr, err))
+			log.ErrorContext(ctx, "startup sweep failed", slog.Any(logattr.Err, err))
 		}
 		return nil, errors.Join(errSweep, store.Close())
 	}
+	log.InfoContext(ctx, "startup sweep", slog.Int(logattr.Removed, removed))
 	return store, nil
 }
 
@@ -147,12 +159,12 @@ func jarFor(cfg config.Config) cookies.Jar {
 	return cookies.Jar{Dir: filepath.Join(cfg.DataDir, "cookies")}
 }
 
-func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, store *jobstore.JSONL) int {
+func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, tools config.Tools, store *jobstore.JSONL) (int, context.Context) {
 	var started, stopping atomic.Bool
 	staging := cfg.StagingDir
 	t := cfg.Timings
 	manager, err := jobs.New(ctx, jobs.Deps{
-		Runner:            runner(tools.YtDlp, childEnv(e.Getenv), cfg, e.Log),
+		Runner:            runner(tools.YtDlp, childEnv(e.Getenv), cfg, withComponent(root, componentYtdlp)),
 		Stager:            files.Staging{Root: staging},
 		Publisher:         files.Publisher{DataDir: cfg.DataDir},
 		Store:             store,
@@ -181,11 +193,11 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		CrashAttempts:     t.CrashAttempts,
 		Now:               time.Now,
 		NewID:             newUUID,
-		Logger:            e.Log,
+		Logger:            withComponent(root, componentJobs),
 	})
 	if err != nil {
-		e.Log.ErrorContext(ctx, "job recovery failed", slog.Any(logKeyErr, err))
-		return 1
+		e.Log.ErrorContext(ctx, "job recovery failed", slog.Any(logattr.Err, err))
+		return 1, ctx
 	}
 	folders := &folderCheck{
 		folders: []folder{
@@ -199,6 +211,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		every: t.FolderCheck,
 		log:   e.Log,
 	}
+	httpLog := withComponent(root, componentHTTP)
 	handler := httpapi.New(httpapi.Deps{
 		Jobs: manager,
 		Info: httpapi.Info{
@@ -214,12 +227,12 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		FileRoots:    []string{cfg.VideoDir, cfg.AudioDir},
 		DataDir:      cfg.DataDir,
 		Ready: httpapi.ReadyChecks{
-			{Name: "startup", Check: func(context.Context) error { return unless(started.Load(), errStarting) }},
-			{Name: "shutdown", Check: func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }},
-			{Name: "folders", Check: folders.check},
-			{Name: "job-store", Check: store.CheckWrites},
+			{Name: "startup", Check: watchReady("startup", func(context.Context) error { return unless(started.Load(), errStarting) }, e.Log)},
+			{Name: "shutdown", Check: watchReady("shutdown", func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }, e.Log)},
+			{Name: "folders", Check: watchReady("folders", folders.check, e.Log)},
+			{Name: "job-store", Check: watchReady("job-store", store.CheckWrites, e.Log)},
 		},
-		Logger:     e.Log,
+		Logger:     httpLog,
 		Now:        time.Now,
 		NewNonce:   newNonce,
 		NewID:      newUUID,
@@ -229,44 +242,42 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		FileWriteWindow: t.WriteTimeout,
 	})
 
-	srv := newHTTPServer(ctx, handler, e.Log, t)
+	srv := newHTTPServer(ctx, handler, httpLog, t)
 	ln, err := e.Listen(ctx, ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
-		e.Log.ErrorContext(ctx, "listen failed", slog.Any(logKeyErr, err))
+		e.Log.ErrorContext(ctx, "listen failed", slog.Any(logattr.Err, err))
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), t.Shutdown)
 		defer cancel()
-		if err := manager.Shutdown(shutdownCtx); err != nil {
-			e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
-		}
-		return 1
+		_ = shutdownStep(shutdownCtx, e.Log, "jobs", func() error { return manager.Shutdown(shutdownCtx) })
+		return 1, context.WithoutCancel(ctx)
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	started.Store(true)
-	e.Log.InfoContext(ctx, "listening", slog.String(logKeyAddr, ln.Addr().String()), slog.String(logKeyVersion, e.Version))
+	e.Log.InfoContext(ctx, "listening", slog.String(logattr.Addr, ln.Addr().String()))
 
 	code := 0
 	select {
 	case <-ctx.Done():
 		e.Log.InfoContext(ctx, "shutting down")
 	case err := <-served:
-		e.Log.ErrorContext(ctx, "server stopped", slog.Any(logKeyErr, err))
+		e.Log.ErrorContext(ctx, "server stopped", slog.Any(logattr.Err, err))
 		code = 1
 	}
-	stopping.Store(true)
 
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), t.Shutdown)
 	defer cancel()
-	if err := manager.Shutdown(shutdownCtx); err != nil {
-		e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
+	_ = shutdownStep(shutdownCtx, e.Log, "readiness", func() error {
+		stopping.Store(true)
+		return nil
+	})
+	if shutdownStep(shutdownCtx, e.Log, "jobs", func() error { return manager.Shutdown(shutdownCtx) }) != nil {
 		code = 1
 	}
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		e.Log.ErrorContext(shutdownCtx, "http server did not stop in time", slog.Any(logKeyErr, err))
+	if shutdownStep(shutdownCtx, e.Log, "http", func() error { return srv.Shutdown(shutdownCtx) }) != nil {
 		code = 1
 	}
-	e.Log.InfoContext(shutdownCtx, "stopped")
-	return code
+	return code, context.WithoutCancel(shutdownCtx)
 }
 
 func listenTCP(ctx context.Context, address string) (net.Listener, error) {

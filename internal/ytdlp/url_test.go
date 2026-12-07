@@ -93,3 +93,21 @@ func TestURLWithCredentialsSaysWhy(t *testing.T) {
 	_, err := ValidateURL("https://alice:hunter2@cdn.example/v.mp4")
 	require.EqualError(t, err, "Remove the user name and password from the URL.")
 }
+
+func TestRedactURLHidesTheQuery(t *testing.T) {
+	redactions := map[string]string{
+		"https://example.com/v?q=PLANTED&x=1#t=10": "https://example.com/v?<redacted>",
+		"https://example.com/v":                    "https://example.com/v",
+		"https://example.com/v#frag":               "https://example.com/v",
+		"not a url\x7f":                            "<redacted>",
+	}
+	for raw, want := range redactions {
+		require.Equal(t, want, RedactURL(raw), raw)
+	}
+}
+
+func TestURLHost(t *testing.T) {
+	require.Equal(t, "www.youtube.com", URLHost("https://www.youtube.com/watch?v=x&token=SECRET"))
+	require.Equal(t, "example.com", URLHost("https://EXAMPLE.com:8443/v"))
+	require.Empty(t, URLHost("not a url\x7f"))
+}

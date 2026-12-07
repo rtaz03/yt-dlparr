@@ -1,0 +1,126 @@
+package integration_test
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
+)
+
+func TestStartupAndShutdownAreLogged(t *testing.T) {
+	in := start(t, newFolders(t), nil)
+	in.shutdown(t)
+
+	starting := in.logs.Find("starting")
+	require.Len(t, starting, 1, in.logs.String())
+	a := starting[0].Attrs
+	assert.Equal(t, "app", a[logattr.Component])
+	assert.Equal(t, "test", a[logattr.Version])
+	assert.Equal(t, runtime.Version(), a[logattr.GoVersion])
+	for _, k := range []string{logattr.Commit, logattr.YtDlpVersion, logattr.FfmpegVersion, logattr.DenoVersion} {
+		assert.Contains(t, a, k)
+	}
+	assert.Equal(t, "1.0", a[logattr.YtDlpVersion])
+	assert.Equal(t, "8080", a["config.port"])
+
+	assert.Len(t, in.logs.Find("listening"), 1)
+	assert.Equal(t, "0", in.logs.Find("startup sweep")[0].Attrs[logattr.Removed])
+
+	var steps []string
+	for _, r := range in.logs.Find("shutdown step") {
+		steps = append(steps, r.Attrs[logattr.Step])
+		assert.Contains(t, r.Attrs, logattr.DurationMS)
+	}
+	assert.Equal(t, []string{"readiness", "jobs", "http", "store"}, steps)
+	stopped := in.logs.Find("stopped")
+	require.Len(t, stopped, 1)
+	assert.Equal(t, "0", stopped[0].Attrs[logattr.ExitCode])
+	assert.Empty(t, in.logs.Find("shutdown step cut short"))
+}
+
+func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
+	const (
+		cookieSecret = "SENTINEL-cookie-value-2b7c"
+		proxySecret  = "SENTINEL-proxy-pw-0d4e"
+		urlPlant     = "SENTINEL-url-token-93fa"
+	)
+	f := newFolders(t)
+	in := start(t, f, map[string]string{
+		"YTDLPARR_LOG_LEVEL": "debug",
+		"YTDLPARR_PROXY":     "http://user:" + proxySecret + "@proxy.invalid:3128",
+	})
+	cookies := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + cookieSecret + "\n"
+	body, err := json.Marshal(map[string]any{
+		"url":     "https://fixtures.invalid/cookies-warning?token=" + urlPlant,
+		"options": map[string]any{"audioOnly": true, "saveToServer": false, "useCookies": true},
+		"cookies": cookies,
+	})
+	require.NoError(t, err)
+	r, err := in.do(t, http.MethodPost, "/api/jobs", string(body))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, r.status, string(r.body))
+	var j job
+	require.NoError(t, json.Unmarshal(r.body, &j))
+	in.waitState(t, j.ID, "failed")
+	in.shutdown(t)
+
+	logs := in.logs.String()
+	require.NotEmpty(t, in.logs.Find("yt-dlp argv"), "debug lines were captured")
+	require.NotEmpty(t, in.logs.Find("yt-dlp output"))
+	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, filepath.Join(f.data, "cookies")} {
+		assert.NotContains(t, logs, secret)
+	}
+	created := in.logs.Find("job created")
+	require.Len(t, created, 1)
+	assert.Equal(t, "fixtures.invalid", created[0].Attrs[logattr.URLHost])
+	assert.Equal(t, "https://fixtures.invalid/cookies-warning?<redacted>", created[0].Attrs[logattr.URL])
+}
+
+func TestRequestIDRoundTripsIntoTheProblemAndTheJobsLines(t *testing.T) {
+	in := start(t, newFolders(t), nil)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, in.url+"/api/jobs",
+		strings.NewReader(`{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true, "saveToServer": false}}`))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	var j job
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&j))
+	require.NoError(t, resp.Body.Close())
+	id := resp.Header.Get("X-Request-ID")
+	require.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, id)
+	in.waitState(t, j.ID, "completed")
+
+	for _, msg := range []string{"job created", "job started", "job completed"} {
+		recs := in.logs.FindWith(msg, logattr.JobID, j.ID)
+		require.Len(t, recs, 1, msg)
+		assert.Equal(t, id, recs[0].Attrs[logattr.RequestID], msg)
+	}
+	access := in.logs.FindWith("request", logattr.RequestID, id)
+	require.Len(t, access, 1)
+	assert.Equal(t, "POST /api/jobs", access[0].Attrs[logattr.Route])
+	assert.Equal(t, slog.LevelInfo, access[0].Level)
+
+	req, err = http.NewRequestWithContext(t.Context(), http.MethodGet, in.url+"/api/jobs/00000000-0000-4000-8000-00000000abcd", nil)
+	require.NoError(t, err)
+	resp, err = http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	var p struct {
+		RequestID string `json:"requestId"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&p))
+	require.NoError(t, resp.Body.Close())
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Equal(t, resp.Header.Get("X-Request-ID"), p.RequestID)
+	assert.NotEmpty(t, p.RequestID)
+	in.shutdown(t)
+}

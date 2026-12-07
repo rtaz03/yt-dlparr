@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
@@ -50,7 +52,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	if useCookies && m.d.Cookies != nil {
 		p, err := m.d.Cookies.Path(id)
 		if err != nil {
-			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 			m.fail(id, ErrorCodeStorage, string(errStorage))
 			return
 		}
@@ -59,7 +61,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 		m.fail(id, ErrorCodeStorage, string(errStorage))
 		return
 	}
@@ -116,14 +118,14 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{home: stagingPlaceholder, dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
 		m.removeStaging(id)
 		if res.Err != nil {
-			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
+			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logattr.JobID, id), slog.Int(logattr.ExitCode, res.ExitCode), slog.Any(logattr.Err, res.Err))
 		}
-		m.fail(id, ErrorCodeYtdlp, msg)
+		m.fail(id, ErrorCodeYtdlp, msg, slog.Int(logattr.ExitCode, res.ExitCode))
 		return
 	}
 
-	f, code, msg, cancelled := m.collect(id, rec, dir, home, res.Files[0])
-	if cancelled || !m.settle(id, f, code, msg) {
+	out := m.collect(id, rec, dir, home, res.Files[0])
+	if out.cancelled || !m.settle(id, out) {
 		m.removeStaging(id)
 		m.finish(id, StateCancelled, "", "")
 	}
@@ -136,6 +138,7 @@ func (m *Manager) timeout(e *entry) {
 		return
 	}
 	e.timedOut = true
+	m.log.WarnContext(m.ctx, "job timed out", m.jobAttrs(e)...)
 	if e.cancelRun != nil {
 		e.cancelRun()
 	}
@@ -148,48 +151,70 @@ func (m *Manager) stalled(e *entry) {
 		return
 	}
 	e.stalled = true
+	m.log.WarnContext(m.ctx, "job stalled", m.jobAttrs(e)...)
 	if e.cancelRun != nil {
 		e.cancelRun()
 	}
 }
 
-func (m *Manager) collect(id string, rec Record, dir, home, staged string) (File, ErrorCode, ytdlp.UserError, bool) {
+type outcome struct {
+	file      File
+	code      ErrorCode
+	msg       ytdlp.UserError
+	cancelled bool
+	publish   string
+}
+
+func failed(code ErrorCode, msg ytdlp.UserError) outcome {
+	return outcome{code: code, msg: msg}
+}
+
+func (m *Manager) collect(id string, rec Record, dir, home, staged string) outcome {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeStorage, errStorage, false
+		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		return failed(ErrorCodeStorage, errStorage)
 	}
 	p, err := files.Contained(home, staged)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "reported file outside its folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.log.ErrorContext(m.ctx, "reported file outside its folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 		m.removeStray(id, dir, staged)
-		return File{}, ErrorCodeYtdlp, errOutsideStage, false
+		return failed(ErrorCodeYtdlp, errOutsideStage)
 	}
 	rel, err := filepath.Rel(realDir, p)
 	info, statErr := os.Lstat(p)
 	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
-		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, errors.Join(err, statErr)))
-		return File{}, ErrorCodeYtdlp, errFileMissing, false
+		m.log.ErrorContext(m.ctx, "reported file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, errors.Join(err, statErr)))
+		return failed(ErrorCodeYtdlp, errFileMissing)
 	}
 
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
-		return File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}, "", "", false
+		f := File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}
+		return outcome{file: f, publish: publishNone}
 	}
 	if !m.enterSaving(id) {
-		return File{}, "", "", true
+		return outcome{cancelled: true}
 	}
-	saved, err := m.d.Publisher.Publish(m.ctx, staged, home, m.saveDir(rec.Kind), func(copied, total int64) { m.saved(id, copied, total) })
+	var copied atomic.Bool
+	saved, err := m.d.Publisher.Publish(m.ctx, staged, home, m.saveDir(rec.Kind), func(done, total int64) {
+		copied.Store(true)
+		m.saved(id, done, total)
+	})
 	if err != nil && m.ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeInterrupted, errSaveShutdown, false
+		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		return failed(ErrorCodeInterrupted, errSaveShutdown)
 	}
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "publish", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
-		return File{}, ErrorCodeStorage, errStorage, false
+		m.log.ErrorContext(m.ctx, "publish", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		return failed(ErrorCodeStorage, errStorage)
 	}
 	m.removeStaging(id)
 	saved = filepath.ToSlash(saved)
-	return File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, "", "", false
+	mode := publishLink
+	if copied.Load() {
+		mode = publishCopy
+	}
+	return outcome{file: File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, publish: mode}
 }
 
 func (m *Manager) enterSaving(id string) bool {
@@ -215,6 +240,7 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 	case ytdlp.ProgressEvent:
 		m.showProgressLocked(e, e.tracker.Update(ev))
 	case ytdlp.RetryEvent:
+		m.log.DebugContext(m.ctx, "job retry", m.jobAttrs(e, slog.Int(logattr.Attempt, ev.Attempt), slog.Int(logattr.MaxAttempts, ev.Max))...)
 		m.showProgressLocked(e, e.tracker.Retry(ev))
 	case ytdlp.Meta:
 		if e.rec.Meta.IsZero() && !ev.IsZero() {
@@ -253,6 +279,9 @@ func (m *Manager) saved(id string, copied, total int64) {
 func (m *Manager) showProgressLocked(e *entry, p ytdlp.Progress) {
 	p.JobID = e.rec.ID
 	stepChanged := e.progress == nil || e.progress.Step != p.Step
+	if stepChanged && p.Step != "" {
+		m.log.DebugContext(m.ctx, "job step", m.jobAttrs(e, slog.String(logattr.Step, string(p.Step)))...)
+	}
 	e.progress = &p
 	m.setPhaseLocked(e, Phase(p.Phase))
 	now := m.d.Now()
@@ -268,13 +297,14 @@ func (m *Manager) setPhaseLocked(e *entry, p Phase) {
 		return
 	}
 	e.rec.Phase = new(p)
+	m.log.InfoContext(m.ctx, "job phase", m.jobAttrs(e, slog.String(logattr.Phase, string(p)))...)
 	if e.progress != nil {
 		e.progress.Phase = string(p)
 	}
 	m.putLocked(e)
 }
 
-func (m *Manager) settle(id string, f File, code ErrorCode, msg ytdlp.UserError) bool {
+func (m *Manager) settle(id string, out outcome) bool {
 	m.mu.Lock()
 	defer m.unlock(m.ctx)
 	e := m.jobs[id]
@@ -282,27 +312,29 @@ func (m *Manager) settle(id string, f File, code ErrorCode, msg ytdlp.UserError)
 	if e.cancelAsked && !saving {
 		return false
 	}
-	if msg != "" {
-		m.finishLocked(e, StateFailed, code, string(msg))
+	if out.msg != "" {
+		m.finishLocked(e, StateFailed, out.code, string(out.msg))
 		return true
 	}
+	f := out.file
 	f.ID = m.d.NewID()
 	e.rec.Files = []File{f}
+	e.publish = out.publish
 	m.finishLocked(e, StateCompleted, "", "")
 	return true
 }
 
-func (m *Manager) fail(id string, code ErrorCode, msg string) {
-	m.finish(id, StateFailed, code, msg)
+func (m *Manager) fail(id string, code ErrorCode, msg string, attrs ...any) {
+	m.finish(id, StateFailed, code, msg, attrs...)
 }
 
-func (m *Manager) finish(id string, s State, code ErrorCode, msg string) {
+func (m *Manager) finish(id string, s State, code ErrorCode, msg string, attrs ...any) {
 	m.mu.Lock()
 	defer m.unlock(m.ctx)
-	m.finishLocked(m.jobs[id], s, code, msg)
+	m.finishLocked(m.jobs[id], s, code, msg, attrs...)
 }
 
-func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
+func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string, attrs ...any) {
 	now := m.d.Now()
 	expires := now.Add(m.d.StagingTTL)
 	e.rec.State = s
@@ -312,7 +344,26 @@ func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
 	e.rec.FinishedAt = &now
 	e.rec.ExpiresAt = &expires
 	e.progress = nil
+	m.logFinished(e, attrs...)
 	m.putLocked(e)
+}
+
+func (m *Manager) logFinished(e *entry, attrs ...any) {
+	took := slog.Int64(logattr.DurationMS, elapsedMS(e.rec.StartedAt, *e.rec.FinishedAt))
+	switch e.rec.State {
+	case StateCompleted:
+		var size int64
+		for _, f := range e.rec.Files {
+			size += f.Size
+		}
+		done := []any{took, slog.Int64(logattr.Bytes, size), slog.Int(logattr.Files, len(e.rec.Files)), slog.String(logattr.Publish, e.publish)}
+		m.log.InfoContext(m.ctx, "job completed", m.jobAttrs(e, append(done, attrs...)...)...)
+	case StateFailed:
+		m.log.WarnContext(m.ctx, "job failed", m.jobAttrs(e, append([]any{took, slog.String(logattr.ErrorCode, string(e.rec.ErrorCode))}, attrs...)...)...)
+	case StateCancelled:
+		m.log.InfoContext(m.ctx, "job cancelled", m.jobAttrs(e, append([]any{took}, attrs...)...)...)
+	case StateQueued, StateRunning:
+	}
 }
 
 func (m *Manager) requeue(id string) {
@@ -324,13 +375,16 @@ func (m *Manager) requeue(id string) {
 	e.rec.StartedAt = nil
 	e.progress = nil
 	e.cancelRun = nil
+	m.log.InfoContext(m.ctx, "job requeued", m.jobAttrs(e)...)
 	m.putLocked(e)
 }
 
 func (m *Manager) removeStray(id, dir, staged string) {
 	if _, err := files.Contained(dir, staged); err != nil {
 		if err := m.d.Stager.RemoveStray(staged); err != nil {
-			m.log.ErrorContext(m.ctx, "remove stray file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+			m.log.ErrorContext(m.ctx, "remove stray file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		} else {
+			m.log.WarnContext(m.ctx, "stray file removed", slog.String(logattr.JobID, id))
 		}
 	}
 	m.removeStaging(id)
@@ -338,7 +392,7 @@ func (m *Manager) removeStray(id, dir, staged string) {
 
 func (m *Manager) removeStaging(id string) {
 	if err := m.d.Stager.Remove(id); err != nil {
-		m.log.ErrorContext(m.ctx, "remove staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.log.ErrorContext(m.ctx, "remove staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 	}
 }
 

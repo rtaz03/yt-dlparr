@@ -27,10 +27,14 @@ const (
 
 	cookieWarningPrefix = "WARNING: skipping cookie file entry"
 
+	cookiesPlaceholder = "<cookies>"
+	cookiesFlag        = "--cookies="
+	endOfFlags         = "--"
+
 	logKeyPID  = "pid"
 	logKeyLine = "line"
 	logKeyArgv = "argv"
-	logKeyJob  = "job"
+	logKeyJob  = "job_id"
 )
 
 type jobIDKey struct{}
@@ -70,6 +74,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	}
 	grace := r.KillGrace
 	hide := redactor(r.Proxy)
+	forLog := logRedactor(argv)
 
 	outR, outW, err := os.Pipe()
 	if err != nil {
@@ -97,7 +102,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	}
 	pgid := cmd.Process.Pid
 	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, argv))...)
+		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, loggedArgv(argv, forLog)))...)
 	}
 
 	lines := make(chan string, 64)
@@ -162,7 +167,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			}
 			ev, tagged := ParseLine(line)
 			if !tagged {
-				ev = r.untagged(ctx, pgid, hide(strings.TrimSuffix(line, "\r")), ring, &res)
+				ev = r.untagged(ctx, pgid, hide(strings.TrimSuffix(line, "\r")), forLog, ring, &res)
 			}
 			if fe, ok := ev.(FileEvent); ok {
 				res.Files = append(res.Files, fe.Path)
@@ -199,12 +204,12 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	return res
 }
 
-func (r Runner) untagged(ctx context.Context, pid int, line string, ring *ring, res *Result) Event {
+func (r Runner) untagged(ctx context.Context, pid int, line string, forLog *strings.Replacer, ring *ring, res *Result) Event {
 	if strings.HasPrefix(line, cookieWarningPrefix) {
 		return OutputEvent{}
 	}
 	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))...)
+		r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pid), slog.String(logKeyLine, forLog.Replace(line)))...)
 	}
 	if IsLiveSkip(line) {
 		res.LiveSkipped = true
@@ -257,6 +262,42 @@ func redactor(secret string) func(string) string {
 	}
 	replacer := strings.NewReplacer(pairs...)
 	return replacer.Replace
+}
+
+func logRedactor(argv []string) *strings.Replacer {
+	var pairs []string
+	for i, a := range argv {
+		if p, ok := strings.CutPrefix(a, cookiesFlag); ok && p != "" {
+			pairs = append(pairs, p, cookiesPlaceholder)
+		}
+		if a != endOfFlags || i+1 >= len(argv) {
+			continue
+		}
+		u, err := url.Parse(argv[i+1])
+		if err != nil || u.RawQuery == "" {
+			continue
+		}
+		pairs = append(pairs, u.RawQuery, redacted)
+		if q, err := url.QueryUnescape(u.RawQuery); err == nil && q != u.RawQuery {
+			pairs = append(pairs, q, redacted)
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}
+
+func loggedArgv(argv []string, forLog *strings.Replacer) []string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		switch {
+		case strings.HasPrefix(a, cookiesFlag):
+			out[i] = cookiesFlag + cookiesPlaceholder
+		case i > 0 && argv[i-1] == endOfFlags:
+			out[i] = RedactURL(a)
+		default:
+			out[i] = forLog.Replace(a)
+		}
+	}
+	return out
 }
 
 func readLines(f *os.File, out chan<- string) {

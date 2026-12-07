@@ -9,53 +9,60 @@ import (
 
 const tempPattern = ".*" + tempSuffix
 
-func Sweep(stagingDir string, owned map[string]bool, saveDirs ...string) error {
+func Sweep(stagingDir string, owned map[string]bool, saveDirs ...string) (int, error) {
 	var errs []error
-	if err := sweepStaging(stagingDir, owned); err != nil {
+	removed, err := sweepStaging(stagingDir, owned)
+	if err != nil {
 		errs = append(errs, err)
 	}
 	for _, dir := range saveDirs {
 		if dir == "" {
 			continue
 		}
-		if err := sweepTemp(dir); err != nil {
+		n, err := sweepTemp(dir)
+		removed += n
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
-func sweepStaging(root string, owned map[string]bool) error {
+func sweepStaging(root string, owned map[string]bool) (int, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var errs []error
+	removed := 0
 	for _, e := range entries {
 		if !jobIDName(e.Name()) || e.IsDir() && owned[e.Name()] {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		removed++
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
-func sweepTemp(dir string) error {
+func sweepTemp(dir string) (int, error) {
 	root, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = root.Close() }()
 
 	var errs []error
+	removed := 0
 	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, err)
@@ -69,7 +76,10 @@ func sweepTemp(dir string) error {
 			return err
 		}
 		if ok {
-			if err := root.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			switch err := root.Remove(path); {
+			case err == nil:
+				removed++
+			case !errors.Is(err, fs.ErrNotExist):
 				errs = append(errs, err)
 			}
 		}
@@ -78,7 +88,7 @@ func sweepTemp(dir string) error {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
 func isTempName(name string) (bool, error) {

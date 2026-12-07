@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/config"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
 const (
@@ -43,7 +44,7 @@ func runHealthcheck(ctx context.Context, e Env) int {
 		err = healthcheck(ctx, client, port, config.DefaultHealthcheck)
 	}
 	if err != nil {
-		e.Log.ErrorContext(ctx, "unhealthy", slog.Any(logKeyErr, err))
+		e.Log.ErrorContext(ctx, "unhealthy", slog.Any(logattr.Err, err))
 		return 1
 	}
 	return 0

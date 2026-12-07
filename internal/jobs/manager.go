@@ -13,10 +13,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/cookies"
 	"github.com/rtaz03/yt-dlparr/internal/files"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
@@ -82,6 +84,8 @@ type Deps struct {
 
 type entry struct {
 	rec          Record
+	requestID    string
+	publish      string
 	progress     *ytdlp.Progress
 	tracker      ytdlp.ProgressTracker
 	lastProgress time.Time
@@ -116,6 +120,9 @@ type Manager struct {
 	running int
 	pending []write
 	closed  bool
+
+	loggedQueue, loggedRunning int
+	storeFailing               atomic.Bool
 }
 
 func New(ctx context.Context, d Deps) (*Manager, error) {
@@ -148,7 +155,7 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	m := &Manager{d: d, log: log, ctx: ctx, cancel: cancel, jobs: map[string]*entry{}}
+	m := &Manager{d: d, log: log, ctx: ctx, cancel: cancel, jobs: map[string]*entry{}, loggedQueue: -1, loggedRunning: -1}
 	if err := m.recover(ctx); err != nil {
 		cancel()
 		return nil, err
@@ -187,7 +194,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 	if err != nil {
 		return Job{}, err
 	}
-	if err := m.checkFreeSpace(o); err != nil {
+	if err := m.checkFreeSpace(ctx, o); err != nil {
 		return Job{}, err
 	}
 	id := m.d.NewID()
@@ -217,14 +224,16 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 		State:     StateQueued,
 		CreatedAt: m.d.Now(),
 		Files:     []File{},
-	}}
+	}, requestID: logattr.RequestIDFrom(ctx)}
 	m.jobs[e.rec.ID] = e
+	m.logCreated(e)
 	m.putLocked(e)
 	job := e.job()
 	m.queue = append(m.queue, e.rec.ID)
 	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
 	m.unlock(ctx)
 	if didEvict {
+		m.log.InfoContext(ctx, "job evicted", slog.String(logattr.JobID, evicted.ID))
 		m.removeStaging(evicted.ID)
 		m.removeCookies(evicted.ID, evicted.Options.UseCookies)
 	}
@@ -300,24 +309,32 @@ func finishedAt(r Record) time.Time {
 	return r.CreatedAt
 }
 
-func (m *Manager) checkFreeSpace(o ytdlp.Options) error {
+func (m *Manager) checkFreeSpace(ctx context.Context, o ytdlp.Options) error {
 	if m.d.FreeSpace == nil {
 		return nil
 	}
-	dirs := []string{m.d.DataDir, m.d.StagingDir}
+	dirs := [][2]string{{"YTDLPARR_DATA_DIR", m.d.DataDir}, {"YTDLPARR_STAGING_DIR", m.d.StagingDir}}
 	if o.SaveToServer != nil && *o.SaveToServer {
-		dirs = append(dirs, m.saveDir(o.Kind()))
+		dirs = append(dirs, [2]string{saveSetting(o.Kind()), m.saveDir(o.Kind())})
 	}
 	for _, dir := range dirs {
-		free, err := m.d.FreeSpace(dir)
+		free, err := m.d.FreeSpace(dir[1])
 		if err != nil {
 			return fmt.Errorf("check free space: %w", err)
 		}
 		if free < m.d.MinFreeSpace {
+			m.log.WarnContext(ctx, "free space below minimum", slog.String(logattr.Setting, dir[0]), slog.Uint64(logattr.Bytes, free))
 			return ErrLowDisk
 		}
 	}
 	return nil
+}
+
+func saveSetting(k ytdlp.Kind) string {
+	if k == ytdlp.KindAudio {
+		return "YTDLPARR_AUDIO_DIR"
+	}
+	return "YTDLPARR_VIDEO_DIR"
 }
 
 func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
@@ -334,12 +351,14 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 	switch e.rec.State {
 	case StateQueued:
 		m.queue = slices.DeleteFunc(m.queue, func(q string) bool { return q == id })
+		m.queueChangedLocked()
 		m.finishLocked(e, StateCancelled, "", "")
 		job, useCookies := e.job(), e.rec.Options.UseCookies
 		m.unlock(ctx)
 		m.removeCookies(id, useCookies)
 		return job, nil
 	case StateRunning:
+		m.log.InfoContext(ctx, "job cancel requested", m.jobAttrs(e)...)
 		e.cancelAsked = true
 		if e.cancelRun != nil {
 			e.cancelRun()
@@ -369,6 +388,7 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 		defer m.wg.Done()
 	}
 	useCookies := e.rec.Options.UseCookies
+	m.log.InfoContext(ctx, "job deleted", m.jobAttrs(e)...)
 	m.removeLocked(e)
 	m.unlock(ctx)
 	m.removeStaging(id)
@@ -485,7 +505,7 @@ func (m *Manager) sweepCookies(ctx context.Context) {
 		return
 	}
 	if err := m.d.Cookies.Sweep(); err != nil {
-		m.log.ErrorContext(ctx, "remove cookies folder", slog.Any(logKeyErr, err))
+		m.log.ErrorContext(ctx, "remove cookies folder", slog.Any(logattr.Err, err))
 	}
 }
 
@@ -507,12 +527,14 @@ func (m *Manager) dispatchLocked() {
 		runYtdlp, cancel := m.newRun(id)
 		e.cancelRun = cancel
 		m.putLocked(e)
+		m.log.InfoContext(m.ctx, "job started", m.jobAttrs(e, slog.Int(logattr.Attempt, e.rec.Attempts+1))...)
 		m.running++
 		m.wg.Go(func() {
 			defer cancel()
 			m.run(e, runYtdlp)
 		})
 	}
+	m.queueChangedLocked()
 }
 
 func (m *Manager) newRun(id string) (func(argv []string, on func(ytdlp.Event)) ytdlp.Result, context.CancelFunc) {
@@ -563,12 +585,24 @@ func (m *Manager) write(ctx context.Context, w write) {
 	ctx = context.WithoutCancel(ctx)
 	if w.del {
 		if err := m.d.Store.Delete(ctx, w.rec.ID); err != nil {
-			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logKeyJob, w.rec.ID), slog.Any(logKeyErr, err))
+			m.storeFailing.Store(true)
+			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logattr.JobID, w.rec.ID), slog.Any(logattr.Err, err))
+			return
 		}
+		m.storeRecovered(ctx)
 		return
 	}
 	if err := m.d.Store.Put(ctx, w.rec); err != nil {
-		m.log.ErrorContext(ctx, "job store put failed", slog.String(logKeyJob, w.rec.ID), slog.Any(logKeyErr, err))
+		m.storeFailing.Store(true)
+		m.log.ErrorContext(ctx, "job store put failed", slog.String(logattr.JobID, w.rec.ID), slog.Any(logattr.Err, err))
+		return
+	}
+	m.storeRecovered(ctx)
+}
+
+func (m *Manager) storeRecovered(ctx context.Context) {
+	if m.storeFailing.Swap(false) {
+		m.log.InfoContext(ctx, "job store writes recovered")
 	}
 }
 
@@ -577,7 +611,7 @@ func (m *Manager) removeCookies(id string, used bool) {
 		return
 	}
 	if err := m.d.Cookies.Remove(id); err != nil {
-		m.log.ErrorContext(m.ctx, "remove cookies file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.log.ErrorContext(m.ctx, "remove cookies file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 	}
 }
 
@@ -608,7 +642,42 @@ func (m *Manager) template(k ytdlp.Kind) string {
 }
 
 const (
-	logKeyJob  = "job"
-	logKeyErr  = "err"
-	logKeyExit = "exit"
+	publishLink = "link"
+	publishCopy = "copy"
+	publishNone = "none"
 )
+
+func (m *Manager) jobAttrs(e *entry, attrs ...any) []any {
+	out := []any{slog.String(logattr.JobID, e.rec.ID)}
+	if e.requestID != "" {
+		out = append(out, slog.String(logattr.RequestID, e.requestID))
+	}
+	return append(out, attrs...)
+}
+
+func (m *Manager) logCreated(e *entry) {
+	attrs := []any{
+		slog.String(logattr.Kind, string(e.rec.Kind)),
+		slog.String(logattr.URLHost, ytdlp.URLHost(e.rec.URL)),
+		slog.Bool(logattr.UseCookies, e.rec.Options.UseCookies),
+	}
+	if m.log.Enabled(m.ctx, slog.LevelDebug) {
+		attrs = append(attrs, slog.String(logattr.URL, ytdlp.RedactURL(e.rec.URL)))
+	}
+	m.log.InfoContext(m.ctx, "job created", m.jobAttrs(e, attrs...)...)
+}
+
+func (m *Manager) queueChangedLocked() {
+	if len(m.queue) == m.loggedQueue && m.running == m.loggedRunning {
+		return
+	}
+	m.loggedQueue, m.loggedRunning = len(m.queue), m.running
+	m.log.DebugContext(m.ctx, "queue changed", slog.Int(logattr.Queued, m.loggedQueue), slog.Int(logattr.Running, m.loggedRunning))
+}
+
+func elapsedMS(from *time.Time, to time.Time) int64 {
+	if from == nil {
+		return 0
+	}
+	return to.Sub(*from).Milliseconds()
+}

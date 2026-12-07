@@ -133,7 +133,7 @@ var proxySchemes = map[string]bool{"http": true, "https": true, "socks4": true, 
 
 var socksSchemes = map[string]bool{"socks4": true, "socks4a": true, "socks5": true, "socks5h": true}
 
-func (c *Config) SOCKSProxy() bool {
+func (c Config) SOCKSProxy() bool {
 	if c.Proxy == "" {
 		return false
 	}

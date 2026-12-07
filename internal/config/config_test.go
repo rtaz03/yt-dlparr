@@ -345,6 +345,34 @@ func TestLoadLogLevels(t *testing.T) {
 	assert.Equal(t, slog.LevelError, c.LogLevel)
 }
 
+func TestConfigLogsItsEffectiveSettings(t *testing.T) {
+	const sentinel = "SENTINEL-proxy-pw-61b0"
+	c, err := Load([]string{"--video-dir=/media/video", "--max-jobs=60"}, anyHost(map[string]string{
+		"YTDLPARR_PROXY": "socks5://user:" + sentinel + "@proxy.lan:1080",
+	}))
+	require.NoError(t, err)
+	var b strings.Builder
+	slog.New(slog.NewTextHandler(&b, nil)).InfoContext(t.Context(), "starting", slog.Any(logKeyConfig, c))
+	out := b.String()
+
+	for _, want := range []string{
+		"cfg.port=8080", "cfg.video_dir=/media/video", "cfg.audio_dir=\"\"", "cfg.max_jobs=60",
+		"cfg.job_timeout=6h0m0s", "cfg.stall_timeout=10m0s", "cfg.min_free_space=1073741824",
+		"cfg.allowed_hosts=*", "cfg.proxy=<redacted>", "cfg.log_level=INFO",
+		"cfg.video_template=\"%(title)s [%(id)s].%(ext)s\"",
+	} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, sentinel)
+	var names []string
+	for _, s := range settings {
+		names = append(names, "cfg."+settingKey(s.env)+"=")
+	}
+	for _, n := range names {
+		assert.Contains(t, out, n, "every setting is logged")
+	}
+}
+
 func TestLoadStagingDirDefaultsUnderTheDataDir(t *testing.T) {
 	c, err := Load([]string{"--data-dir=/srv/data/"}, anyHost(nil))
 	require.NoError(t, err)

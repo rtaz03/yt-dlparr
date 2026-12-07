@@ -72,3 +72,24 @@ func isPlaylistOrChannel(u *url.URL) bool {
 	}
 	return !hasVideo && q.Has("list")
 }
+
+func RedactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return redacted
+	}
+	query := u.RawQuery != "" || u.ForceQuery
+	u.User, u.Fragment, u.RawFragment, u.RawQuery, u.ForceQuery = nil, "", "", "", false
+	if query {
+		return u.String() + "?" + redacted
+	}
+	return u.String()
+}
+
+func URLHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
 var (
@@ -30,6 +32,7 @@ type folderCheck struct {
 	mu      sync.Mutex
 	checked time.Time
 	err     error
+	failing map[string]bool
 }
 
 func (c *folderCheck) check(ctx context.Context) error {
@@ -40,13 +43,23 @@ func (c *folderCheck) check(ctx context.Context) error {
 		return c.err
 	}
 	c.checked = now
+	if c.failing == nil {
+		c.failing = map[string]bool{}
+	}
 	var bad []string
 	for _, f := range c.folders {
 		if f.path == "" {
 			continue
 		}
-		if err := c.probe(f.path); err != nil {
-			c.log.WarnContext(ctx, "folder not writable", slog.String(logKeySetting, f.setting), slog.Any(logKeyErr, err))
+		err := c.probe(f.path)
+		switch {
+		case err != nil && !c.failing[f.setting]:
+			c.log.WarnContext(ctx, "folder not writable", slog.String(logattr.Setting, f.setting), slog.Any(logattr.Err, err))
+		case err == nil && c.failing[f.setting]:
+			c.log.InfoContext(ctx, "folder writable again", slog.String(logattr.Setting, f.setting))
+		}
+		c.failing[f.setting] = err != nil
+		if err != nil {
 			bad = append(bad, f.setting)
 		}
 	}

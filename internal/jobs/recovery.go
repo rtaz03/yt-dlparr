@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
@@ -39,6 +40,9 @@ func (m *Manager) recover(ctx context.Context) error {
 		}
 		e := &entry{rec: r.Clone()}
 		m.jobs[r.ID] = e
+		if !r.State.Terminal() {
+			m.log.InfoContext(ctx, "job recovered", m.jobAttrs(e, slog.String(logattr.State, string(r.State)), slog.Int(logattr.Attempt, r.Attempts+1))...)
+		}
 		if m.recoverLocked(e) {
 			clean = append(clean, r.ID)
 		}
@@ -46,8 +50,9 @@ func (m *Manager) recover(ctx context.Context) error {
 	m.unlock(ctx)
 
 	for _, id := range expired {
+		m.log.InfoContext(ctx, "job expired", slog.String(logattr.JobID, id))
 		if err := m.d.Store.Delete(ctx, id); err != nil {
-			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 		}
 		m.removeStaging(id)
 	}
@@ -123,6 +128,7 @@ func (m *Manager) expire(ctx context.Context) {
 	}
 	m.unlock(ctx)
 	for _, g := range removed {
+		m.log.InfoContext(ctx, "job expired", slog.String(logattr.JobID, g.id))
 		m.removeStaging(g.id)
 		m.removeCookies(g.id, g.useCookies)
 	}

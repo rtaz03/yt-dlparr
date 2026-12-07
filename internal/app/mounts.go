@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/rtaz03/yt-dlparr/internal/config"
+	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
 const (
@@ -25,9 +26,9 @@ func warnSplitMounts(ctx context.Context, log *slog.Logger, cfg config.Config, d
 		return err == nil && dev != staging
 	}
 	if elsewhere(cfg.VideoDir) {
-		log.WarnContext(ctx, videoCopiesWarning, slog.String(logKeySetting, "YTDLPARR_VIDEO_DIR"))
+		log.WarnContext(ctx, videoCopiesWarning, slog.String(logattr.Setting, "YTDLPARR_VIDEO_DIR"))
 	}
 	if elsewhere(cfg.AudioDir) {
-		log.WarnContext(ctx, audioCopiesWarning, slog.String(logKeySetting, "YTDLPARR_AUDIO_DIR"))
+		log.WarnContext(ctx, audioCopiesWarning, slog.String(logattr.Setting, "YTDLPARR_AUDIO_DIR"))
 	}
 }

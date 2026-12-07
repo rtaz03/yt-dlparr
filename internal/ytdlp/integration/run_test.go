@@ -285,7 +285,7 @@ func TestRunLogsChatterAtDebugWithTheJob(t *testing.T) {
 	for line := range strings.Lines(out) {
 		if strings.Contains(line, "Sleeping 1.00") {
 			assert.Contains(t, line, "level=DEBUG")
-			assert.Contains(t, line, "job=JOB-7")
+			assert.Contains(t, line, "job_id=JOB-7")
 		}
 	}
 }
@@ -311,6 +311,29 @@ func TestRunRedactsTheProxy(t *testing.T) {
 	assert.Contains(t, logs.String(), "connecting through <redacted>")
 	assert.NotContains(t, logs.String(), sentinel)
 	assert.NotContains(t, strings.Join(argv, " "), sentinel, "the proxy never reaches the argv")
+}
+
+func TestRunRedactsTheURLQueryAndCookiesPathInLogs(t *testing.T) {
+	sh := "/bin/sh"
+	if _, err := os.Stat(sh); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	const planted = "SENTINEL-url-query-7c1e"
+	jar := filepath.Join(t.TempDir(), "SENTINEL-cookies-dir", "JOB.txt")
+	script := `echo "[generic] Extracting URL: $2"; echo "reading ${0#--cookies=}"; exit 1`
+	var logs bytes.Buffer
+	r := ytdlp.Runner{
+		Binary: sh, Env: []string{"PATH=/usr/bin:/bin"}, KillGrace: killGrace,
+		Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	r.Run(t.Context(), []string{"-c", script, "--cookies=" + jar, "--", "https://example.com/v?token=" + planted}, nil)
+
+	out := logs.String()
+	assert.Contains(t, out, "[generic] Extracting URL: https://example.com/v?<redacted>")
+	assert.Contains(t, out, "--cookies=<cookies>")
+	assert.Contains(t, out, "reading <cookies>")
+	assert.NotContains(t, out, planted)
+	assert.NotContains(t, out, "SENTINEL-cookies-dir")
 }
 
 func TestRunLogsTheArgvAtDebug(t *testing.T) {

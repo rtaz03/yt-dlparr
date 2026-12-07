@@ -52,7 +52,7 @@ func newFolders(t *testing.T) folders {
 
 type instance struct {
 	url  string
-	logs *testutil.SyncBuffer
+	logs *testutil.LogCapture
 	stop context.CancelFunc
 	done chan struct{}
 	code int
@@ -71,14 +71,15 @@ func start(t *testing.T, f folders, settings map[string]string) *instance {
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	ctx, stop := context.WithCancel(t.Context())
-	in := &instance{url: "http://" + ln.Addr().String(), logs: &testutil.SyncBuffer{}, stop: stop, done: make(chan struct{})}
+	in := &instance{url: "http://" + ln.Addr().String(), logs: &testutil.LogCapture{}, stop: stop, done: make(chan struct{})}
 	var level slog.LevelVar
+	in.logs.Level = &level
 	go func() {
 		defer close(in.done)
 		in.code = app.Run(ctx, app.Env{
 			Getenv:   func(k string) string { return envs[k] },
 			Stdout:   io.Discard,
-			Log:      slog.New(slog.NewTextHandler(in.logs, &slog.HandlerOptions{Level: &level})),
+			Log:      slog.New(in.logs),
 			LogLevel: &level,
 			LookPath: func(name string) (string, error) { return filepath.Join(fakeDir, name), nil },
 			ToolVersion: func(context.Context, string, ...string) (string, error) {
@@ -203,15 +204,11 @@ func TestDebugLevelLogsYtDlpOutput(t *testing.T) {
 	in := start(t, newFolders(t), map[string]string{"YTDLPARR_LOG_LEVEL": "debug"})
 	j := in.create(t, "https://fixtures.invalid/failure", true)
 	in.waitState(t, j.ID, "failed")
-	var outputs []string
-	for line := range strings.Lines(in.logs.String()) {
-		if strings.Contains(line, `level=DEBUG msg="yt-dlp output"`) {
-			outputs = append(outputs, line)
-		}
-	}
+	outputs := in.logs.Find("yt-dlp output")
 	require.NotEmpty(t, outputs)
-	for _, line := range outputs {
-		assert.Contains(t, line, "job="+j.ID, "each output line names its job")
+	for _, r := range outputs {
+		assert.Equal(t, slog.LevelDebug, r.Level)
+		assert.Equal(t, j.ID, r.Attrs["job_id"], "each output line names its job")
 	}
 	assert.Contains(t, in.logs.String(), "This video is unavailable")
 	in.shutdown(t)
