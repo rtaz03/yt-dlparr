@@ -1,0 +1,9 @@
+# Extends gitleaks' default rules. Nested checkouts (agent worktrees under
+# .claude/worktrees/) are other working trees with their own lint runs; the
+# repo-wide scan must not report them, as the other tooling skips them too.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "nested checkouts"
+paths = ['''(^|/)\.claude/worktrees/''']
