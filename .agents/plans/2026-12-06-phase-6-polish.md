@@ -130,6 +130,40 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Order**: after T6, before T9.
 
+### T12: Jellyfin-readable dates and audio album
+
+**Files**: `internal/ytdlp/argv.go` and tests, recorded fixtures if the argv golden needs them, the design (Argv, Options `embedMetadata`), `CHANGELOG.md`.
+
+**API**: when `embedMetadata` is on, add fixed argv `--parse-metadata=%(upload_date>%Y-%m-%d|)s:%(meta_date)s` (Jellyfin parses `date` as a year and a DateTime; `20240131` became year 20240131 with no premiere date), and for audio jobs `--parse-metadata=%(album,channel,uploader|)s:%(meta_album)s` (a real album is kept). Verified by the researcher on 2026-12-06 at yt-dlp 2026.12.06: the `|` default prevents a literal `NA`; a missing upload date writes nothing.
+
+**Tests first**: argv golden with and without `embedMetadata`, video and audio; a fake-yt-dlp or recorded-fixture check is not needed since the values never reach our parser. Optional: an image-level smoke step that ffprobes `date=YYYY-MM-DD` on the `--full` download.
+
+**Order**: with T10 (small, touches argv only). Also in this batch: when the proxy is SOCKS, add the fixed  so live streams (which yt-dlp hands to FFmpeg, bypassing a SOCKS proxy) are refused with the user message "Live streams can't go through a SOCKS proxy." instead of leaking the real IP (coordinator decision, conservative; owner may relax).
+
+### T13: Logging and observability audit
+
+**Files**: every non-generated Go package that logs (`internal/app`, `jobs`, `jobstore`, `ytdlp`, `files`, `httpapi`, `config`, `cmd/yt-dlparr`), a new small `internal/logattr` (or constants in an existing leaf package) for the key vocabulary, `internal/conventions`, the design (a new Logging section), README settings table, `CHANGELOG.md`.
+
+**API**: audit first, then fix. The audit is a table of every lifecycle event and whether it is logged, at which level, with which attributes. Target events:
+
+- Startup: version, commit, Go version, tool versions, the effective non-secret settings (one line), listen address; config errors.
+- Shutdown: each step with its duration (readiness off, manager drain, server drain, store close) and anything cut short.
+- HTTP: one access line per request at info for writes and errors, debug for reads, probes and static files: method, route pattern (not the raw path), status, bytes, duration, request ID; SSE connect and disconnect with stream count; refused Host or CSRF with the reason; recovered panics with stack.
+- Jobs: created, started, phase changes, retries (from `--no-quiet` once T9 lands), stall, timeout, cancel, completed (duration, bytes, file count, publish mode link or copy), failed (errorCode, exit code), expired, evicted, recovered on startup; queue depth on change at debug.
+- Store and files: write failures and recoveries, corrupt lines, sweep results, free-space refusals, readiness transitions (log once per change, not per probe).
+
+Attribute vocabulary, fixed keys defined once: `job_id`, `request_id`, `route`, `status`, `duration_ms`, `bytes`, `phase`, `state`, `error_code`, `exit_code`, `attempt`, `component`, `url_host` (the URL's host only at info; the full URL never at info, since queries can carry tokens; at debug the URL with its query redacted). Cookies, the proxy and cookie file paths never appear (existing rule).
+
+Request IDs: generate one per request (injected `Deps.NewID`), put it in the context and the slog handler, return it as `X-Request-Id`, and include it in problem responses so a user's error can be matched to a log line; jobs log the request ID that created them.
+
+Format: `YTDLPARR_LOG_FORMAT` `text` (default) or `json` for log collectors.
+
+Metrics: none for now (owner, 2026-12-07); record in Alternatives.
+
+**Tests first**: a test handler captures records; each lifecycle event emits exactly one record with the required keys; a convention test fails on log calls using string-literal keys outside the vocabulary (fixture); a planted cookie, proxy secret and URL query token never reach any record; access log routes are patterns; request ID round-trips into the header, the problem body and the job's log lines.
+
+**Order**: after T9 (retry lines) and before T8 (T8's comment and redundancy audit should see the final logging code).
+
 ### T8: Remove redundant checks and prose
 
 **Files**: `scripts/test-tooling.sh` and `scripts/testdata/`, `internal/conventions/` and its `testdata/`, `AGENTS.md`, `CONTRIBUTING.md`, the agents and skills in `.agents/`, the design's Tooling and Testing sections, `.golangci.yaml`, `web/biome.json`, `.markdownlint-cli2.jsonc`.
