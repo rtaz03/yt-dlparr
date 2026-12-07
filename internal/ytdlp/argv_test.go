@@ -16,6 +16,8 @@ const (
 	printFile           = `--print=after_move:YTDLPARR_F %(filepath)j`
 	printMeta           = `--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j`
 	testURL             = "https://www.youtube.com/watch?v=almHxrDJeuE"
+	parseDate           = "--parse-metadata=%(upload_date>%Y-%m-%d|)s:%(meta_date)s"
+	parseAlbum          = "--parse-metadata=%(album,channel,uploader|)s:%(meta_album)s"
 )
 
 func testNetwork() Network {
@@ -77,7 +79,7 @@ func TestArgvGoldenDefaultAudio(t *testing.T) {
 	got := BuildArgv(testArgvConfig(), o, testURL)
 	want := joinArgv(commonHead, commonTail, []string{
 		"-x", "--audio-format=mp3",
-		"--embed-thumbnail", "--embed-metadata", "--embed-chapters",
+		"--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters",
 		"--", testURL,
 	})
 	assertArgv(t, got, want)
@@ -85,7 +87,7 @@ func TestArgvGoldenDefaultAudio(t *testing.T) {
 
 func TestArgvNetwork(t *testing.T) {
 	head := slices.Clone(commonHead[:len(commonHead)-len(defaultNetworkFlags)])
-	tail := joinArgv(commonTail, []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--", testURL})
+	tail := joinArgv(commonTail, []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters", "--", testURL})
 	cases := []struct {
 		name string
 		net  func(*Network)
@@ -151,12 +153,17 @@ func TestArgvOptions(t *testing.T) {
 				c.MaxFilesize = "500M"
 			},
 			in:   Options{AudioOnly: true},
-			want: []string{"--restrict-filenames", "--max-filesize=500M", "-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--restrict-filenames", "--max-filesize=500M", "-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "opus",
 			in:   Options{AudioOnly: true, AudioFormat: "opus"},
-			want: []string{"-x", "--audio-format=opus", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=opus", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
+		},
+		{
+			name: "video metadata off writes no dates",
+			in:   Options{EmbedMetadata: new(false)},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-chapters"},
 		},
 		{
 			name: "audio embeds off",
@@ -166,115 +173,115 @@ func TestArgvOptions(t *testing.T) {
 		{
 			name: "audio best keeps codec",
 			in:   Options{AudioOnly: true, AudioFormat: "best"},
-			want: []string{"-x", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "mp3 quality 0",
 			in:   Options{AudioOnly: true, AudioQuality: new(0)},
-			want: []string{"-x", "--audio-format=mp3", "--audio-quality=0", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=mp3", "--audio-quality=0", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "wav defaults thumbnail off",
 			in:   Options{AudioOnly: true, AudioFormat: "wav"},
-			want: []string{"-x", "--audio-format=wav", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=wav", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "audio ignores video fields",
 			in:   Options{AudioOnly: true, VideoQuality: "720", VideoContainer: "webm", Subtitles: true, SubtitleLangs: "all"},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "audio sponsorblock cut",
 			in:   Options{AudioOnly: true, SponsorblockMode: "cut"},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--sponsorblock-remove=sponsor,selfpromo"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters", "--sponsorblock-remove=sponsor,selfpromo"},
 		},
 		{
 			name: "default video",
 			in:   Options{},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video 1080 mp4",
 			in:   Options{VideoQuality: "1080"},
-			want: []string{"--format-sort=res:1080,vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=res:1080,vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video 720 mkv",
 			in:   Options{VideoQuality: "720", VideoContainer: "mkv"},
-			want: []string{"--format-sort=res:720", "--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=res:720", "--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video best mkv has no sort",
 			in:   Options{VideoContainer: "mkv"},
-			want: []string{"--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video 2160 webm",
 			in:   Options{VideoQuality: "2160", VideoContainer: "webm"},
-			want: []string{"--format-sort=res:2160,ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=res:2160,ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video ignores audio fields",
 			in:   Options{AudioFormat: "flac", AudioQuality: new(5)},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video subtitles",
 			in:   Options{Subtitles: true, SubtitleLangs: "en,pt-BR"},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--embed-subs", "--sub-langs=en,pt-BR"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters", "--embed-subs", "--sub-langs=en,pt-BR"},
 		},
 		{
 			name: "video all subtitles",
 			in:   Options{Subtitles: true, SubtitleLangs: "all"},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--embed-subs", "--sub-langs=all,-live_chat"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters", "--embed-subs", "--sub-langs=all,-live_chat"},
 		},
 		{
 			name: "video sponsorblock mark",
 			in:   Options{SponsorblockMode: "mark", SponsorblockCategories: []string{"intro", "outro", "hook"}},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--sponsorblock-mark=intro,outro,hook"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters", "--sponsorblock-mark=intro,outro,hook"},
 		},
 		{
 			name: "sponsorblock off ignores categories",
 			in:   Options{AudioOnly: true, SponsorblockCategories: []string{"intro"}},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "cookies",
 			cfg:  func(c *ArgvConfig) { c.CookiesFile = "/data/cookies/JOB.txt" },
 			in:   Options{AudioOnly: true, UseCookies: true},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--cookies=/data/cookies/JOB.txt"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters", "--cookies=/data/cookies/JOB.txt"},
 		},
 		{
 			name: "no cookies file, no flag",
 			in:   Options{AudioOnly: true, UseCookies: true},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "video cookies after sponsorblock",
 			cfg:  func(c *ArgvConfig) { c.CookiesFile = "/data/cookies/JOB.txt" },
 			in:   Options{UseCookies: true, SponsorblockMode: "cut"},
-			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--sponsorblock-remove=sponsor,selfpromo", "--cookies=/data/cookies/JOB.txt"},
+			want: []string{"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters", "--sponsorblock-remove=sponsor,selfpromo", "--cookies=/data/cookies/JOB.txt"},
 		},
 		{
 			name: "max filesize alone",
 			cfg:  func(c *ArgvConfig) { c.MaxFilesize = "2G" },
 			in:   Options{},
-			want: []string{"--max-filesize=2G", "--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--max-filesize=2G", "--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4", "--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video 480 webm without thumbnail",
 			in:   Options{VideoQuality: "480", VideoContainer: "webm"},
-			want: []string{"--format-sort=res:480,ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=res:480,ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video best webm",
 			in:   Options{VideoContainer: "webm"},
-			want: []string{"--format-sort=ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", "--embed-chapters"},
+			want: []string{"--format-sort=ext:webm:webm", "--merge-output-format=webm", "--embed-metadata", parseDate, "--embed-chapters"},
 		},
 		{
 			name: "video 1440 mkv chapters off",
 			in:   Options{VideoQuality: "1440", VideoContainer: "mkv", EmbedChapters: new(false)},
-			want: []string{"--format-sort=res:1440", "--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", "--no-embed-chapters"},
+			want: []string{"--format-sort=res:1440", "--merge-output-format=mkv", "--remux-video=mkv", "--embed-thumbnail", "--embed-metadata", parseDate, "--no-embed-chapters"},
 		},
 		{
 			name: "video every advanced option",
@@ -285,7 +292,7 @@ func TestArgvOptions(t *testing.T) {
 			},
 			want: []string{
 				"--format-sort=res:720,vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4",
-				"--embed-thumbnail", "--embed-metadata", "--no-embed-chapters",
+				"--embed-thumbnail", "--embed-metadata", parseDate, "--no-embed-chapters",
 				"--embed-subs", "--sub-langs=all,-live_chat", "--sponsorblock-mark=sponsor,music_offtopic",
 				"--cookies=/data/cookies/JOB.txt",
 			},
@@ -293,17 +300,17 @@ func TestArgvOptions(t *testing.T) {
 		{
 			name: "m4a ignores subtitles",
 			in:   Options{AudioOnly: true, AudioFormat: "m4a", AudioQuality: new(2), Subtitles: true},
-			want: []string{"-x", "--audio-format=m4a", "--audio-quality=2", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=m4a", "--audio-quality=2", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "flac",
 			in:   Options{AudioOnly: true, AudioFormat: "flac"},
-			want: []string{"-x", "--audio-format=flac", "--embed-thumbnail", "--embed-metadata", "--embed-chapters"},
+			want: []string{"-x", "--audio-format=flac", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters"},
 		},
 		{
 			name: "audio sponsorblock mark",
 			in:   Options{AudioOnly: true, SponsorblockMode: "mark"},
-			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--sponsorblock-mark=sponsor,selfpromo"},
+			want: []string{"-x", "--audio-format=mp3", "--embed-thumbnail", "--embed-metadata", parseDate, parseAlbum, "--embed-chapters", "--sponsorblock-mark=sponsor,selfpromo"},
 		},
 	}
 	for _, tc := range cases {
@@ -329,6 +336,18 @@ func TestArgvOptions(t *testing.T) {
 			assertArgv(t, got, want)
 		})
 	}
+}
+
+func TestArgvGoldenDefaultVideo(t *testing.T) {
+	o := Options{}
+	o.ApplyDefaults(Env{VideoDir: true})
+	got := BuildArgv(testArgvConfig(), o, testURL)
+	want := joinArgv(commonHead, commonTail, []string{
+		"--format-sort=vcodec:h264,ext:mp4:m4a", "--merge-output-format=mp4", "--remux-video=mp4",
+		"--embed-thumbnail", "--embed-metadata", parseDate, "--embed-chapters",
+		"--", testURL,
+	})
+	assertArgv(t, got, want)
 }
 
 func TestArgvWithoutDefaultsApplied(t *testing.T) {

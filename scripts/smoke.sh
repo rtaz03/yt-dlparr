@@ -323,8 +323,9 @@ smoke_main() {
     smoke_download "YouTube mp4 with subtitles" "https://www.youtube.com/watch?v=eRsGyueVLvQ" \
       '{"videoContainer": "mp4", "videoQuality": "480", "subtitles": true, "subtitleLangs": "en"}' video \
       '"format_name": "mov,mp4' '"codec_name": "h264"' '"codec_name": "mov_text"'
+    # Jellyfin reads date as YYYY-MM-DD; the album falls back to the channel.
     smoke_download "YouTube mp3 with thumbnail" "$youtube" '{"audioOnly": true}' audio \
-      '"codec_name": "mp3"' '"codec_name": "(png|mjpeg)"'
+      '"codec_name": "mp3"' '"codec_name": "(png|mjpeg)"' '"date": "[0-9]{4}-[0-9]{2}-[0-9]{2}"' '"album": "[^"]+"'
     smoke_download "YouTube m4a" "$youtube" '{"audioOnly": true, "audioFormat": "m4a"}' audio \
       '"codec_name": "aac"'
     smoke_download "YouTube opus" "$youtube" '{"audioOnly": true, "audioFormat": "opus"}' audio \

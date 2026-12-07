@@ -36,6 +36,8 @@ const (
 	argPostprocessTemplate = `postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}`
 	argFilePrint           = "after_move:YTDLPARR_F %(filepath)j"
 	argMetaPrint           = "before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j"
+	argParseDate           = "%(upload_date>%Y-%m-%d|)s:%(meta_date)s"
+	argParseAlbum          = "%(album,channel,uploader|)s:%(meta_album)s"
 )
 
 func BuildArgv(c ArgvConfig, o Options, url string) []string {
@@ -129,7 +131,10 @@ func optionFlags(o Options) []string {
 		a = append(a, "--embed-thumbnail")
 	}
 	if *o.EmbedMetadata {
-		a = append(a, "--embed-metadata")
+		a = append(a, "--embed-metadata", "--parse-metadata="+argParseDate)
+		if o.AudioOnly {
+			a = append(a, "--parse-metadata="+argParseAlbum)
+		}
 	}
 	if *o.EmbedChapters {
 		a = append(a, "--embed-chapters")

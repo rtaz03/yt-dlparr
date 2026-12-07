@@ -33,6 +33,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Changed
 
+- Saved files carry their upload date as `YYYY-MM-DD`, which Jellyfin reads as the release date (it took yt-dlp's `20240131` for a year), and audio without an album takes the channel's name as its album, so music libraries group it.
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.
 - `DELETE /api/jobs/{jobId}` answers 204 for an unknown or already deleted job, and 404 for an ID that isn't a UUID, like every other job route. Remove in the page now always asks the server, so a job the page took for expired is deleted there too.
 - Clear history and Remove (saved cookies) show a toast with Undo.

@@ -223,7 +223,11 @@ rf_argv() {
       return 1
       ;;
   esac
-  RF_ARGV+=(--embed-thumbnail --embed-metadata --embed-chapters)
+  RF_ARGV+=(--embed-thumbnail --embed-metadata '--parse-metadata=%(upload_date>%Y-%m-%d|)s:%(meta_date)s')
+  if [[ $1 == audio ]]; then
+    RF_ARGV+=('--parse-metadata=%(album,channel,uploader|)s:%(meta_album)s')
+  fi
+  RF_ARGV+=(--embed-chapters)
 }
 
 # rf_record <scenario> <kind> <url> <name>...: records one fixture.
