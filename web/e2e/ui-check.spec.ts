@@ -410,7 +410,10 @@ test("form: cookies removed, with Undo", async ({ page }) => {
       .click();
     await p.getByLabel("Or paste it here").fill(cookiesTxt);
     await p.getByRole("button", { name: "Save cookies" }).click();
-    await p.getByRole("button", { name: "Remove" }).click();
+    await p
+      .getByRole("tabpanel", { name: /^Sign-in/ })
+      .getByRole("button", { name: "Remove" })
+      .click();
     await expect(p.getByText("Removed the saved cookies.")).toBeVisible();
     await expect(p.getByRole("button", { name: "Undo" })).toBeVisible();
     await settled(p);
