@@ -22,7 +22,7 @@ just smoke       # smoke-test an image: health and probes; --full also downloads
 just record-fixtures  # re-record the yt-dlp fixtures with the pinned yt-dlp (network, ffmpeg, deno)
 ```
 
-E2E runs take a free port and their own temporary folders, but every `build` writes the same `bin/` and `web/dist`, so don't run two `check` (or `test-e2e`) runs in one working tree at once; use a separate worktree.
+E2E runs take a free port and their own temporary folders, but every `build` writes the same `bin/` and `web/dist`, so don't run two `check` (or `test-e2e`) runs in one working tree at once; use a separate worktree. `just setup` sets the repo-relative `core.hooksPath=.githooks`, so each worktree runs its own hooks; the tooling skips nested checkouts such as `.claude/worktrees/`.
 
 ## Repository layout
 
