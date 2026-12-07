@@ -9,12 +9,16 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rtaz03/yt-dlparr/internal/httpapi"
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 	"github.com/rtaz03/yt-dlparr/internal/testutil"
 )
@@ -86,6 +90,55 @@ func TestReadinessChangesAreLoggedOncePerChange(t *testing.T) {
 	assert.Equal(t, map[string]string{logattr.Check: "folders", logattr.Ready: "true"}, recs[1].Attrs)
 }
 
+func TestReadinessLogEndsOnTheLatestResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := &testutil.LogCapture{}
+		entered, release := make(chan struct{}), make(chan struct{})
+		calls := 0
+		w := watchReady("job-store", func(context.Context) error {
+			calls++
+			if calls == 1 {
+				close(entered)
+				<-release
+				return errors.New("store unwritable")
+			}
+			return nil
+		}, slog.New(c))
+
+		var wg sync.WaitGroup
+		wg.Go(func() { _ = w(t.Context()) })
+		<-entered
+		wg.Go(func() { _ = w(t.Context()) })
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+
+		recs := c.Find("readiness changed")
+		require.NotEmpty(t, recs, c.String())
+		assert.Equal(t, "true", recs[len(recs)-1].Attrs[logattr.Ready], "a check that finished first never logs last")
+	})
+}
+
+func TestReadinessWaitingForAnotherCheckHonoursItsContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		w := watchReady("job-store", func(context.Context) error {
+			close(entered)
+			<-release
+			return nil
+		}, slog.New(&testutil.LogCapture{}))
+
+		var wg sync.WaitGroup
+		wg.Go(func() { _ = w(t.Context()) })
+		<-entered
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		require.ErrorIs(t, w(ctx), context.Canceled)
+		close(release)
+		wg.Wait()
+	})
+}
+
 func TestFolderCheckLogsOncePerChange(t *testing.T) {
 	c := &testutil.LogCapture{}
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
@@ -119,4 +172,47 @@ func TestFolderCheckLogsOncePerChange(t *testing.T) {
 	good := c.Find("folder writable again")
 	require.Len(t, good, 1, c.String())
 	assert.Equal(t, slog.LevelInfo, good[0].Level)
+}
+
+func TestAFolderChangeLogsOneLine(t *testing.T) {
+	c := &testutil.LogCapture{}
+	var started, stopping atomic.Bool
+	started.Store(true)
+	broken := false
+	folders := &folderCheck{
+		folders: []folder{{"YTDLPARR_AUDIO_DIR", "/audio"}},
+		probe: func(string) error {
+			if broken {
+				return errors.New("permission denied")
+			}
+			return nil
+		},
+		now: time.Now,
+		log: slog.New(c),
+	}
+	checks := readyChecks(&started, &stopping, folders, func(context.Context) error { return nil }, slog.New(c))
+	run := func() {
+		for _, ch := range checks {
+			_ = ch.Check(t.Context())
+		}
+	}
+
+	run()
+	broken = true
+	run()
+	broken = false
+	run()
+
+	assert.Len(t, c.Find("folder not writable"), 1, c.String())
+	assert.Len(t, c.Find("folder writable again"), 1, c.String())
+	assert.Empty(t, c.FindWith("readiness changed", logattr.Check, "folders"), "the folder lines already say it")
+	assert.Equal(t, []string{"startup", "shutdown", "folders", "job-store"}, checkNames(checks))
+}
+
+func checkNames(checks httpapi.ReadyChecks) []string {
+	var names []string
+	for _, c := range checks {
+		names = append(names, c.Name)
+	}
+	return names
 }

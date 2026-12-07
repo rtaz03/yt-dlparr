@@ -230,18 +230,13 @@ func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, too
 		StagingDir:   staging,
 		FileRoots:    []string{cfg.VideoDir, cfg.AudioDir},
 		DataDir:      cfg.DataDir,
-		Ready: httpapi.ReadyChecks{
-			{Name: "startup", Check: watchReady("startup", func(context.Context) error { return unless(started.Load(), errStarting) }, e.Log)},
-			{Name: "shutdown", Check: watchReady("shutdown", func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }, e.Log)},
-			{Name: "folders", Check: watchReady("folders", folders.check, e.Log)},
-			{Name: "job-store", Check: watchReady("job-store", store.CheckWrites, e.Log)},
-		},
-		Logger:     httpLog,
-		Now:        time.Now,
-		NewNonce:   newNonce,
-		NewID:      newUUID,
-		Ping:       t.Ping,
-		RetryAfter: t.RetryAfter,
+		Ready:        readyChecks(&started, &stopping, folders, store.CheckWrites, e.Log),
+		Logger:       httpLog,
+		Now:          time.Now,
+		NewNonce:     newNonce,
+		NewID:        newUUID,
+		Ping:         t.Ping,
+		RetryAfter:   t.RetryAfter,
 
 		FileWriteWindow: t.WriteTimeout,
 	})
@@ -363,4 +358,13 @@ func vcsRevision() string {
 		}
 	}
 	return ""
+}
+
+func readyChecks(started, stopping *atomic.Bool, folders *folderCheck, storeWrites func(context.Context) error, log *slog.Logger) httpapi.ReadyChecks {
+	return httpapi.ReadyChecks{
+		{Name: "startup", Check: watchReady("startup", func(context.Context) error { return unless(started.Load(), errStarting) }, log)},
+		{Name: "shutdown", Check: watchReady("shutdown", func(context.Context) error { return unless(!stopping.Load(), errShuttingDown) }, log)},
+		{Name: "folders", Check: folders.check},
+		{Name: "job-store", Check: watchReady("job-store", storeWrites, log)},
+	}
 }

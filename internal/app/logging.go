@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
@@ -62,16 +61,20 @@ func withComponent(log *slog.Logger, name string) *slog.Logger {
 }
 
 func watchReady(name string, check func(context.Context) error, log *slog.Logger) func(context.Context) error {
-	var mu sync.Mutex
+	turn := make(chan struct{}, 1)
 	last := ""
 	return func(ctx context.Context) error {
+		select {
+		case turn <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		defer func() { <-turn }()
 		err := check(ctx)
 		reason := ""
 		if err != nil {
 			reason = err.Error()
 		}
-		mu.Lock()
-		defer mu.Unlock()
 		if reason == last {
 			return err
 		}
