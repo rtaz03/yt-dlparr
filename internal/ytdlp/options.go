@@ -193,13 +193,23 @@ func validSubtitleLangs(s string) bool {
 	return true
 }
 
+const maxEchoedRunes = 64
+
+func echoed(s string) Param {
+	r := []rune(s)
+	if len(r) > maxEchoedRunes {
+		r = r[:maxEchoedRunes]
+	}
+	return Text(strconv.Quote(string(r)))
+}
+
 func validateCategories(cats []string, mode string) UserError {
 	for i, c := range cats {
 		if !slices.Contains(sponsorblockCategories, c) {
-			return UserError{Code: CodeCategoryUnknown, Params: Params{"category": Text(strconv.Quote(c))}}
+			return UserError{Code: CodeCategoryUnknown, Params: Params{"category": echoed(c)}}
 		}
 		if slices.Contains(cats[:i], c) {
-			return UserError{Code: CodeCategoryRepeated, Params: Params{"category": Text(strconv.Quote(c))}}
+			return UserError{Code: CodeCategoryRepeated, Params: Params{"category": echoed(c)}}
 		}
 	}
 	if len(cats) == 0 && (mode == "cut" || mode == "mark") {

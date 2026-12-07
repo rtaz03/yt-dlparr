@@ -2,6 +2,8 @@ package ytdlp
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -304,6 +306,16 @@ func TestOptionsValidateGivesEachMessageItsCode(t *testing.T) {
 		"sponsorblockCategories": {Code: CodeCategoryUnknown, Params: Params{"category": Text(`"x"`)}},
 		"saveToServer":           {Code: CodeSaveFolderMissing, Params: Params{"kind": Text("audio")}},
 	}, got)
+}
+
+func TestValidateCategoriesCutsAnEchoedValueTo64Runes(t *testing.T) {
+	long := strings.Repeat("é", 200)
+	want := Text(strconv.Quote(strings.Repeat("é", 64)))
+	unknown := validateCategories([]string{long}, "mark")
+	assert.Equal(t, CodeCategoryUnknown, unknown.Code)
+	assert.Equal(t, want, unknown.Params["category"])
+	repeated := validateCategories([]string{"sponsor", "sponsor"}, "mark")
+	assert.Equal(t, Text(`"sponsor"`), repeated.Params["category"])
 }
 
 func TestOptionsValidateEveryCombination(t *testing.T) {
