@@ -170,7 +170,7 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
 }
 
 function roleLabel(file: Job["files"][number], kind: Job["kind"]): string {
-  if (file.role === "nfo") return i18n._(msg`Metadata for Jellyfin`);
+  if (file.role === "nfo") return i18n._(msg`Media server info`);
   return kind === "audio" ? i18n._(msg`Audio`) : i18n._(msg`Video`);
 }
 
@@ -206,9 +206,7 @@ function FileList({ job }: { job: Job }) {
               href={fileUrl(job.id, f.id)}
               download={f.name}
               aria-label={
-                f.role === "nfo"
-                  ? t`${f.name}, metadata for Jellyfin`
-                  : undefined
+                f.role === "nfo" ? t`${f.name}, media server info` : undefined
               }
               className="inline-flex min-h-11 min-w-0 items-center rounded-sm text-soft-foreground underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-8"
             >
@@ -218,7 +216,7 @@ function FileList({ job }: { job: Job }) {
         ))}
       </ul>
       <p className="text-muted-foreground">
-        {t`Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads.`}
+        {t`Keep the files together, with their names unchanged, so media servers can match them. Your browser may ask before saving several.`}
       </p>
     </details>
   );

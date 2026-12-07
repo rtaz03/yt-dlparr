@@ -330,7 +330,7 @@ test("Downloads panel: done card with its files listed", async ({ page }) => {
   await check(page, "panel-done-two-files-open", async (p) => {
     await openPanel(p);
     await p.getByText("Files (2)").click();
-    await expect(p.getByText("Metadata for Jellyfin")).toBeVisible();
+    await expect(p.getByText("Media server info")).toBeVisible();
     await expect(p.locator("details > summary svg")).toHaveCSS(
       "rotate",
       "90deg",

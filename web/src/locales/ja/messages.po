@@ -98,6 +98,10 @@ msgstr "失敗"
 msgid "SponsorBlock applied"
 msgstr "SponsorBlock を適用済み"
 
+#: src/components/downloads/job-card.tsx
+msgid "Media server info"
+msgstr "メディアサーバー用情報"
+
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
@@ -145,6 +149,15 @@ msgstr "yt-dlp は {days, plural, other {# 日}}前のものです。ダウン�
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
 msgstr "またはここに貼り付け"
+
+#: src/components/downloads/job-card.tsx
+msgid "Keep the files together, with their names unchanged, so media servers can match them. Your browser may ask before saving several."
+msgstr "メディアサーバーが対応付けられるよう、ファイルは名前を変えずに一緒に置いてください。複数のファイルを保存する前に、ブラウザーが確認することがあります。"
+
+#. placeholder {0}: f.name
+#: src/components/downloads/job-card.tsx
+msgid "{0}, media server info"
+msgstr "{0}、メディアサーバー用情報"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
@@ -288,10 +301,6 @@ msgstr "サーバーの状態"
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
 msgstr "言語"
-
-#: src/components/downloads/job-card.tsx
-msgid "Metadata for Jellyfin"
-msgstr "Jellyfin 用メタデータ"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
@@ -854,10 +863,6 @@ msgstr "アウトロ"
 msgid "{summary} · expired"
 msgstr "{summary} · 期限切れ"
 
-#: src/components/downloads/job-card.tsx
-msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr "Jellyfin が組み合わせられるよう、ファイルは同じ名前のまま一緒に置いてください。ブラウザーが複数のダウンロードの許可を求めることがあります。"
-
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
 msgstr "メディアプレーヤーで表示されるようファイルに書き込みます。"
@@ -1080,11 +1085,6 @@ msgstr "メタデータを埋め込み済み"
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
 msgstr "Cookie の期限が切れている可能性があります。「詳細オプション」の「ログイン」で再度エクスポートしてください。"
-
-#. placeholder {0}: f.name
-#: src/components/downloads/job-card.tsx
-msgid "{0}, metadata for Jellyfin"
-msgstr "{0}、Jellyfin 用メタデータ"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"

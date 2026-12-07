@@ -98,6 +98,10 @@ msgstr "Échec"
 msgid "SponsorBlock applied"
 msgstr "SponsorBlock appliqué"
 
+#: src/components/downloads/job-card.tsx
+msgid "Media server info"
+msgstr "Infos pour serveur multimédia"
+
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
@@ -145,6 +149,15 @@ msgstr "yt-dlp a {days, plural, one {# jour} many {# de jours} other {# jours}}.
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
 msgstr "Ou colle-le ici"
+
+#: src/components/downloads/job-card.tsx
+msgid "Keep the files together, with their names unchanged, so media servers can match them. Your browser may ask before saving several."
+msgstr "Garde les fichiers ensemble, sans changer leurs noms, pour que les serveurs multimédias puissent les associer. Ton navigateur peut demander avant d’en enregistrer plusieurs."
+
+#. placeholder {0}: f.name
+#: src/components/downloads/job-card.tsx
+msgid "{0}, media server info"
+msgstr "{0}, infos pour serveur multimédia"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
@@ -288,10 +301,6 @@ msgstr "État du serveur"
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
 msgstr "Langues"
-
-#: src/components/downloads/job-card.tsx
-msgid "Metadata for Jellyfin"
-msgstr "Métadonnées pour Jellyfin"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
@@ -854,10 +863,6 @@ msgstr "Outro"
 msgid "{summary} · expired"
 msgstr "{summary} · expiré"
 
-#: src/components/downloads/job-card.tsx
-msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr "Garde les fichiers ensemble avec les mêmes noms pour que Jellyfin les associe. Ton navigateur peut demander d’autoriser plusieurs téléchargements."
-
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
 msgstr "Écrites dans le fichier pour que les lecteurs les affichent."
@@ -1080,11 +1085,6 @@ msgstr "métadonnées intégrées"
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
 msgstr "Tes cookies ont peut-être expiré. Exporte-les à nouveau dans Options avancées, Connexion."
-
-#. placeholder {0}: f.name
-#: src/components/downloads/job-card.tsx
-msgid "{0}, metadata for Jellyfin"
-msgstr "{0}, métadonnées pour Jellyfin"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"

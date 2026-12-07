@@ -119,10 +119,9 @@ describe("Download all", () => {
     ).toBeInTheDocument();
     await userEvent.click(within(card).getByText("Files (2)"));
     expect(
-      within(card).getByText(
-        "Your browser may ask to allow several downloads.",
-        { exact: false },
-      ),
+      within(card).getByText("Your browser may ask before saving several.", {
+        exact: false,
+      }),
     ).toBeVisible();
   });
 
@@ -156,7 +155,7 @@ describe("per-file list", () => {
     expect(video).toHaveAttribute("href", "/api/jobs/j1/files/file-main");
     expect(video).toHaveAttribute("download", "Clip [abc].mkv");
     const nfo = within(card).getByRole("link", {
-      name: "Clip [abc].nfo, metadata for Jellyfin",
+      name: "Clip [abc].nfo, media server info",
     });
     expect(nfo).toHaveAttribute("href", "/api/jobs/j1/files/file-nfo");
     expect(nfo).toHaveAttribute("download", "Clip [abc].nfo");
@@ -164,7 +163,7 @@ describe("per-file list", () => {
     const items = within(card).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Video");
     expect(items[0]).toHaveTextContent("2.5 MB");
-    expect(items[1]).toHaveTextContent("Metadata for Jellyfin");
+    expect(items[1]).toHaveTextContent("Media server info");
     expect(items[1]).toHaveTextContent("1.2 kB");
   });
 
@@ -180,7 +179,7 @@ describe("per-file list", () => {
     const card = await screen.findByRole("article");
     await userEvent.click(within(card).getByText("Files (2)"));
     const help =
-      "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads.";
+      "Keep the files together, with their names unchanged, so media servers can match them. Your browser may ask before saving several.";
     expect(within(card).getByText(help)).toBeVisible();
     expect(help.split(" ").length).toBeLessThanOrEqual(25);
   });
@@ -204,7 +203,7 @@ describe("per-file list", () => {
     await user.tab();
     expect(
       within(card).getByRole("link", {
-        name: "Clip [abc].nfo, metadata for Jellyfin",
+        name: "Clip [abc].nfo, media server info",
       }),
     ).toHaveFocus();
   });

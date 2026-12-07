@@ -98,6 +98,10 @@ msgstr "失败"
 msgid "SponsorBlock applied"
 msgstr "已应用 SponsorBlock"
 
+#: src/components/downloads/job-card.tsx
+msgid "Media server info"
+msgstr "媒体服务器信息"
+
 #: src/components/downloads/downloads-panel.tsx
 #: src/components/downloads/job-card.tsx
 msgid "Queued"
@@ -145,6 +149,15 @@ msgstr "yt-dlp 版本已有 {days, plural, other {# 天}}。如果下载失败�
 #: src/components/form/cookies-dialog.tsx
 msgid "Or paste it here"
 msgstr "或粘贴到这里"
+
+#: src/components/downloads/job-card.tsx
+msgid "Keep the files together, with their names unchanged, so media servers can match them. Your browser may ask before saving several."
+msgstr "请将这些文件放在一起并保留原名，以便媒体服务器匹配。浏览器在保存多个文件前可能会询问。"
+
+#. placeholder {0}: f.name
+#: src/components/downloads/job-card.tsx
+msgid "{0}, media server info"
+msgstr "{0}，媒体服务器信息"
 
 #: src/components/form/advanced-options.tsx
 msgid "Off"
@@ -288,10 +301,6 @@ msgstr "服务器状态"
 #: src/components/form/advanced-options.tsx
 msgid "Languages"
 msgstr "语言"
-
-#: src/components/downloads/job-card.tsx
-msgid "Metadata for Jellyfin"
-msgstr "Jellyfin 元数据"
 
 #: src/components/downloads/format.ts
 msgid "Applying SponsorBlock"
@@ -854,10 +863,6 @@ msgstr "片尾"
 msgid "{summary} · expired"
 msgstr "{summary} · 已过期"
 
-#: src/components/downloads/job-card.tsx
-msgid "Keep the files together with the same names so Jellyfin can pair them. Your browser may ask to allow several downloads."
-msgstr "请将这些文件以相同名称放在一起，以便 Jellyfin 配对。浏览器可能会询问是否允许多个下载。"
-
 #: src/components/form/advanced-options.tsx
 msgid "Written into the file so media players show them."
 msgstr "写入文件，供媒体播放器显示。"
@@ -1080,11 +1085,6 @@ msgstr "已嵌入元数据"
 #: src/components/downloads/job-card.tsx
 msgid "Your cookies may have expired. Export them again in Advanced options, Sign-in."
 msgstr "Cookie 可能已过期。请在“高级选项 > 登录”中重新导出。"
-
-#. placeholder {0}: f.name
-#: src/components/downloads/job-card.tsx
-msgid "{0}, metadata for Jellyfin"
-msgstr "{0}，Jellyfin 元数据"
 
 #: src/components/form/download-form.tsx
 msgid "Default quality"
