@@ -132,7 +132,7 @@ describe("job card metadata", () => {
     ).toBeVisible();
   });
 
-  it("shows a playlist's title and size", async () => {
+  it("shows the item's own title, from its playlist, without a count", async () => {
     const playlistTitle = faker.music.album();
     await mount([
       {
@@ -146,8 +146,10 @@ describe("job card metadata", () => {
       },
     ]);
     const c = await screen.findByRole("article", { name: "Track one" });
-    expect(within(c).getByText("Bandcamp")).toBeVisible();
-    expect(within(c).getByText(`${playlistTitle} · 12 items`)).toBeVisible();
+    expect(
+      within(c).getByText(`Bandcamp · from ${playlistTitle}`),
+    ).toBeVisible();
+    expect(within(c).queryByText(/items?\b/)).not.toBeInTheDocument();
   });
 
   it("clamps a long title to two lines but keeps all of it", async () => {

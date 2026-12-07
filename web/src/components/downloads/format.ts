@@ -111,27 +111,19 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${h}:${pad2(m)}:${rest}` : `${m}:${rest}`;
 }
 
-/** "YouTube · Blender · 12:34", without the parts yt-dlp didn't report. */
+/**
+ * "YouTube · Blender · 12:34 · from Open Movies", without the parts yt-dlp
+ * didn't report. A job downloads one item, so a playlist is only context.
+ */
 export function sourceLine(meta: JobMeta | undefined): string | null {
   if (!meta) return null;
   const parts = [meta.site, meta.uploader];
   if (meta.durationSeconds !== undefined) {
     parts.push(formatDuration(meta.durationSeconds));
   }
+  if (meta.playlistTitle) parts.push(`from ${meta.playlistTitle}`);
   const shown = parts.filter((p): p is string => Boolean(p));
   return shown.length > 0 ? shown.join(" · ") : null;
-}
-
-/** "Open Movies · 12 items" for an item of a playlist, else null. */
-export function playlistLine(meta: JobMeta | undefined): string | null {
-  if (!meta) return null;
-  const { playlistTitle, playlistCount } = meta;
-  if (!playlistTitle && playlistCount === undefined) return null;
-  const parts = [playlistTitle ?? "Playlist"];
-  if (playlistCount !== undefined) {
-    parts.push(`${playlistCount} ${playlistCount === 1 ? "item" : "items"}`);
-  }
-  return parts.join(" · ");
 }
 
 /**

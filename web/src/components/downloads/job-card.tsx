@@ -9,7 +9,6 @@ import {
   jobTitle,
   optionsSummary,
   originalPage,
-  playlistLine,
   progressLine,
   progressValueText,
   savedLocation,
@@ -112,7 +111,6 @@ function CardShell({
 }) {
   const titleId = useId();
   const from = sourceLine(source);
-  const playlist = playlistLine(source);
   return (
     <article
       aria-labelledby={titleId}
@@ -124,11 +122,6 @@ function CardShell({
           {from && (
             <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {from}
-            </div>
-          )}
-          {playlist && (
-            <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {playlist}
             </div>
           )}
           <div className="text-xs text-muted-foreground">{meta}</div>

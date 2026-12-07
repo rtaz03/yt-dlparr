@@ -7,7 +7,6 @@ import {
   jobTitle,
   optionsSummary,
   originalPage,
-  playlistLine,
   progressLine,
   progressValueText,
   savedLocation,
@@ -168,26 +167,18 @@ describe("sourceLine", () => {
     expect(sourceLine({ title: "Only a title" })).toBeNull();
     expect(sourceLine(undefined)).toBeNull();
   });
-});
 
-describe("playlistLine", () => {
-  it("names the playlist and counts its items", () => {
+  it("ends with the playlist the item came from, never a count", () => {
     expect(
-      playlistLine({ playlistTitle: "Open Movies", playlistCount: 12 }),
-    ).toBe("Open Movies · 12 items");
-    expect(playlistLine({ playlistTitle: "Solo", playlistCount: 1 })).toBe(
-      "Solo · 1 item",
-    );
-  });
-
-  it("is null outside a playlist", () => {
-    expect(playlistLine({ title: "a" })).toBeNull();
-    expect(playlistLine(undefined)).toBeNull();
-  });
-
-  it("shows what it has", () => {
-    expect(playlistLine({ playlistCount: 3 })).toBe("Playlist · 3 items");
-    expect(playlistLine({ playlistTitle: "Mix" })).toBe("Mix");
+      sourceLine({
+        site: "Bandcamp",
+        durationSeconds: 754,
+        playlistTitle: "Open Movies",
+        playlistCount: 12,
+      }),
+    ).toBe("Bandcamp · 12:34 · from Open Movies");
+    expect(sourceLine({ playlistTitle: "Mix" })).toBe("from Mix");
+    expect(sourceLine({ playlistCount: 3 })).toBeNull();
   });
 });
 
