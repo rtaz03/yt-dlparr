@@ -164,6 +164,26 @@ Metrics: none for now (owner, 2026-12-07); record in Alternatives.
 
 **Order**: after T9 (retry lines) and before T8 (T8's comment and redundancy audit should see the final logging code).
 
+### T14: Contain template directory parts
+
+**Problem** (researcher, 2026-12-07, run against yt-dlp 2026.12.06 in the image): `sanitize_filename` leaves a field value of exactly `..` or `.` unchanged when it forms a whole directory part, so `-o "%(uploader)s/%(title)s.%(ext)s"` with uploader `..` writes `<job staging>/../T.mp4`, outside the job folder. `/` and `\` become fullwidth lookalikes, so each template directory part climbs at most one level. Publish's containment check rejects the file, but yt-dlp already wrote it (and its `.part` files) into the staging root, where the job-ID-only sweep never removes it. Templates are operator-only, but `%(uploader)s/` is common and Phase 8 makes channel folders the default.
+
+**Fix**: the coordinator recommends a fixed argv rule that rewrites hostile values before filenames are prepared, for example `--replace-in-metadata` with an anchored pattern `^\.{1,2}$` on every field the configured templates use (parsed at startup from the validated template), plus Go-side defence in depth: after the job, any path yt-dlp reported outside the job folder fails the job with a typed message and is removed through the staging root. If yt-dlp offers something better (check `--windows-filenames`, which collapses `..` in `_sanitize_path_parts`, and its side effects on names), use that instead and say why. Verify every behaviour in the image at 2026.12.06. The fix must hold for any operator template; Phase 8 will default to `%(channel,uploader|Unknown)s/...`.
+
+**Tests first**: argv goldens; a fake yt-dlp scenario whose after_move path escapes the job folder; recorded or image checks for `..`, `.`, `...`, `a/b` and `../x` as uploader; the sweep or the job cleanup removes nothing outside staging.
+
+**Order**: after T13, before T8. Commit: `fix(ytdlp): keep template folders inside the job folder`.
+
+### T15: Test cache tracks the fake yt-dlp's fixtures
+
+**Problem** (coordinator, 2026-12-07): the fake yt-dlp is a subprocess that reads fixture files, so Go's test cache doesn't see them. A fixture change left `TestNoFileIsSilent` red while cached runs of `just check` passed.
+
+**Fix**: make cached results for packages that exec the fake depend on the fixtures, preferably by having the test process itself open or hash the fixture files (so plain `go test` is right too), else `-count=1` for those packages in `just check` and CI. Add a tooling or convention check, with a fixture it must catch, that would have caught it.
+
+**Tests first**: the new check against its fixture; a changed fixture invalidates the cached result.
+
+**Order**: with T14. Commit: `test(ytdlp): track the fake's fixtures in the test cache` or a `chore(...)` equivalent.
+
 ### T8: Remove redundant checks and prose
 
 **Files**: `scripts/test-tooling.sh` and `scripts/testdata/`, `internal/conventions/` and its `testdata/`, `AGENTS.md`, `CONTRIBUTING.md`, the agents and skills in `.agents/`, the design's Tooling and Testing sections, `.golangci.yaml`, `web/biome.json`, `.markdownlint-cli2.jsonc`.
