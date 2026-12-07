@@ -169,6 +169,25 @@ func TestAnNFOPublishFailureOnlyWarns(t *testing.T) {
 	assert.Contains(t, rec.Attrs[logattr.Err], "disk on fire")
 }
 
+func TestAFailedMainPublishLeavesNoNFO(t *testing.T) {
+	var staged string
+	record := func(dir string) error {
+		staged = dir
+		return nil
+	}
+	h := newVideoHarness(t, succeedVideo([]ytdlp.Event{videoMeta()}, record))
+	h.pub.err = errors.New("disk on fire")
+	id := h.create(t, videoOptions(true)).ID
+	j := h.waitTerminal(t, id)
+	require.Equal(t, jobs.StateFailed, j.State)
+	require.NotEmpty(t, staged)
+	assert.NoFileExists(t, filepath.Join(staged, nfoName))
+	assert.FileExists(t, filepath.Join(staged, videoName), "the staged main file stays, as before")
+	assert.NoFileExists(t, filepath.Join(h.videoDir, nfoName))
+	assert.Equal(t, int32(0), h.pub.sidecars.Load())
+	assert.Empty(t, h.capture.Find("nfo not written"))
+}
+
 func TestAnNFOWriteFailureOnlyWarns(t *testing.T) {
 	blockNFO := func(dir string) error { return os.Mkdir(filepath.Join(dir, nfoName), 0o750) }
 	for _, save := range []bool{false, true} {

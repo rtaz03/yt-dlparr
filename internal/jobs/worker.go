@@ -195,9 +195,8 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta 
 		return failed(ErrorCodeYtdlp, errFileMissing)
 	}
 
-	sidecar := m.writeNFO(id, rec, p, meta)
-
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
+		sidecar := m.writeNFO(id, rec, p, meta)
 		fs := []File{{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel), Role: FileRoleMain}}
 		if sidecar.path != "" {
 			nfoRel := filepath.Join(filepath.Dir(rel), filepath.Base(sidecar.path))
@@ -226,7 +225,7 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta 
 		mode = publishCopy
 	}
 	fs := []File{savedFile(saved, info.Size(), FileRoleMain)}
-	if sidecar.path != "" {
+	if sidecar := m.writeNFO(id, rec, p, meta); sidecar.path != "" {
 		if f, ok := m.publishNFO(id, rec, home, sidecar, saved); ok {
 			fs = append(fs, f)
 		}
