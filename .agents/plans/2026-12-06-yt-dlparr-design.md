@@ -112,7 +112,7 @@ Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the 
 
 ### Configuration
 
-Flags, then env vars, then defaults; no config file. A save folder may not equal, contain or sit inside the data folder (checked after resolving symlinks, reported with the other setting errors). `MAX_QUEUED` is 1–100000. `JOB_TIMEOUT` and `STAGING_TTL` are Go durations (`90m`, `6h`) above zero. `MIN_FREE_SPACE` is a whole number with an optional `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`; a bare number is bytes and `0` turns the check off. Each flag is the env var without `YTDLPARR_`, lowercased, `_` as `-` (`--video-dir`).
+Flags, then env vars, then defaults; no config file. A save folder may not equal, contain or sit inside the data folder (checked after resolving symlinks, reported with the other setting errors). `MAX_QUEUED` is 1–100000. `JOB_TIMEOUT` and `STAGING_TTL` are Go durations (`90m`, `6h`) above zero. `MIN_FREE_SPACE` is a whole number with an optional `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`; a bare number is bytes and `0` turns the check off. Each flag is the env var without `YTDLPARR_`, lowercased, `_` as `-` (`--video-dir`). The image passes `-X main.version` and `-X main.commit`; `/api/info` uses the build's commit when set, else the VCS revision.
 
 | Env var | Default | Meaning |
 | --- | --- | --- |
@@ -141,7 +141,12 @@ Flags, then env vars, then defaults; no config file. A save folder may not equal
 | Volumes | Save folders such as `/media/video` and `/media/audio`, and `/data` (recommended; the compose example mounts it so jobs survive restarts and image updates). |
 | User | 1000:1000; `/data` is created owned by it. Host folders must be writable by the uid the container runs as. |
 | PID 1 | `tini -- yt-dlparr` |
-| Environment | `HOME=/data/home`, `XDG_CACHE_HOME=/data/cache`, `DENO_DIR=/data/deno`, `LANG=C.UTF-8`; `/tmp` writable (the one-file yt-dlp extracts there). |
+| Environment | `HOME=/data/home`, `XDG_CACHE_HOME=/data/cache`, `DENO_DIR=/data/deno`, `LANG=C.UTF-8`; `/tmp` writable and executable (the one-file yt-dlp extracts and runs its libraries there; a default `noexec` tmpfs fails). |
+| Data volume | With a read-only root (the compose example), `/data` must be a mounted volume; the image declares no `VOLUME`. |
+| Healthcheck | `yt-dlparr --healthcheck`: GET `127.0.0.1:$YTDLPARR_PORT/readyz`, 3 s timeout, exit 0 or 1; runs before config validation, so it works with any settings. |
+| Stopping | SIGTERM through tini; the server takes up to 9 s, so the compose example sets `stop_grace_period: 15s`. |
+| Hardening | Compose: `read_only`, `tmpfs: /tmp:exec`, `cap_drop: [ALL]`, `no-new-privileges`. The image strips setuid and setgid bits, so a plain `docker run` gains no privileges either. |
+| Build | Multi-stage: web and server build on `$BUILDPLATFORM` (Go cross-compiles); yt-dlp and Deno are fetched in separate stages and checked with `sha256sum -c`; the runtime is `debian:trixie-slim` by digest with Debian's ffmpeg (kept over a static build for Debian's security rebuilds; about 290 MB compressed). `VERSION` and `COMMIT` are declared at their first use so a new commit doesn't bust the apt cache. `docker buildx build --check` with `check=error=true` runs before every build. |
 | Files written | umask `022` (`0644`/`0755`), readable by a media server running as another uid. |
 | Platforms | `linux/amd64`, `linux/arm64` |
 
@@ -449,7 +454,7 @@ E2E runs take a free port each, name their server folder (`yt-dlparr-e2e-<port>`
 - **Cookies.** Validation table tests; a test sends cookies with a sentinel value and asserts the value appears in no response, event, log line or error, and that `<dataDir>/cookies/<jobId>.txt` is gone after the run, after cancelling a queued job, and after a restart.
 - **Files and jobs.** Publish tests cover `EEXIST` suffixes, `EXDEV` (simulated by an injected link function), containment escapes and the startup sweep; job tests cover TTL expiry with an injected clock; persistence tests cover the atomic snapshot, startup requeue with attempts, cookie jobs failing on restart, corrupt lines, and SIGTERM writing a final snapshot within the deadline.
 - **Web.** Vitest + Testing Library with `fake-indexeddb`: option mapping, the cookies dialog (load, parse summary, Remove, Retry without saved cookies), hidden and disabled states, auto-download only in the creating tab, SSE updates, history merge, Expired, retry, Clear history.
-- **Smoke.** `scripts/smoke.sh` runs the built image with temp save folders. Every PR: `/livez` and `/readyz` return 200. Tags and manual dispatch: curl posts a permissively licensed video and a source needing the JS runtime, then checks the save folder and the file endpoint. Network failures block a release, not a merge.
+- **Smoke.** `scripts/smoke.sh` runs the built image with temp save folders. Every PR: `/livez` and `/readyz` return 200. Tags and manual dispatch (`--full`): the API downloads Wikimedia Commons `Big_Buck_Bunny_Trailer_400p.ogv` (webm) and YouTube `almHxrDJeuE` (audio, needs Deno), then checks each file in the save folder (1000:1000, `0644`) and through the file endpoint. The run uses the compose example's hardening flags. Network failures block a release, not a merge.
 
 ## Documentation
 
@@ -472,7 +477,7 @@ Docs follow [Diátaxis](https://diataxis.fr/).
   - Biome (pinned in `tools/package.json` and `web/package.json`): the root `biome.json` formats YAML, JSON and JSONC repo-wide except `web/`; `web/biome.json` is its own root (Biome 2.6.10 runs type-aware rules such as `noFloatingPromises` only in a root config), with the same formatter settings plus the recommended preset, the `react` and `test` domains and `nursery/noFloatingPromises`, generated client excluded from lint. `just lint` runs `biome ci` in both, and `just fmt` formats both; `test-tooling.sh` proves an unawaited promise fails lint. YAML files use the `.yaml` extension only; markdownlint-cli2 (`MD013` off); shellcheck.
 - Hooks in `.githooks/`: pre-commit refuses a staged `api/openapi.yaml` unless the spec and its generated code have no unstaged changes and `scripts/generate.sh --check` passes, runs gitleaks from the tools module, and runs `just lint` and `just test-unit`; commit-msg runs commitlint.
 - Commit scopes: `api`, `jobs`, `ytdlp`, `files`, `config`, `web`, `docker`, `ci`, `docs`, `plans`, `agents`, `tooling`, `deps`.
-- Renovate: Go modules, npm, Dockerfile base digest, `YTDLP_VERSION` (regex manager, loose versioning for CalVer) and Deno, GitHub Actions.
+- Renovate (`renovate.json`): Go modules, npm, Dockerfile base digests and GitHub Actions (pinned by digest and SHA). yt-dlp and Deno are regex managers on the `github-release-attachments` datasource: one `matchStrings` entry per checksum line, each capturing the shared version plus a `replaceString` covering only its own line, so the version and every checksum update together from the release's checksum files. yt-dlp (Dockerfile and recorder) and Deno get their own PRs; npm and Go minor and patch updates are grouped. A yt-dlp PR also needs `just record-fixtures`.
 
 ## Agents and skills
 
