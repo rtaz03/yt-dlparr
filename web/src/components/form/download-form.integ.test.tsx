@@ -11,6 +11,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { removeCookies, saveCookies } from "@/lib/cookies.ts";
 import type { SaveFolders } from "@/lib/options.ts";
+import { cookieEntry as entry, makeJob } from "@/test-fakes.ts";
 import { DownloadForm } from "./download-form.tsx";
 
 const jobs = vi.hoisted(() => ({
@@ -36,25 +37,8 @@ const bothFolders: SaveFolders = {
 };
 const noFolders: SaveFolders = { video: null, audio: null };
 
-const job: Job = {
-  id: "job-1",
-  url: "https://example.com/watch?v=1",
-  kind: "video",
-  options: {},
-  state: "queued",
-  phase: null,
-  progress: null,
-  error: null,
-  errorCode: null,
-  createdAt: "2026-12-06T10:00:00Z",
-  startedAt: null,
-  finishedAt: null,
-  expiresAt: null,
-  files: [],
-};
+const job = makeJob({ kind: "video", options: {} });
 
-const entry = (domain: string, name: string) =>
-  [domain, "TRUE", "/", "TRUE", "1798761600", name, "secret-value"].join("\t");
 const cookieText = [
   "# Netscape HTTP Cookie File",
   entry(".youtube.com", "SID"),

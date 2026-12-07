@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Job } from "@/api/client.ts";
+import { makeJob } from "@/test-fakes.ts";
 import {
   clearHistory,
   expiredRecords,
@@ -10,22 +11,14 @@ import {
   toRecord,
 } from "./history.ts";
 
-const base: Job = {
-  id: "job-1",
-  url: "https://example.com/watch?v=1",
-  kind: "audio",
+const base = makeJob({
   options: { audioOnly: true, audioFormat: "mp3", useCookies: true },
   state: "completed",
-  phase: null,
-  progress: null,
-  error: null,
-  errorCode: null,
-  createdAt: "2026-12-06T10:00:00Z",
   startedAt: "2026-12-06T10:00:01Z",
   finishedAt: "2026-12-06T10:01:00Z",
   expiresAt: "2026-12-07T10:01:00Z",
   files: [{ id: "f1", name: "Song.mp3", size: 10, savedPath: "Song.mp3" }],
-};
+});
 
 function job(patch: Partial<Job>): Job {
   return { ...base, ...patch };

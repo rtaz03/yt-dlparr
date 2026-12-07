@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
+import { cookieEntry as entry } from "@/test-fakes.ts";
 import {
   checkCookies,
   loadCookies,
@@ -7,9 +8,6 @@ import {
   saveCookies,
   summarise,
 } from "./cookies.ts";
-
-const entry = (domain: string, name: string) =>
-  [domain, "TRUE", "/", "TRUE", "1798761600", name, "secret-value"].join("\t");
 
 const jar = [
   "# Netscape HTTP Cookie File",

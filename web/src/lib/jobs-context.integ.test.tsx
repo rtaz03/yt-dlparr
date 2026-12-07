@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/client.ts";
+import { Toaster } from "@/components/ui/sonner";
 import {
   callsTo,
   FakeEventSource,
@@ -9,8 +10,7 @@ import {
   makeJob,
   routeFetch,
   sampleJob,
-} from "@/components/downloads/test-fakes.ts";
-import { Toaster } from "@/components/ui/sonner";
+} from "@/test-fakes.ts";
 import { clearHistory, listHistory, recordJob } from "./history.ts";
 import {
   JobsProvider,

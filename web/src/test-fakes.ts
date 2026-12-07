@@ -1,5 +1,6 @@
-// Test doubles shared by the Downloads tests: an EventSource the test drives
-// by hand, a sample job, and a fetch router answering JSON per method and path.
+// Test doubles shared by the web tests: an EventSource the test drives by
+// hand, a sample job, a cookies.txt entry, and a fetch router answering JSON
+// per method and path.
 
 import { vi } from "vitest";
 import type { Job } from "@/api/client.ts";
@@ -65,6 +66,13 @@ export const sampleJob: Job = {
 
 export function makeJob(patch: Partial<Job>): Job {
   return { ...sampleJob, ...patch };
+}
+
+/** One cookies.txt entry for `domain` with a fixed expiry and value. */
+export function cookieEntry(domain: string, name: string): string {
+  return [domain, "TRUE", "/", "TRUE", "1798761600", name, "secret-value"].join(
+    "\t",
+  );
 }
 
 export function jsonResponse(status: number, body?: unknown): Response {

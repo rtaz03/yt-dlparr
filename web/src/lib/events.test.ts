@@ -1,24 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, Progress } from "@/api/client.ts";
-import { FakeEventSource } from "@/components/downloads/test-fakes.ts";
+import { FakeEventSource, makeJob } from "@/test-fakes.ts";
 import { applyEvent, connectEvents, type JobEvent } from "./events.ts";
 
-const base: Job = {
-  id: "job-1",
-  url: "https://example.com/watch?v=1",
-  kind: "audio",
+const base = makeJob({
   options: { audioOnly: true },
   state: "running",
   phase: "downloading",
-  progress: null,
-  error: null,
-  errorCode: null,
-  createdAt: "2026-12-06T10:00:00Z",
   startedAt: "2026-12-06T10:00:01Z",
-  finishedAt: null,
-  expiresAt: null,
-  files: [],
-};
+});
 
 function job(patch: Partial<Job>): Job {
   return { ...base, ...patch };

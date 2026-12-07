@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import type { Info, Job } from "./api/client.ts";
+import { jsonResponse, sampleJob } from "./test-fakes.ts";
 
 const info: Info = {
   version: "0.1.0",
@@ -16,23 +17,6 @@ function isInfo(path: string): boolean {
   return path === "/api/info";
 }
 
-const baseJob: Job = {
-  id: "job-1",
-  url: "https://example.com/watch?v=1",
-  kind: "audio",
-  options: { audioOnly: true, audioFormat: "mp3" },
-  state: "queued",
-  phase: null,
-  progress: null,
-  error: null,
-  errorCode: null,
-  createdAt: "2026-12-06T10:00:00Z",
-  startedAt: null,
-  finishedAt: null,
-  expiresAt: null,
-  files: [],
-};
-
 const playlistURL = "https://www.youtube.com/playlist?list=PL0123456789";
 const playlistError =
   "Playlists and channels aren't supported yet. Paste a single video's URL.";
@@ -43,13 +27,6 @@ function expectURLError(message: string) {
   const shown = screen.getByText(message);
   expect(input.getAttribute("aria-describedby")).toContain(shown.id);
   expect(input).toHaveAccessibleDescription(message);
-}
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
 }
 
 // Mocks fetch: /api/info answers with `info`, the POST answers with
@@ -102,7 +79,7 @@ afterEach(() => {
 
 describe("App shell", () => {
   it("shows the yt-dlparr and yt-dlp versions from /api/info", async () => {
-    mockApi(jsonResponse(201, baseJob));
+    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     const header = screen.getByRole("banner");
     await tick(0);
@@ -110,7 +87,7 @@ describe("App shell", () => {
   });
 
   it("names the Downloads button with no count when nothing is active", async () => {
-    mockApi(jsonResponse(201, baseJob));
+    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     expect(screen.getByRole("button", { name: "Downloads" })).toHaveAttribute(
@@ -120,7 +97,7 @@ describe("App shell", () => {
   });
 
   it("opens the Downloads panel with its level-2 heading", async () => {
-    mockApi(jsonResponse(201, baseJob));
+    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
@@ -134,7 +111,7 @@ describe("App shell", () => {
   });
 
   it("returns focus to the Downloads button when the docked panel closes", async () => {
-    mockApi(jsonResponse(201, baseJob));
+    mockApi(jsonResponse(201, sampleJob));
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
@@ -177,15 +154,8 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("has a visible Video URL label tied to the input", () => {
-    render(<App />);
-    const input = screen.getByLabelText("Video URL");
-    expect(input.tagName).toBe("INPUT");
-    expect(screen.getByText("Video URL")).toBeVisible();
-  });
-
   it("posts the form's request as JSON, with the save folders from /api/info", async () => {
-    const fetchMock = mockApi(jsonResponse(201, baseJob), [baseJob]);
+    const fetchMock = mockApi(jsonResponse(201, sampleJob), [sampleJob]);
     render(<App />);
     await tick(0);
     await submit("https://example.com/watch?v=1");

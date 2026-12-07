@@ -12,14 +12,14 @@ import type { Job } from "@/api/client.ts";
 import { Toaster } from "@/components/ui/sonner";
 import { clearHistory, listHistory, recordJob } from "@/lib/history.ts";
 import { JobsProvider } from "@/lib/jobs-context.tsx";
-import { DownloadsPanel } from "./downloads-panel.tsx";
 import {
   callsTo,
   FakeEventSource,
   jsonResponse,
   makeJob,
   routeFetch,
-} from "./test-fakes.ts";
+} from "@/test-fakes.ts";
+import { DownloadsPanel } from "./downloads-panel.tsx";
 
 const saveFolders = { video: "/media/video", audio: "/media/music" };
 
