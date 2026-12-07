@@ -78,7 +78,7 @@ We wrap yt-dlp as a subprocess and depend only on its command-line interface; we
 - **Retention per terminal state.** One `STAGING_TTL`; browser history keeps failures.
 - **Per-attempt error history.** Only the final run produces an error; interruptions are counted, not described.
 - **Orval's react-query or SWR hooks** in place of the plain fetch client. They would save 20 to 40 lines, but the jobs list is driven by SSE, not polling or cache invalidation, and they add about 13 KB gzip. Revisit if several polled read endpoints appear.
-- **Thumbnails on job cards.** The card would load images from the video site (or a proxy we'd have to write), which leaks each viewer's IP to third parties and needs a looser CSP `img-src`. Title, channel and duration identify a download well enough.
+- **Thumbnails on job cards or in the form.** The card would load images from the video site (or a proxy we'd have to write), which leaks each viewer's IP to third parties and needs `img-src` widened to every site's image hosts. Title, channel and duration identify a download well enough.
 - **linuxserver-style `PUID`/`PGID` with a root entrypoint.** Docker's `user:` key needs no root step; it doesn't chown volumes, so the README covers folder permissions.
 
 ## Versions and dependencies
@@ -109,7 +109,7 @@ Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the 
 | `internal/conventions/` | Convention checks as tests, with `testdata/` fixtures they must catch. |
 | `api/` | `openapi.yaml`, the HTTP contract; `testdata/requests.yaml`, the shared request examples. |
 | `e2e/`, `web/e2e/` | E2E tests against the built binary: Go tests of what only a real process shows (startup with the real tool lookup, SIGTERM, restart recovery) and Playwright journeys. In-process lifecycle tests live in `internal/app/integration/`. |
-| `web/` | Vite app (including the IndexedDB history module); `web/embed.go` embeds `web/dist` as package `web`. |
+| `web/` | Vite app (including the IndexedDB history module); `web/embed.go` embeds `web/dist` as package `web`. `public/` holds the committed icons, `manifest.webmanifest` and `og-image.png`, which `scripts/icons.sh` renders from `scripts/render-icons.ts` with Playwright's Chromium. |
 | `docker/` | `Dockerfile`, its allowlist `Dockerfile.dockerignore` (BuildKit reads `<Dockerfile>.dockerignore` beside it; the build context is the repo root) and `compose.yaml`, the example deployment. `ffmpeg/`: `check.sh`, `capabilities.txt` and `fixtures/`, the FFmpeg checks the build runs, and `verify-signature.sh` with FFmpeg's release key `ffmpeg-devel.asc`. |
 | `.github/` | `workflows/` (`check.yaml` and `image.yaml`), `renovate.json` (Renovate's config) and `ISSUE_TEMPLATE/` (`bug.yml`, `feature.yml` and `config.yml`, which turns off blank issues and links the security policy; GitHub documents these names with `.yml`, so the `.yaml` convention exempts this folder). |
 | `docs/` | `how-to/deploy.md`, `how-to/release.md`, `explanation/job-flow.md`. |
@@ -172,7 +172,7 @@ Fixed values, named defaults in `config.Timings` beside the settings above and n
 
 ### HTTP API
 
-Request and response bodies are JSON except file downloads and SSE. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with `Content-Type: application/problem+json`: `{"type", "title", "status", "detail"}`. `type` is `about:blank` (with `title` the status phrase) unless the error has its own meaning, which gets a relative URI under `/problems/` (`/problems/missing` for the file endpoint's 410). Validation errors (400) add the extension member `"fields": {"<field>": "<message>"}` with every invalid field, keyed by JSON name; a body that isn't a JSON object (malformed, empty, `null`, an array) is a 400 without `fields`. Every response carries `X-Content-Type-Options: nosniff`; a 503 problem carries `Retry-After: 5`. `detail` is plain language for the user and never contains cookie text. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
+Request and response bodies are JSON except file downloads and SSE. Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with `Content-Type: application/problem+json`: `{"type", "title", "status", "detail"}`. `type` is `about:blank` (with `title` the status phrase) unless the error has its own meaning, which gets a relative URI under `/problems/` (`/problems/missing` for the file endpoint's 410). Validation errors (400) add the extension member `"fields": {"<field>": "<message>"}` with every invalid field, keyed by JSON name; a body that isn't a JSON object (malformed, empty, `null`, an array) is a 400 without `fields`. Every response carries the security headers in [Security](#security); a 503 problem carries `Retry-After: 5`. `detail` is plain language for the user and never contains cookie text. Request bodies are capped at 16 KiB, except `POST /api/jobs` at 256 KiB because it may carry cookies.
 
 | Method and path | Purpose | Notable statuses |
 | --- | --- | --- |
@@ -187,7 +187,7 @@ Request and response bodies are JSON except file downloads and SSE. Errors are [
 | `GET /livez` | Liveness (Kubernetes style): `200` with `ok` whenever the server answers. Checks no dependencies, so a full disk or lost mount never causes a restart loop. | |
 | `GET /readyz` | Readiness: `200` with `ok` when every check passes: `startup` (the listener is serving), `shutdown` (no SIGTERM yet), `folders` (the data and save folders are writable, probed at most every 30 s; the reason names the settings, never the paths, which are logged) and `job-store` (the last store write succeeded). `?verbose` lists each check as `[+]<name> ok` or `[-]<name> failed: <reason>`, then `readyz check passed`; a 503 always lists them, then `readyz check failed`. `/readyz/<name>` checks one (`ok`, or its line); an unknown name is a plain-text 404. The UI polls `/readyz?verbose` every 30 s while its tab is visible and shows a banner naming each failing check. | 503 with `Retry-After: 5` |
 
-Routing: `/` serves the UI (`index.html` with `Cache-Control: no-cache`, other files from the embedded build) with an SPA fallback to `index.html` for any path that isn't a file, `GET` and `HEAD` only (405 otherwise); unknown `/api/` paths, and known ones with another method, return a problem-details 404, never the UI. `/livez` and `/readyz` sit outside `/api/`, answer `HEAD` as well as `GET`, return `text/plain`, and are exempt from the `Host` check so probes work by IP.
+Routing: `/` serves the UI (`index.html` with `Cache-Control: no-cache`, other files from the embedded build, typed by extension, with `.ico` as `image/x-icon` and `.webmanifest` as `application/manifest+json` set explicitly because Go's table lacks them) with an SPA fallback to `index.html` for any path that isn't a file, `GET` and `HEAD` only (405 otherwise); unknown `/api/` paths, and known ones with another method, return a problem-details 404, never the UI. `/livez` and `/readyz` sit outside `/api/`, answer `HEAD` as well as `GET`, return `text/plain`, and are exempt from the `Host` check so probes work by IP.
 
 ### Generated code
 
@@ -428,6 +428,25 @@ IndexedDB database `yt-dlparr-history`, store `jobs`, via `idb-keyval`, keyed by
 | Container: non-root 1000:1000, no added capabilities, `no-new-privileges` in the compose example. | `docker/Dockerfile`, `docker/compose.yaml` |
 | Supply chain: every download is pinned by SHA-256; FFmpeg's tarball is also verified in every build, and by the release job, against its signature by the committed, SHA-256-pinned release key; base images are pinned by digest. FFmpeg and Debian fixes reach the image only through a version or digest bump (see [Risks](#risks)). | `docker/Dockerfile`, `docker/ffmpeg/verify-signature.sh`, `.github/workflows/image.yaml` |
 
+**Response headers.** The outermost middleware sets these on every response: the UI, the API, files, SSE, probes and refusals.
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+X-Frame-Options: DENY
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+```
+
+- `default-src 'none'` refuses anything a directive doesn't name. `script-src 'self'`: the bundle only, with no inline script and no `eval`. Cookies sit in IndexedDB, so an injected script is the main threat. `connect-src 'self'` keeps the API, SSE and `fetch` on the origin. `img-src 'self' data:` covers the icons and the `data:` images Vite or the CSS may inline. `font-src 'self'` covers the self-hosted Geist. `manifest-src 'self'` covers the web manifest.
+- `style-src 'self'` allows the built stylesheet. `index.html` responses send `style-src 'self' 'nonce-<n>'` instead, with 128 random bits drawn per response (`Deps.NewNonce`). The server writes the nonce into `<meta property="csp-nonce" nonce>`, where `CSP_NONCE` stands in the build, and `web/src/lib/csp-nonce.ts` passes it to the code that adds `<style>` elements at run time. Radix's Select viewport gets it as a prop. react-remove-scroll's scroll lock for dialogs, sheets and selects writes the scrollbar width it measures, so a hash can't cover it; it reads the nonce through get-nonce's `__webpack_nonce__` fallback. Two libraries need changes instead. Sonner would inject its stylesheet: `web/plugins/sonner-styles.ts` drops that call from the build, failing if it can't find it, and `index.css` imports `sonner/dist/styles.css`. zod would compile schemas with `new Function`, and even its check for whether it may trips the policy: `web/src/lib/zod-jitless.ts` turns its JIT off before any schema is built. No `'unsafe-inline'`, no `'unsafe-eval'`. React's `style={}` goes through the CSSOM, which the policy allows.
+- `base-uri 'none'`, `object-src 'none'`, `form-action 'self'` close the usual injection side doors. `frame-ancestors 'none'` and `X-Frame-Options: DENY` (for older browsers) stop clickjacking.
+- `Referrer-Policy: no-referrer`: the "original page" links and the Licences link send no Referer. `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy` `same-origin` keep other sites' windows away from ours and stop other origins embedding our files, the link-preview image included. Link-preview scrapers fetch from their servers, so CORP doesn't affect them. `Permissions-Policy` turns off powerful features the app never uses. It lists `browsing-topics`, not `interest-cohort`: Chrome logs an error for the retired FLoC name.
+- No `Strict-Transport-Security`. The app is often served over plain HTTP on a LAN, and HSTS belongs to the reverse proxy that terminates TLS.
+- Checks: a Go test asserts each header's exact value on every kind of response. Every Playwright spec against the built binary imports `test` from `web/e2e/csp.ts`, which fails a test on any `securitypolicyviolation` event or console CSP error, and `csp.spec.ts` shows it catches a planted inline script under the server's own policy. `just dev` sends no policy: Vite's dev server injects inline styles for hot reload, and a dev-only policy for that isn't worth its upkeep.
+
 **Accepted risks**, each stated in the README:
 
 - **No auth.** Anyone on the LAN can queue downloads and fill the disk up to the free-space floor. Beyond the LAN, use a reverse proxy with auth.
@@ -451,6 +470,7 @@ Mockup (approved direction; Phase 2 builds to it): <https://claude.ai/artifact/H
 
 - Colour: YouTube red marks the one primary action. The glow behind the URL field is `#ff0000`, and the Download button is `#d90000` (white on `#ff0000` is only 4.0:1). Nothing else is red except the Failed badge: switches that are on, selected chips, progress bars and count badges use shadcn's neutral (not zinc) dark-theme tokens. The page is `#0f0f0f`: a cool, blue-leaning black turns muddy purple under a red glow (light-grey fill, dark thumb or text). Downloading and Queued badges are neutral.
 - Type: Geist for text, Geist Mono for URLs and paths.
+- Page metadata: the title `yt-dlparr`, a one-sentence description, `color-scheme` dark and a `#0f0f0f` `theme-color` for both schemes. The mark is a red (`#ff0000`) download arrow over a light tray in a near-black rounded square with a grey edge, so it reads on light and dark tab strips at 16 px: `favicon.svg` first, `favicon.ico` (16, 32 and 48 px) as the fallback, a full-bleed 180 px `apple-touch-icon.png`, and in `manifest.webmanifest` (standalone, `start_url` `/`) 192 and 512 px icons plus a maskable 512 whose glyph sits inside the middle 80%. OpenGraph and Twitter tags (`summary_large_image`) point at a 1200×630 `og-image.png`: the mark, the wordmark and the description on the page colour with the red glow. A self-hosted app can't know its own origin, so `og:image` is root-relative and scrapers that need an absolute URL skip the image; the server doesn't build one from `Host`.
 - Components: shadcn Tabs, Input, Button, ToggleGroup, Select, Switch (every boolean option), Popover, Dialog, Sheet, Badge, Progress, Card, Sonner, Tooltip.
 - Dark theme only in v1; a light theme is a v2 option.
 - The tab title shows the active-download count: "(2) yt-dlparr", or "yt-dlparr" when nothing is active. Download is disabled with a spinner (`aria-busy`, same width, full opacity, progress cursor) from a submit that passes the local checks until the create request settles. Inline errors share their label's left edge.

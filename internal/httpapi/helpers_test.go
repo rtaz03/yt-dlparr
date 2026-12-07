@@ -226,6 +226,7 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 		Ping:       15 * time.Second,
 		RetryAfter: 5 * time.Second,
 		Now:        func() time.Time { return testNow },
+		NewNonce:   func() string { return testNonce },
 	}
 	for _, m := range mutate {
 		m(&h.deps)

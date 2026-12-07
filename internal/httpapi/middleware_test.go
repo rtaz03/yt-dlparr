@@ -209,9 +209,71 @@ func TestStreamingRoutesClearTheWriteDeadline(t *testing.T) {
 	}
 }
 
-func TestEveryResponseSetsNosniff(t *testing.T) {
-	h := newHarness(t)
-	for _, path := range []string{"/api/info", "/api/nope", "/", "/livez"} {
-		assert.Equal(t, "nosniff", h.get(path).Header().Get("X-Content-Type-Options"), path)
+const (
+	wantPolicy     = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+	wantPagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-" + testNonce + "'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+)
+
+var wantSecurityHeaders = map[string]string{
+	"X-Content-Type-Options":       "nosniff",
+	"Referrer-Policy":              "no-referrer",
+	"X-Frame-Options":              "DENY",
+	"Cross-Origin-Opener-Policy":   "same-origin",
+	"Cross-Origin-Resource-Policy": "same-origin",
+	"Permissions-Policy":           "accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()",
+}
+
+func assertSecurityHeaders(t *testing.T, header http.Header, route, policy string) {
+	t.Helper()
+	assert.Equal(t, []string{policy}, header.Values("Content-Security-Policy"), "Content-Security-Policy on %s", route)
+	for name, want := range wantSecurityHeaders {
+		assert.Equal(t, []string{want}, header.Values(name), "%s on %s", name, route)
 	}
+	assert.Empty(t, header.Values("Strict-Transport-Security"), route)
+}
+
+func TestEveryResponseSetsTheSecurityHeaders(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.mp3")
+	require.NoError(t, os.WriteFile(p, []byte("data"), 0o600))
+	h := newHarness(t, func(d *Deps) {
+		d.FileRoots = []string{dir}
+		d.AllowedHosts = []string{"example.com"}
+	})
+	h.jobs.paths[jobID+"/"+fileID] = p
+
+	for _, path := range []string{"/", "/index.html", "/downloads"} {
+		assertSecurityHeaders(t, h.get(path).Header(), path, wantPagePolicy)
+	}
+	for _, path := range []string{
+		"/assets/app.js",
+		"/api/info", "/api/jobs", "/api/nope", "/api/jobs/" + jobID + "/files/" + fileID,
+		"/livez", "/readyz",
+	} {
+		assertSecurityHeaders(t, h.get(path).Header(), path, wantPolicy)
+	}
+
+	assertSecurityHeaders(t, h.postJob(audioJob).Header(), "POST /api/jobs", wantPolicy)
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
+	r.Host = "evil.example"
+	assertSecurityHeaders(t, requireProblemHeader(t, h.do(r), http.StatusForbidden), "a refused host", wantPolicy)
+
+	r = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/jobs", strings.NewReader(audioJob))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	assertSecurityHeaders(t, requireProblemHeader(t, h.do(r), http.StatusForbidden), "a cross-origin write", wantPolicy)
+
+	r = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads", nil)
+	assertSecurityHeaders(t, h.do(r).Header(), "POST to the UI", wantPolicy)
+
+	s := openStream(t, newHarness(t))
+	require.Equal(t, http.StatusOK, s.status)
+	assertSecurityHeaders(t, s.header, "/api/events", wantPolicy)
+}
+
+func requireProblemHeader(t *testing.T, w *httptest.ResponseRecorder, status int) http.Header {
+	t.Helper()
+	requireProblem(t, w, status)
+	return w.Header()
 }

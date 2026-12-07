@@ -51,6 +51,7 @@ type Deps struct {
 	Now          func() time.Time
 	Ping         time.Duration
 	RetryAfter   time.Duration
+	NewNonce     func() string
 }
 
 type server struct {
@@ -76,7 +77,7 @@ func New(d Deps) http.Handler {
 	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
-	return crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter))
+	return secure(crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter)))
 }
 
 func newMux(d Deps, hooks errorHooks) *http.ServeMux {
@@ -93,7 +94,7 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, http.StatusNotFound, errNoEndpoint)
 	})
-	mux.Handle("/", staticUI(d.UI))
+	mux.Handle("/", staticUI(d.UI, d.NewNonce))
 	return mux
 }
 

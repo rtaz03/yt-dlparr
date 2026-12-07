@@ -209,6 +209,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		},
 		Logger:     e.Log,
 		Now:        time.Now,
+		NewNonce:   newNonce,
 		Ping:       t.Ping,
 		RetryAfter: t.RetryAfter,
 	})

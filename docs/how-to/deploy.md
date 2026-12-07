@@ -111,6 +111,8 @@ With nginx, set up authentication with its own `auth_basic` and `auth_basic_user
 
 Use HTTPS whenever you use cookies: the browser sends them with every job that uses them.
 
+yt-dlparr sends a strict Content-Security-Policy and the other security headers itself, but not `Strict-Transport-Security`, since it is often served over plain HTTP on a LAN. Once the proxy serves HTTPS, add HSTS there if you want it. Caddy's `header Strict-Transport-Security "max-age=31536000"` does it.
+
 ## 5. Update
 
 Pull the newer image and recreate the container:

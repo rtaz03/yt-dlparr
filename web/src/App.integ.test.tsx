@@ -126,7 +126,7 @@ async function tick(ms = 1000) {
 beforeAll(async () => {
   // The form loads the request schema on first submit; loaded here, the
   // import answers within a test's act().
-  await import("@/api/gen/zod/jobs/jobs.ts");
+  await import("@/lib/request-schema.ts");
 });
 
 // info's yt-dlp is a day old on this clock.

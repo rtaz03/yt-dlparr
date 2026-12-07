@@ -73,7 +73,7 @@ function problem(fields?: Record<string, string>, status = 400) {
 beforeAll(async () => {
   // The form loads the request schema on first submit; loaded here, the
   // import answers within a test's act().
-  await import("@/api/gen/zod/jobs/jobs.ts");
+  await import("@/lib/request-schema.ts");
 });
 
 beforeEach(() => {

@@ -25,6 +25,7 @@
     "orval.config.ts",
     "playwright.config.ts",
     "plugins",
+    "scripts",
     "e2e"
   ]
 }
