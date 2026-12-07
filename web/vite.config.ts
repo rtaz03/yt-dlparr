@@ -11,8 +11,6 @@ import { noTestOnlyModules } from "./plugins/test-only-modules.ts";
 const outDir = "dist";
 const nodeModules = path.resolve(import.meta.dirname, "node_modules");
 
-// One entry per package in the bundle, in the same plain-text layout as the
-// image's Go notices.
 function noticeEntry(dep: Dependency): string {
   const source =
     typeof dep.repository === "string" ? dep.repository : dep.repository?.url;
@@ -28,8 +26,6 @@ function noticeEntry(dep: Dependency): string {
   ].join("\n");
 }
 
-// Tailwind inlines the packages src/index.css @imports, so they never become
-// modules; each one stands in as a path inside its package folder.
 function cssImportedPackages(): string[] {
   const css = readFileSync(
     path.resolve(import.meta.dirname, "src/index.css"),
@@ -44,13 +40,6 @@ function cssImportedPackages(): string[] {
   );
 }
 
-// rollup-plugin-license writes dist/third-party-notices.txt. It counts only
-// modules with rendered JavaScript, which drops CSS packages (the fonts and
-// Tailwind's own CSS) whose output lands in the CSS asset, so those are
-// counted here too. Its renderChunk result is dropped: there is no banner.
-// This wrapper calls the plugin's own hooks with a narrowed chunk, which its
-// types don't promise, so package.json pins it to an exact version, and
-// web/embed_test.go checks the built notices still list react and Geist.
 function thirdPartyNotices(): Plugin {
   const notices = license({
     thirdParty: {
@@ -112,9 +101,6 @@ export default defineConfig({
     },
   },
   server: {
-    // Vite serves only web/ by default; the contract test imports the shared
-    // request table from api/testdata. Without this it passes only from
-    // Vitest's transform cache, and fails on a clean clone or any edit.
     fs: {
       allow: [
         import.meta.dirname,
@@ -131,11 +117,6 @@ export default defineConfig({
     outDir,
     emptyOutDir: true,
     rolldownOptions: {
-      // usehooks-ts imports lodash.debounce at its top level for its debounce
-      // hooks, which the app doesn't use. lodash.debounce is CommonJS and
-      // doesn't declare itself side-effect free, so without this its code
-      // stays in the bundle unused. A rule leaves every other module to its
-      // package's own sideEffects field.
       treeshake: {
         moduleSideEffects: [
           { test: /\/node_modules\/lodash\.debounce\//, sideEffects: false },

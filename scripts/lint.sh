@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Runs every linter and check, or only the named steps:
-#   scripts/lint.sh [gofmt|golangci|tidy|govulncheck|actionlint|gitleaks|generated|biome|web|markdown|shell|private]...
-# The tidy check covers every Go module (the root, tools/, tools/actionlint/
-# and tools/syft/); the other Go steps cover the root and tools/.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

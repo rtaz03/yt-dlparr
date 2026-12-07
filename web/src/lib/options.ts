@@ -1,9 +1,3 @@
-// The download form's state and its mapping to the request's Options. The
-// form state has one field per Options field (options.test.ts compares the
-// keys with the spec's zod schema), so the form and the Go type stay in sync.
-// The mapping applies the design's rules, so the form never sends a value
-// the kind rules out: a hidden or disabled control sends its safe value.
-
 import type {
   AudioFormat,
   CreateJobRequest,
@@ -22,7 +16,6 @@ export type FormState = {
   videoQuality: VideoQuality;
   videoContainer: VideoContainer;
   audioFormat: AudioFormat;
-  /** Undefined leaves yt-dlp's default. */
   audioQuality: number | undefined;
   embedThumbnail: boolean;
   embedMetadata: boolean;
@@ -36,7 +29,6 @@ export type FormState = {
   downloadToBrowser: boolean;
 };
 
-// A compile-time check that FormState has every Options field and no other.
 type SameKeys<A, B> = [keyof A] extends [keyof B]
   ? [keyof B] extends [keyof A]
     ? true
@@ -70,23 +62,19 @@ export function defaultFormState(): FormState {
   };
 }
 
-/** The file's container: the audio format or the video container. */
 function container(s: FormState): string {
   return s.audioOnly ? s.audioFormat : s.videoContainer;
 }
 
-/** WAV and WebM can't hold a thumbnail (yt-dlp fails the job). */
 export function thumbnailSupported(s: FormState): boolean {
   const c = container(s);
   return c !== "wav" && c !== "webm";
 }
 
-/** yt-dlp applies --audio-quality only to mp3 and m4a. */
 export function audioQualitySupported(s: FormState): boolean {
   return s.audioOnly && (s.audioFormat === "mp3" || s.audioFormat === "m4a");
 }
 
-/** Whether the job's kind has a save folder; undefined before /api/info. */
 export function hasSaveFolder(
   s: FormState,
   folders: SaveFolders | undefined,
@@ -125,10 +113,6 @@ export function toOptions(
   return o;
 }
 
-/**
- * The request for a job. The saved cookies go in only when useCookies is on;
- * without saved cookies, useCookies is sent off.
- */
 export function buildRequest(
   url: string,
   s: FormState,
@@ -147,16 +131,13 @@ export type TabNotes = {
   signin?: string;
 };
 
-/** An Advanced options tab. */
 export type AdvancedTab = keyof TabNotes;
 
-/** The tabs a job of this kind shows, in order. */
 export function visibleTabs(s: FormState): AdvancedTab[] {
   const all: AdvancedTab[] = ["subtitles", "embed", "sponsorblock", "signin"];
   return s.audioOnly ? all.filter((t) => t !== "subtitles") : all;
 }
 
-/** A short note for each Advanced tab whose settings aren't the defaults. */
 export function tabNotes(s: FormState): TabNotes {
   const notes: TabNotes = {};
   if (!s.audioOnly && s.subtitles) notes.subtitles = "On";

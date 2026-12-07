@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Regenerates the code built from api/openapi.yaml: `go generate ./...` (the
-# oapi-codegen and policygen directives in internal/httpapi/api/generate.go),
-# then Orval for the web client in web/src/api/gen.
-#
-# --check: regenerate the same way, then fail if any generated file changed.
-# The files as they were are put back, so a hand edit is reported, not lost.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
-# Writes an SPDX 2.3 JSON SBOM of an image with Syft (pinned in
-# tools/syft/go.mod), then adds yt-dlp, Deno and FFmpeg at the versions the
-# Dockerfile pins when Syft didn't find them: yt-dlp is a PyInstaller bundle
-# and FFmpeg is built from source, so Syft's catalogers miss both. The added
-# packages sit inside the image's own package (CONTAINS).
-# Usage: scripts/sbom.sh <image> <output.spdx.json>
 set -euo pipefail
 
 sb_usage() {
   echo "usage: scripts/sbom.sh <image> <output.spdx.json>"
 }
 
-# sb_version <dockerfile> <ARG name>: prints the pinned default, or fails.
 sb_version() {
   local value
   value="$(sed -n "s/^ARG $2=//p" "$1" | head -n 1)"
@@ -22,8 +15,6 @@ sb_version() {
   echo "$value"
 }
 
-# sb_complete <syft spdx json> <dockerfile>: prints the document with any of
-# yt-dlp, Deno and FFmpeg it lacks added.
 sb_complete() {
   local doc="$1" dockerfile="$2" ytdlp deno ffmpeg
   ytdlp="$(sb_version "$dockerfile" YTDLP_VERSION)" || return 1

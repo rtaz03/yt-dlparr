@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Checks required tools, installs repo-local dependencies and enables git hooks.
-# Never installs anything globally.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -12,7 +10,6 @@ fail() {
 }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# Go >= 1.27
 if ! have go; then
   fail "go not found" "brew install go, or https://go.dev/dl/"
 else
@@ -27,7 +24,6 @@ else
   fi
 fi
 
-# Node 24.x
 if ! have node; then
   fail "node not found" "nvm install (reads .nvmrc), or https://nodejs.org/"
 else
@@ -37,7 +33,6 @@ else
   fi
 fi
 
-# npm >= 11 (ships with Node 24)
 if ! have npm; then
   fail "npm not found" "it ships with Node: https://nodejs.org/"
 else
@@ -65,8 +60,6 @@ done
 npm ci --prefix web
 npm ci --prefix tools
 
-# Chromium for the Playwright journeys (just test-e2e), into Playwright's
-# per-user browser cache. CI installs it in the e2e job instead.
 if [[ "${CI:-}" != "true" ]]; then
   (cd web && npx --no-install playwright install chromium)
 fi

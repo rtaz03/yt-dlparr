@@ -1,31 +1,4 @@
 #!/usr/bin/env bash
-# Smoke-tests a built image with the hardened flags docker/compose.yaml uses: read-only
-# root, an exec /tmp, no capabilities, no new privileges, a 15 s stop timeout.
-# A read-only root needs /data mounted (the image declares no VOLUME), so the
-# run mounts a temporary data folder beside the temporary save folders.
-# Default: the container turns healthy, /livez and /readyz answer 200, every
-# process in it runs as 1000:1000, and every licence file the image promises
-# is there and non-empty.
-# --full also downloads Wikimedia Commons and YouTube videos (all CC BY;
-# YouTube needs Deno) through the API, one per FFmpeg path the options use
-# (webm, mp4 with subtitles, mkv, mp3 with thumbnail, m4a, opus, a SponsorBlock
-# cut), and checks the saved files' owner and mode, the file endpoint and what
-# ffprobe finds in each. It needs the network and fails if YouTube bot-checks
-# the host.
-# The image has no shell: licence files come out with docker cp, and the uid
-# and file checks run in a helper container on distroless's :debug image (the
-# digest docker/Dockerfile pins; pulled if missing), which joins the
-# container's PID and network namespaces and its volumes, read-only, as
-# 1000:1000. The uid check also needs tini as PID 1 and a yt-dlparr process,
-# so a helper that failed to join the PID namespace fails it. Every container
-# runs on the image's own platform (docker image inspect), so the helper
-# matches an image built for another architecture. ffprobe runs in the
-# container with docker exec.
-# Needs docker, curl and jq. Prints one line per check; exits 1 on a failed
-# check, 2 on bad arguments. The image must already be local (--pull never).
-# Temporary folders go under SMOKE_TMPDIR, else TMPDIR, else /tmp; Docker must
-# be able to mount them (under Colima, point SMOKE_TMPDIR into $HOME).
-# Usage: scripts/smoke.sh [--full] [image]   (image defaults to yt-dlparr:local)
 set -euo pipefail
 
 SMOKE_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,8 +9,6 @@ smoke_usage() {
   echo "usage: scripts/smoke.sh [--full] [image]   (image defaults to yt-dlparr:local)"
 }
 
-# smoke_parse_args <args...>: sets SMOKE_FULL (0 or 1), SMOKE_IMAGE and
-# SMOKE_HELP; returns 2 on a bad argument.
 smoke_parse_args() {
   SMOKE_FULL=0
   SMOKE_IMAGE=yt-dlparr:local
@@ -66,18 +37,14 @@ smoke_parse_args() {
   done
 }
 
-# smoke_owner_mode_ok <"uid:gid mode">: succeeds for what the Container
-# contract promises a saved file.
 smoke_owner_mode_ok() {
   [[ "$1" == "1000:1000 644" ]]
 }
 
-# smoke_tmp_root: the folder smoke's temporary folders go under.
 smoke_tmp_root() {
   echo "${SMOKE_TMPDIR:-${TMPDIR:-/tmp}}"
 }
 
-# smoke_health_verdict <"state health">: ok, wait or fail.
 smoke_health_verdict() {
   case "$1" in
     "running healthy") echo ok ;;
@@ -87,14 +54,11 @@ smoke_health_verdict() {
   esac
 }
 
-# smoke_curl <args...>: curl with a bound on every request, so a hung server
-# can't stall the run past its deadlines.
 smoke_curl() {
   local bounds=(--max-time 10 --connect-timeout 5)
   curl "${bounds[@]}" "$@"
 }
 
-# The files the image ships under /usr/share/licenses/yt-dlparr/.
 SMOKE_LICENCE_FILES=(
   LICENSE
   THIRD_PARTY_NOTICES.go.txt
@@ -107,14 +71,11 @@ SMOKE_LICENCE_FILES=(
   SOURCES
 )
 
-# smoke_helper_args <container>: the helper's docker run flags, one per line.
 smoke_helper_args() {
   printf '%s\n' --rm --pid "container:$1" --network "container:$1" --volumes-from "$1:ro" \
     --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges
 }
 
-# smoke_helper <busybox applet> <args...>: runs the applet in a helper beside
-# the smoke container.
 smoke_helper() {
   local applet="$1" args=() arg
   shift
@@ -122,24 +83,18 @@ smoke_helper() {
   docker run --pull never --platform "$SMOKE_PLATFORM" "${args[@]}" --entrypoint "/busybox/${applet}" "$SMOKE_HELPER" "$@"
 }
 
-# smoke_uids_ok <"uid:gid" lines>: succeeds if every process runs as 1000:1000.
 smoke_uids_ok() {
   [[ -n "$1" ]] && ! grep -qvx '1000:1000' <<<"$1"
 }
 
-# smoke_proc_uids <"pid uid:gid comm" lines>: each uid:gid once.
 smoke_proc_uids() {
   [[ -z "$1" ]] || awk '{ print $2 }' <<<"$1" | sort -u
 }
 
-# smoke_pidns_ok <"pid uid:gid comm" lines>: succeeds if tini is PID 1 and
-# yt-dlparr runs, as in the smoke container's PID namespace.
 smoke_pidns_ok() {
   awk '$1 == 1 && $3 == "tini" { tini = 1 } $3 == "yt-dlparr" { app = 1 } END { exit !(tini && app) }' <<<"$1"
 }
 
-# smoke_licences_missing <folder>: prints each of SMOKE_LICENCE_FILES that is
-# missing or empty under <folder>, a copy of /usr/share/licenses/yt-dlparr.
 smoke_licences_missing() {
   local file
   for file in "${SMOKE_LICENCE_FILES[@]}"; do
@@ -164,8 +119,6 @@ smoke_cleanup() {
     docker rm --force "$smoke_name" >/dev/null 2>&1 || true
   fi
   if [[ -n "${smoke_tmp:-}" && -d "$smoke_tmp" ]]; then
-    # The container's files belong to uid 1000; on Linux only root may remove
-    # them, and root needs only DAC_OVERRIDE to do it.
     docker run --pull never --platform "$SMOKE_PLATFORM" --rm --user 0:0 --entrypoint /busybox/rm \
       --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE \
       --security-opt no-new-privileges \
@@ -195,7 +148,6 @@ smoke_probe() {
   if [[ "$code" == 200 ]]; then smoke_ok "GET ${path} is 200"; else smoke_fail "GET ${path} is 200 (got ${code})"; fi
 }
 
-# smoke_host_check: the API answers the allowed host and refuses any other.
 smoke_host_check() {
   local ok refused
   ok="$(smoke_curl -sS -o /dev/null -w '%{http_code}' "${smoke_base}/api/info" || true)"
@@ -207,8 +159,6 @@ smoke_host_check() {
   fi
 }
 
-# smoke_media_ok <ffprobe JSON> <pattern...>: succeeds if the JSON is not
-# empty and matches every extended regular expression.
 smoke_media_ok() {
   local json="$1" pattern
   shift
@@ -218,8 +168,6 @@ smoke_media_ok() {
   done
 }
 
-# smoke_download <label> <url> <options JSON> <save folder name> [<pattern>...]:
-# each pattern must match the saved file's ffprobe JSON.
 smoke_download() {
   local label="$1" url="$2" options="$3" folder="$4"
   local patterns=("${@:5}")
@@ -325,7 +273,6 @@ smoke_main() {
   smoke_name="yt-dlparr-smoke-$$"
   trap smoke_cleanup EXIT
   mkdir "$smoke_tmp/data" "$smoke_tmp/video" "$smoke_tmp/audio"
-  # The container runs as 1000:1000, which may not own these on a Linux host.
   chmod 0777 "$smoke_tmp/data" "$smoke_tmp/video" "$smoke_tmp/audio"
 
   echo "smoke: ${SMOKE_IMAGE}$( ((SMOKE_FULL)) && echo ' (full)')"
@@ -362,7 +309,7 @@ smoke_main() {
   smoke_base="http://127.0.0.1:${port##*:}"
 
   local procs uids
-  # shellcheck disable=SC2016
+  # shellcheck disable=SC2016 # the single-quoted script runs in the helper container
   procs="$(smoke_helper sh -c 'for p in /proc/[0-9]*; do
     u="$(stat -c "%u:%g" "$p" 2>/dev/null)" && c="$(cat "$p/comm" 2>/dev/null)" && echo "${p#/proc/} $u $c"
   done' 2>/dev/null || true)"
@@ -397,12 +344,9 @@ smoke_main() {
     local youtube="https://www.youtube.com/watch?v=almHxrDJeuE"
     smoke_download "Wikimedia Commons webm" "$commons" '{"videoContainer": "webm"}' video \
       '"format_name": "matroska,webm"'
-    # Sintel (Blender, CC BY) has English subtitles; Commons serves Theora,
-    # which mp4 can't hold.
     smoke_download "YouTube mp4 with subtitles" "https://www.youtube.com/watch?v=eRsGyueVLvQ" \
       '{"videoContainer": "mp4", "videoQuality": "480", "subtitles": true, "subtitleLangs": "en"}' video \
       '"format_name": "mov,mp4' '"codec_name": "h264"' '"codec_name": "mov_text"'
-    # Jellyfin reads date as YYYY-MM-DD; the album falls back to the channel.
     smoke_download "YouTube mp3 with thumbnail" "$youtube" '{"audioOnly": true}' audio \
       '"codec_name": "mp3"' '"codec_name": "(png|mjpeg)"' '"date": "[0-9]{4}-[0-9]{2}-[0-9]{2}"' '"album": "[^"]+"'
     smoke_download "YouTube m4a" "$youtube" '{"audioOnly": true, "audioFormat": "m4a"}' audio \
@@ -411,9 +355,6 @@ smoke_main() {
       '"codec_name": "opus"'
     smoke_download "YouTube mkv" "$youtube" '{"videoContainer": "mkv", "videoQuality": "480"}' video \
       '"format_name": "matroska,webm"' '"codec_type": "video"' '"codec_type": "audio"'
-    # Big Buck Bunny (Blender, CC BY) is about 635 s; cutting its SponsorBlock
-    # outro (about 124 s when recorded) must bring it under 600 s, whatever
-    # the segment's exact bounds are now.
     smoke_download "YouTube SponsorBlock cut" "https://www.youtube.com/watch?v=aqz-KE-bpKQ" \
       '{"audioOnly": true, "audioFormat": "best", "sponsorblockMode": "cut", "sponsorblockCategories": ["outro"]}' audio \
       '"duration": "([0-9]{1,2}|[1-5][0-9]{2})\.'

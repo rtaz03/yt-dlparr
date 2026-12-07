@@ -1,6 +1,3 @@
-// Text for the Downloads panel's cards: titles, option summaries, sizes and
-// progress, including the progress bar's aria-valuetext.
-
 import { formatDistanceStrict } from "date-fns";
 import type { Options, Progress } from "@/api/client.ts";
 import type { JobKind, JobMeta } from "@/api/gen/api.schemas.ts";
@@ -13,7 +10,6 @@ import {
 
 const units = ["B", "kB", "MB", "GB", "TB"];
 
-/** Decimal units, one decimal place: 61.2 MB. */
 export function formatBytes(n: number): string {
   let v = n;
   let u = 0;
@@ -25,7 +21,6 @@ export function formatBytes(n: number): string {
   return `${shown} ${units[u]}`;
 }
 
-/** The longest time left shown exactly; anything longer reads "99+ h". */
 const maxEtaSeconds = 99 * 3600;
 
 function etaSeconds(seconds: number): number | null {
@@ -60,13 +55,11 @@ function percentText(percent: number): string {
   return `${Math.round(percent)}%`;
 }
 
-/** The progress bar's aria-valuetext: "62%, about 30 seconds left". */
 export function progressValueText(p: Progress): string {
   const head = p.percent === null ? "Size unknown" : percentText(p.percent);
   return p.eta === null ? head : `${head}, ${etaWords(p.eta)}`;
 }
 
-/** The line under the bar: "62% · 8.4 MB/s · 30 s left". */
 export function progressLine(p: Progress): string {
   const parts: string[] = [];
   if (p.percent !== null) parts.push(percentText(p.percent));
@@ -75,7 +68,6 @@ export function progressLine(p: Progress): string {
   return parts.join(" · ");
 }
 
-/** "Video · 1080p MP4" or "Audio · MP3", from the options and defaults. */
 export function optionsSummary(kind: JobKind, o: Options): string {
   if (kind === "audio") {
     return `Audio · ${labelOf(audioFormats, o.audioFormat ?? "mp3")}`;
@@ -85,10 +77,6 @@ export function optionsSummary(kind: JobKind, o: Options): string {
   return `Video · ${quality} ${container}`;
 }
 
-/**
- * The title yt-dlp reported, else the file's name without its extension,
- * else the URL without its scheme.
- */
 export function jobTitle(
   url: string,
   files: readonly { name: string }[],
@@ -102,7 +90,6 @@ export function jobTitle(
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** "12:34", or "1:02:03" from an hour. */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
@@ -111,10 +98,6 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${h}:${pad2(m)}:${rest}` : `${m}:${rest}`;
 }
 
-/**
- * "YouTube · Blender · 12:34 · from Open Movies", without the parts yt-dlp
- * didn't report. A job downloads one item, so a playlist is only context.
- */
 export function sourceLine(meta: JobMeta | undefined): string | null {
   if (!meta) return null;
   const parts = [meta.site, meta.uploader];
@@ -126,12 +109,6 @@ export function sourceLine(meta: JobMeta | undefined): string | null {
   return shown.length > 0 ? shown.join(" · ") : null;
 }
 
-/**
- * Where a card's heading links: the job's own URL, and what it says to a
- * screen reader after the heading ("opens on YouTube", or the host when
- * yt-dlp named no site). Null unless the URL is http or https, since history
- * records are local data.
- */
 export function originalPage(
   url: string,
   site?: string,
@@ -185,12 +162,10 @@ export function isDownloadStep(step: Step): boolean {
   return step === "download" || step.startsWith("download-");
 }
 
-/** What the job is doing now, in words: "Merging video and audio". */
 export function stepLabel(step: Step): string {
   return stepLabels[step];
 }
 
-/** The step, plus yt-dlp's retry: "Downloading video · Retrying (2/3)". */
 export function stepHeadline(p: Progress): string {
   const label = stepLabel(p.step);
   return p.retry
@@ -198,13 +173,11 @@ export function stepHeadline(p: Progress): string {
     : label;
 }
 
-/** The line under the bar: speed and time left while downloading, else the step's percent. */
 export function stepDetail(p: Progress): string {
   if (isDownloadStep(p.step)) return progressLine(p);
   return p.stepPercent === null ? "" : percentText(p.stepPercent);
 }
 
-/** Finished steps, collapsed: "Downloaded 7 GB · merged". */
 export function doneSummary(p: Progress): string | null {
   const parts: string[] = [];
   if (p.doneSteps.some(isDownloadStep)) {

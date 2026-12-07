@@ -1,24 +1,10 @@
 #!/usr/bin/env bash
-# Reads the Debian packages in a distroless image from its dpkg status.d
-# folders: one control record per package, with no dpkg or dpkg-query to ask.
-# Each record's source is its Source field, else the package itself; the
-# source version is the one Source gives in brackets (a binNMU such as
-# 3.100-6+b3 is built from 3.100-6), else the package's Version.
-# Default: prints "<package>\t<source>\t<source version>" per package, sorted.
-# --sources: prints "<source> <version> <snapshot.debian.org URL>" once per
-# source, sorted, the Debian lines of the image's SOURCES file.
-# The image build runs it for SOURCES, and scripts/debian-sources.sh for the
-# release's source bundle. A package in two folders fails: the image copies
-# the added records over the base's, so one would silently replace the other.
-# Exits 1 when the folders hold no package or share one, 2 on bad arguments.
-# Usage: docker/debian-packages.sh [--sources] <status.d folder>...
 set -euo pipefail
 
 dp_usage() {
   echo "usage: docker/debian-packages.sh [--sources] <status.d folder>..."
 }
 
-# dp_list <folder>...: the per-package listing, sorted.
 dp_list() {
   local dir file
   for dir in "$@"; do
@@ -46,8 +32,6 @@ dp_list() {
   done | LC_ALL=C sort -u
 }
 
-# dp_overlap <folder>...: prints "<package> is in both <a> and <b>" for each
-# package recorded in more than one folder.
 dp_overlap() {
   local dir file
   for dir in "$@"; do
@@ -61,8 +45,6 @@ dp_overlap() {
   '
 }
 
-# dp_snapshot_version <version>: the version as snapshot.debian.org's URLs
-# spell it.
 dp_snapshot_version() {
   local v="$1"
   v="${v//:/%3A}"
@@ -70,7 +52,6 @@ dp_snapshot_version() {
   printf '%s\n' "${v//\~/%7E}"
 }
 
-# dp_sources <folder>...: one "<source> <version> <URL>" line per source.
 dp_sources() {
   local src ver
   dp_list "$@" | while IFS=$'\t' read -r _ src ver; do

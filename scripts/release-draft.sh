@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Creates or refreshes the draft GitHub release for a tag, so a re-run of the
-# tag workflow can finish what an earlier run started. With no release for the
-# tag it creates a draft; with a draft it replaces the notes and re-uploads
-# the assets (--clobber); a published release is never changed. Every call
-# keeps --verify-tag, so nothing creates the tag. Needs gh with GH_TOKEN and
-# GH_REPO set. Exits 1 on failure or a published release, 2 on bad arguments.
-# Usage: scripts/release-draft.sh <tag> <notes file> <asset>...
 set -euo pipefail
 
 rd_usage() {

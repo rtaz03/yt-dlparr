@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { watchCSP } from "./csp.ts";
 
-// The planted fixture for the CSP watch in csp.ts: a page served with the
-// server's own policy runs an inline script, which the policy must block and
-// the watch must report. Uses Playwright's plain test, so the watch's own
-// failure on a violation doesn't fire here.
-
 test("the server's policy blocks an inline script and the watch reports it", async ({
   browser,
   baseURL,

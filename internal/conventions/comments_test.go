@@ -44,28 +44,51 @@ func loadAllowlist(t *testing.T, path string) []allowedComment {
 	return entries
 }
 
+const wholeFile = "*"
+
+func commentsIn(t *testing.T, root, rel string) []foundComment {
+	t.Helper()
+	kind := commentKindOf(rel)
+	if kind != kindGo {
+		return scanComments(kind, string(readFile(t, root, rel)))
+	}
+	fset, f := parseGo(t, root, rel)
+	if ast.IsGenerated(f) {
+		return nil
+	}
+	var out []foundComment
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			out = append(out, foundComment{Line: fset.Position(c.Pos()).Line, Text: c.Text})
+		}
+	}
+	return out
+}
+
+func isDirectiveComment(rel, text string) bool {
+	if kind := commentKindOf(rel); kind != kindGo {
+		return isDirective(kind, text)
+	}
+	return compilerDirective.MatchString(text) || nolintComment.MatchString(text)
+}
+
 func commentViolations(t *testing.T, root string, allow []allowedComment) (bad, stale []string) {
 	t.Helper()
 	used := make([]bool, len(allow))
-	for _, rel := range goFiles(t, root) {
-		fset, f := parseGo(t, root, rel)
-		if ast.IsGenerated(f) {
-			continue
-		}
-		for _, g := range f.Comments {
-			for _, c := range g.List {
-				if compilerDirective.MatchString(c.Text) || nolintComment.MatchString(c.Text) {
-					continue
+	files := walkFiles(t, root, func(rel string) bool { return commentKindOf(rel) != kindNone })
+	for _, rel := range files {
+		for _, c := range commentsIn(t, root, rel) {
+			if isDirectiveComment(rel, c.Text) {
+				continue
+			}
+			allowed := false
+			for i, a := range allow {
+				if a.Path == rel && (a.Comment == c.Text || a.Comment == wholeFile) && strings.TrimSpace(a.Reason) != "" {
+					used[i], allowed = true, true
 				}
-				allowed := false
-				for i, a := range allow {
-					if a.Path == rel && a.Comment == c.Text && strings.TrimSpace(a.Reason) != "" {
-						used[i], allowed = true, true
-					}
-				}
-				if !allowed {
-					bad = append(bad, fmt.Sprintf("%s:%d: %s", rel, fset.Position(c.Pos()).Line, c.Text))
-				}
+			}
+			if !allowed {
+				bad = append(bad, fmt.Sprintf("%s:%d: %s", rel, c.Line, c.Text))
 			}
 		}
 	}
@@ -106,9 +129,9 @@ func hasBoundaryLinter(list string) bool {
 	return false
 }
 
-func TestGoCodeHasNoCommentsOutsideTheAllowlist(t *testing.T) {
+func TestNoFileHasCommentsOutsideTheAllowlist(t *testing.T) {
 	root := repoRoot(t)
-	bad, stale := commentViolations(t, root, loadAllowlist(t, filepath.Join("testdata", "go_comments_allowlist.yaml")))
+	bad, stale := commentViolations(t, root, loadAllowlist(t, filepath.Join("testdata", "comments_allowlist.yaml")))
 	assert.Empty(t, bad, "comments outside the allowlist")
 	assert.Empty(t, stale, "allowlist entries that match no comment")
 }
@@ -116,7 +139,28 @@ func TestGoCodeHasNoCommentsOutsideTheAllowlist(t *testing.T) {
 func TestCommentsCheckCatchesFixture(t *testing.T) {
 	root := filepath.Join("testdata", "comments")
 	bad, stale := commentViolations(t, root, loadAllowlist(t, filepath.Join(root, "allowlist.yaml")))
-	assert.Len(t, bad, 3)
+	assert.Equal(t, []string{
+		".gitignore:1: # an ignore-file comment the check must catch",
+		"Dockerfile:2: # a Dockerfile comment the check must catch",
+		"Dockerfile:4: # trailing, caught",
+		"config.yaml:2: # a YAML comment the check must catch",
+		"config.yaml:7: # a comment inside a block scalar",
+		"config.yaml:8: # trailing, caught",
+		"data.jsonc:2: // a JSONC comment the check must catch",
+		"fixture.go:1: // Package fixture has a doc comment the check must catch.",
+		"fixture.go:4: /* A block comment the check must catch. */",
+		"fixture.go:13: // a trailing comment the check must catch",
+		"justfile:1: # a justfile comment the check must catch",
+		"page.html:2: <!-- an HTML comment the check must catch -->",
+		"shell.sh:3: # a header the check must catch",
+		"shell.sh:5: # a trailing comment the check must catch",
+		"shell.sh:10: # shellcheck disable=SC2016",
+		"style.css:2: /* a CSS comment the check must catch */",
+		"web.ts:4: // a TypeScript comment the check must catch",
+		"web.ts:7: /* a block comment the check must catch */",
+		"web.ts:8: /* caught in a template */",
+		"web.ts:10: // caught after an apostrophe",
+	}, bad)
 	assert.Equal(t, []string{"fixture.go: // stale entry"}, stale)
 }
 

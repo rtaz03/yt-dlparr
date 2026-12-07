@@ -1,0 +1,3 @@
+# an ignore-file comment the check must catch
+node_modules/
+a#b

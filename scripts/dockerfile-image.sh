@@ -1,19 +1,10 @@
 #!/usr/bin/env bash
-# Prints the image a Dockerfile stage starts FROM, so scripts that run a
-# helper container use the image the Dockerfile pins and Renovate bumps:
-# scripts/smoke.sh runs distroless's :debug image (stage distroless-debug),
-# scripts/debian-sources.sh fetches sources in trixie-slim (stage
-# runtime-debs). The image must be pinned by digest.
-# Exits 1 when the stage is missing or its image is not pinned, 2 on bad
-# arguments.
-# Usage: scripts/dockerfile-image.sh <stage> [<Dockerfile>]   (default docker/Dockerfile)
 set -euo pipefail
 
 di_usage() {
   echo "usage: scripts/dockerfile-image.sh <stage> [<Dockerfile>]   (default docker/Dockerfile)"
 }
 
-# di_image <stage> <Dockerfile>: the stage's FROM image, pinned by digest.
 di_image() {
   local stage="$1" file="$2" image
   image="$(awk -v stage="$stage" '

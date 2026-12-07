@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
-# Verifies an FFmpeg release file against its OpenPGP signature. The image
-# build, scripts/pin-ffmpeg.sh and the release job all run it.
-# <key> must be FFmpeg's ffmpeg-devel.asc with the SHA-256 pinned below; gpg
-# checks the signature in a throwaway home without an agent (Debian's gpg
-# package has none), and only a good, valid signature whose primary key is the
-# pinned fingerprint passes. gpg does the check because Debian's sqv rejects
-# the key's SHA-1 binding signature.
-# Needs gpg. Exits 1 on a failed check, 2 on bad arguments.
-# Usage: docker/ffmpeg/verify-signature.sh <key> <file> <signature>
 set -euo pipefail
 
 VS_SIGNER_SHA256=397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5
 VS_FPR=FCF986EA15E6E293A5644F10B4322F04D67658D8
 
-# vs_good_signature <gpg --status-file output> <fingerprint>: succeeds if gpg
-# reports a good, valid signature whose primary key is <fingerprint>.
 vs_good_signature() {
   grep -q '^\[GNUPG:\] GOODSIG ' "$1" &&
     awk -v fpr="$2" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $NF == fpr { found = 1 } END { exit !found }' "$1"

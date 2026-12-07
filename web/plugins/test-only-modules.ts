@@ -1,8 +1,3 @@
-// Fails `vite build` when a module only the tests may use reaches the
-// bundle: MSW, faker, Orval's generated *.msw.ts mocks, the test helpers in
-// src/test-*.ts, or a test file. They are dev dependencies, and nothing in
-// the app imports them; this keeps it that way.
-
 import type { Plugin } from "vite";
 
 const testOnly = [
@@ -12,7 +7,6 @@ const testOnly = [
   /\.test\.tsx?$/,
 ];
 
-/** The ids in `ids` that only the tests may use. */
 export function testOnlyModules(ids: Iterable<string>): string[] {
   return [...ids].filter((id) => testOnly.some((re) => re.test(id)));
 }

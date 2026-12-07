@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# Records the yt-dlp fixtures that the fake yt-dlp replays in tests:
-# internal/ytdlp/ytdlptest/testdata/fixtures/<scenario>.jsonl.
-#
-# Scenarios: audio and video (the default job of each kind, from one CC BY
-# test video) and failure (a video ID that doesn't exist).
-#
-# Downloads the pinned yt-dlp into .cache/yt-dlparr/ and checks its SHA-256,
-# needs a local ffmpeg and deno, then runs each scenario once under a minimal
-# environment in a temporary data folder. Each stdout and stderr line is
-# timestamped (ms since start), the staging folder and temp root become
-# {{STAGING}}, and the result is refused if a home-directory path, the temp
-# root or a name from the video's metadata remains. Needs the network; never
-# runs in CI.
-#
-# The rf_* helpers are pure and tested in scripts/test-tooling.sh, which
-# sources this file; main only runs when the file is executed.
 set -euo pipefail
 
 RF_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,18 +10,14 @@ YTDLP_SHA256_LINUX=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427
 YTDLP_SHA256_LINUX_AARCH64=08f4e51c5b8ed97db1a9ee4b0a30d4865472223f8ebb8684dc343f726e2cac31
 
 SOURCE_URL='https://www.youtube.com/watch?v=almHxrDJeuE'
-# Well-formed, but no video has this ID.
 FAILURE_URL='https://www.youtube.com/watch?v=yTdLpArR000'
 
 FIXTURES_DIR="internal/ytdlp/ytdlptest/testdata/fixtures"
 
-# rf_now_ms: milliseconds since the epoch.
 rf_now_ms() {
   perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'
 }
 
-# rf_stamp <fd> <start-ms>: stdin lines become "<ms>\t<fd>\t<line>", where ms
-# is the time the line was read, relative to start-ms.
 rf_stamp() {
   perl -MTime::HiRes=time -e '
     $| = 1;
@@ -48,8 +28,6 @@ rf_stamp() {
     }' "$1" "$2"
 }
 
-# rf_forms <path>: the path plus its macOS /private alias (/var and /tmp are
-# symlinks into /private there).
 rf_forms() {
   printf '%s\n' "$1"
   case "$1" in
@@ -58,8 +36,6 @@ rf_forms() {
   esac
 }
 
-# rf_rewrite <path>...: replaces each literal path in stdin with {{STAGING}},
-# longest first, so the staging folder wins over the temp root above it.
 rf_rewrite() {
   perl -e '
     my @paths = sort { length($b) <=> length($a) } @ARGV;
@@ -69,17 +45,11 @@ rf_rewrite() {
     }' "$@"
 }
 
-# rf_redact_meta: in YTDLPARR_M lines, the uploader becomes "Test Uploader",
-# and so does the album the audio job's --parse-metadata takes from the
-# channel, since the fixtures never carry a real channel name (rf_check
-# refuses one).
 rf_redact_meta() {
   perl -pe 's/^(\d+\t\d+\tYTDLPARR_M .*?"uploader": )"(?:[^"\\]|\\.)*"/$1"Test Uploader"/;
     s/^(\d+\t\d+\t\[MetadataParser\] Parsed meta_album from \x27[^\x27]*\x27: ).*$/$1\x27Test Uploader\x27/'
 }
 
-# rf_encode: "<ms>\t<fd>\t<line>" lines become fixture objects
-# {"ms":<ms>,"fd":<fd>,"line":"<line>"}.
 rf_encode() {
   perl -MJSON::PP -MEncode -e '
     my $json = JSON::PP->new->allow_nonref;
@@ -92,9 +62,6 @@ rf_encode() {
     }'
 }
 
-# rf_assemble <stdout-stamped> <stderr-stamped> <exit> <path>...: merges the
-# two streams by time (stdout first on a tie), rewrites every form of each
-# path to {{STAGING}}, redacts the uploader, and ends with {"exit":<exit>}.
 rf_assemble() {
   local out="$1" err="$2" code="$3" p
   shift 3
@@ -106,10 +73,6 @@ rf_assemble() {
   printf '{"exit":%d}\n' "$code"
 }
 
-# rf_check <fixture> <path>... -- <name>...: fails if the fixture holds a
-# home-directory path, any form of the given paths, or any of the names
-# (case-insensitive; names shorter than three characters are skipped). Never
-# prints a name.
 rf_check() {
   local file="$1" a f seen=0 bad=0
   shift
@@ -152,7 +115,6 @@ rf_sha256() {
   fi
 }
 
-# rf_fetch: prints the path of the pinned yt-dlp, downloading it if needed.
 rf_fetch() {
   local asset sum dir bin
   case "$(uname -s)/$(uname -m)" in
@@ -189,17 +151,11 @@ rf_need() {
   fi
 }
 
-# rf_env <command...>: runs a command with only the minimal environment the
-# server gives yt-dlp (design: Argv).
 rf_env() {
   env -i PATH="$RF_PATH" HOME="$RF_TMP/home" XDG_CACHE_HOME="$RF_TMP/xdg-cache" \
     DENO_DIR="$RF_TMP/deno" LANG=C.UTF-8 TMPDIR="$RF_TMP/tmp" "$@"
 }
 
-# rf_argv <kind> <staging>: the argv for the default audio or video job.
-# Must match internal/ytdlp/argv.go (BuildArgv with the default Options of
-# that kind and the default network settings from internal/config);
-# internal/ytdlp/integration/argv_recorder_test.go checks both.
 rf_argv() {
   RF_ARGV=(
     --ignore-config --no-plugin-dirs --no-exec
@@ -233,7 +189,6 @@ rf_argv() {
   RF_ARGV+=(--embed-chapters)
 }
 
-# rf_record <scenario> <kind> <url> <name>...: records one fixture.
 rf_record() {
   local scenario="$1" kind="$2" url="$3"
   shift 3
@@ -285,8 +240,6 @@ main() {
     exit 1
   fi
 
-  # Names from the source video's metadata, kept in the temp folder only, so
-  # rf_check can refuse a fixture that mentions any of them.
   local meta="$RF_TMP/names.txt" names=() n licence
   rf_env "$RF_YTDLP" --ignore-config --no-plugin-dirs --no-exec --no-playlist --skip-download \
     "--cache-dir=$RF_DATA/cache/yt-dlp" "--js-runtimes=deno:$RF_DENO" \

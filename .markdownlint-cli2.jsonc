@@ -1,16 +1,9 @@
 {
   "config": {
     "MD013": false,
-    // Keep a Changelog repeats "Added" and "Changed" under each release.
     "MD024": { "siblings_only": true }
   },
-  // Lint only what git would commit (skips gitignored files such as CLAUDE.local.md).
   "gitignore": true,
   "globs": ["**/*.md"],
-  "ignores": [
-    "**/node_modules/**",
-    "web/dist/**",
-    // Fixed content (a single import line, no heading) set by the design.
-    ".claude/CLAUDE.md"
-  ]
+  "ignores": ["**/node_modules/**", "web/dist/**", ".claude/CLAUDE.md"]
 }

@@ -1,19 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Sonner's rules, which plugins/sonner-styles.ts stops it injecting itself. */
 @import "sonner/dist/styles.css";
 
-/* Dark only: dark: utilities always apply, whatever the OS colour scheme. */
 @custom-variant dark (&);
-
-/*
- * Dark theme only in v1: shadcn's neutral (not zinc) dark tokens live on
- * :root, with the design brief's changes: the #0f0f0f page, #8f8f8f
- * boundaries (--input, at least 3:1 on the page and the glow), a light focus
- * ring, and YouTube red only for the glow and the one primary action. Geist
- * and Geist Mono are self-hosted (main.tsx imports them).
- */
 
 @theme inline {
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
@@ -84,21 +74,11 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  /* Boundaries of inputs, selects, chips and pills: 5.9:1 on the page. */
   --input: #8f8f8f;
-  /* A raised surface: the URL field, pills, buttons and job cards. On it,
-   * #fafafa is 16.3:1, the muted #a1a1a1 6.6:1 and #8f8f8f boundaries 5.3:1. */
   --surface: #1c1c1c;
-  /* Secondary text, such as labels: 11.5:1 on the surface, 8.8:1 on the
-   * glow's brightest point. */
   --soft-foreground: #d4d4d4;
-  /* A subtle border around groups and between sections; never a control's
-   * only boundary, which is --input. */
   --divider: #404040;
-  /* The 2 px focus ring. */
   --ring: #f5f5f5;
-  /* The glow behind the form, and the Download button (white on #ff0000 is
-   * only 4.0:1; on #d90000 it is 5.3:1). */
   --glow: #ff0000;
   --action: #d90000;
   --action-foreground: #ffffff;
@@ -126,11 +106,6 @@
   }
 }
 
-/*
- * The soft red glow behind the form, fading to the page colour. Text on its
- * brightest point (#650a0a) still clears 4.5:1: #fafafa 12.6:1, the muted
- * #a1a1a1 5.1:1; the #8f8f8f boundaries 4.1:1.
- */
 @utility bg-glow {
   background:
     radial-gradient(
@@ -161,10 +136,6 @@
   }
 }
 
-/*
- * Reduced motion turns transitions and animations off. Unlayered, so it wins
- * over Tailwind's layered utilities without !important.
- */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

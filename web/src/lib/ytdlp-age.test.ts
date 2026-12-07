@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ytDlpAgeDays, ytDlpAgeHint } from "./ytdlp-age.ts";
 
-// Late in the day, local time, so a parse at midnight still counts whole
-// calendar days.
 const now = new Date(2026, 11, 6, 23, 30);
 
 describe("ytDlpAgeDays", () => {

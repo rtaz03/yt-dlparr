@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
 
-/**
- * Loads a value once, on mount, and holds it. The load's answer is dropped
- * after unmount, once the value has been set, or when the load fails, so a
- * slow load never overwrites a newer value.
- */
 export function useLoadOnce<T>(
   load: () => Promise<T>,
 ): [T | undefined, (value: T | undefined) => void] {

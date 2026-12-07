@@ -23,7 +23,6 @@ import {
 
 type Api = ReturnType<typeof useJobs>;
 
-// Renders the context's state as text and hands the test its functions.
 function Probe({ onApi }: { onApi: (api: Api) => void }) {
   const api = useJobs();
   onApi(api);
@@ -41,7 +40,6 @@ function Probe({ onApi }: { onApi: (api: Api) => void }) {
 
 type Seen = { actions: unknown; state: unknown };
 
-// Records each render's actions and state, to compare their identities.
 function Split({ seen }: { seen: Seen[] }) {
   seen.push({ actions: useJobActions(), state: useJobsState() });
   return null;

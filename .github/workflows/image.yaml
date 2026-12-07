@@ -13,9 +13,6 @@ concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# One metadata configuration for every job, so the version baked into the
-# image and the tags published for it come from the same rules.
-# latest=auto adds latest on v* tags only.
 env:
   IMAGE: ghcr.io/rtaz03/yt-dlparr
   PLATFORMS: linux/amd64,linux/arm64
@@ -26,12 +23,6 @@ env:
   META_FLAVOR: |
     latest=auto
 
-# PRs and manual runs: test builds both platforms without pushing, smoke-tests
-# amd64 (with downloads on manual runs) and starts arm64 under QEMU.
-# Pushes promote one build: build pushes it by digest only, smoke pulls that
-# digest and tests it (with downloads on tags, so a network failure blocks a
-# release but never a merge), and publish tags and attests the same digest.
-# Tags then draft a GitHub release from that digest (release).
 jobs:
   test:
     if: github.event_name != 'push'
@@ -76,7 +67,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # From the cache the step above filled; load needs a single platform.
       - name: Load amd64
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -113,7 +103,6 @@ jobs:
             COMMIT=${{ github.sha }}
           cache-from: type=gha
 
-      # Under QEMU only start-up is checked; the amd64 smoke covers the rest.
       - name: Start arm64 under QEMU
         timeout-minutes: 5
         run: |
@@ -178,9 +167,6 @@ jobs:
       - name: Check the Dockerfile
         run: docker buildx build --check --file docker/Dockerfile .
 
-      # No tags: the digest is published only after smoke passes. A release
-      # builds without the Actions cache, so nothing a branch or PR run cached
-      # can reach a release image.
       - id: build
         name: Build and push by digest
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -233,7 +219,6 @@ jobs:
         if: github.ref_type == 'tag'
         run: scripts/smoke.sh --full yt-dlparr:smoke
 
-  # Tag publishes wait for the release environment's reviewers; main publishes use edge, which GitHub creates unprotected on first use.
   publish:
     needs: [build, smoke]
     runs-on: ubuntu-latest
@@ -262,8 +247,6 @@ jobs:
           tags: ${{ env.META_TAGS }}
           flavor: ${{ env.META_FLAVOR }}
 
-      # One source and no annotations, so the tags point at the smoked digest
-      # unchanged.
       - name: Tag the smoked digest
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
@@ -278,13 +261,6 @@ jobs:
           subject-digest: ${{ needs.build.outputs.digest }}
           push-to-registry: true
 
-  # Tags only: a draft release whose body is the version's CHANGELOG.md entry,
-  # with the corresponding source of the image's GPL-family Debian packages
-  # and the image's licence notices, both read from the published digest,
-  # FFmpeg's release tarball and signature, and an SPDX SBOM per platform
-  # (Syft, plus yt-dlp, Deno and FFmpeg at their pinned versions), each also
-  # attested against the digest.
-  # A re-run refreshes the draft; the owner reviews it and publishes it by hand.
   release:
     needs: [build, publish]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -300,7 +276,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Syft runs from tools/syft, pinned in its go.mod. No cache on a release.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tools/syft/go.mod
@@ -351,10 +326,6 @@ jobs:
           scripts/debian-sources.sh "dist/yt-dlparr-${GITHUB_REF_NAME#v}-debian-sources.tar.gz" \
             yt-dlparr:release-amd64@linux/amd64 yt-dlparr:release-arm64@linux/arm64
 
-      # FFmpeg's corresponding source: the release tarball the image was built
-      # from (checked against the Dockerfile's pin), its signature (checked
-      # against FFmpeg's committed key, as the build does), and the configure
-      # line in the image's SOURCES.
       - name: Collect FFmpeg's source
         run: |
           version="$(sed -n 's/^ARG FFMPEG_VERSION=//p' docker/Dockerfile)"

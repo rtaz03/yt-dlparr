@@ -17,11 +17,6 @@ function run(action: Promise<unknown>) {
   action.catch((err: unknown) => toast.error(errorMessage(err)));
 }
 
-/**
- * The cards' handlers, with failures toasted. Their identities never
- * change, so a memoised card re-renders only when its own job does.
- * onNeedCookies runs when Retry needs cookies this browser lacks.
- */
 export function useCardActions(onNeedCookies: () => void): CardActions {
   const { cancel, remove, retry, clearHistory } = useJobActions();
   const onCancel = useEventCallback((id: string) => run(cancel(id)));

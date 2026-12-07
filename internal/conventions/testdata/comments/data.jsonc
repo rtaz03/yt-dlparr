@@ -1,0 +1,4 @@
+{
+  "url": "http://example.com", // a JSONC comment the check must catch
+  "k": "v"
+}

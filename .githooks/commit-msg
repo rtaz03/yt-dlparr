@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Rejects home-directory paths in the commit message, then checks it with commitlint.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

@@ -12,18 +12,13 @@ ARG YTDLP_SHA256_ZIP_ARM64=8e6009b3e511786531c1a34d33f8d6e0b77ac2821a2d345a50520
 ARG DENO_VERSION=2.9.8
 ARG DENO_SHA256_AMD64=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
 ARG DENO_SHA256_ARM64=d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905
-# Renovate bumps the version only: run scripts/pin-ffmpeg.sh <version> in its PR,
-# which checks the release's signature and prints the checksum to pin here.
 # renovate: datasource=github-tags depName=FFmpeg/FFmpeg
 ARG FFMPEG_VERSION=9.1
 ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 
-# VERSION and COMMIT are declared again just before their first use in each
-# stage, so a new commit doesn't invalidate the apt and module layers above it.
 ARG VERSION=dev
 ARG COMMIT=
 
-# The web app is platform independent, so it builds once on the build host.
 FROM --platform=$BUILDPLATFORM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json web/.npmrc ./
@@ -31,7 +26,6 @@ RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no
 COPY web/ ./
 RUN npm run build
 
-# Go cross-compiles for the target from the build host, without emulation.
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS server
 ARG TARGETARCH
 WORKDIR /src
@@ -50,9 +44,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" \
       -o /out/yt-dlparr ./cmd/yt-dlparr
 
-# go-licenses, built from the version pinned in tools/go.mod. No -trimpath: it
-# finds the standard library through its own GOROOT, and a trimmed build
-# reports no modules at all (scripts/notices.sh fails on that).
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-licenses
 WORKDIR /src
 ENV GOTOOLCHAIN=local
@@ -61,8 +52,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go -C tools build -o /out/go-licenses github.com/google/go-licenses/v2
 
-# The Go binary's third-party notices. The web build is not needed: an empty
-# dist satisfies the embed, and the notices cover Go modules only.
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-notices
 WORKDIR /src
 ENV GOTOOLCHAIN=local
@@ -79,7 +68,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     mkdir /out \
  && GO_LICENSES=/usr/local/bin/go-licenses scripts/notices.sh /out/THIRD_PARTY_NOTICES.go.txt
 
-# Downloads only; every asset is checked against its pinned SHA-256.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fetch
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
@@ -120,10 +108,6 @@ RUN case "$TARGETARCH" in \
  && mkdir /out \
  && install -m 0755 "$ytdlp" /out/yt-dlp
 
-# yt-dlp's licence files from release assets its SHA2-256SUMS covers, so
-# Renovate updates their checksums with the binaries': LICENSE from the source
-# tarball, and THIRD_PARTY_LICENSES.txt (the licences of what PyInstaller
-# bundles) from the same build's onedir zip, which the tarball lacks.
 FROM fetch AS ytdlp-licences
 ARG TARGETARCH
 ARG YTDLP_VERSION
@@ -147,10 +131,6 @@ RUN case "$TARGETARCH" in \
  && test -s /out/THIRD_PARTY_LICENSES.txt \
  && chmod 0644 /out/LICENSE /out/THIRD_PARTY_LICENSES.txt
 
-# Deno's licence at the release tag the binary comes from. No release asset
-# carries it, so Renovate can't update this checksum: a Deno bump that changes
-# LICENSE.md fails here until a reviewer reads the file's diff between the two
-# tags and pins the new file's SHA-256.
 FROM fetch AS deno-licence
 ARG DENO_VERSION
 ARG DENO_LICENSE_SHA256=f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588
@@ -160,9 +140,6 @@ RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o LI
  && mkdir /out \
  && install -m 0644 LICENSE.md /out/
 
-# FFmpeg's release tarball, checked against its pinned SHA-256 and against its
-# signature by FFmpeg's committed release key (verify-signature.sh pins the
-# key's SHA-256 and primary fingerprint).
 FROM fetch AS ffmpeg-source
 RUN apt-get update \
  && apt-get install -y --no-install-recommends gpg \
@@ -180,10 +157,6 @@ RUN tarball="ffmpeg-${FFMPEG_VERSION}.tar.xz" \
  && mkdir /out \
  && tar -xJf "$tarball" -C /out --strip-components=1 --no-same-owner
 
-# A minimal LGPL FFmpeg, cross-compiled for the target from the build host:
-# only the protocols, formats, codecs and filters yt-dlp uses for our options
-# (docker/ffmpeg/capabilities.txt lists them). libav* are linked statically;
-# LAME, Opus, libxml2, OpenSSL and zlib come from Debian at run time.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -222,30 +195,13 @@ RUN case "$TARGETARCH" in \
  && "${triplet}-strip" -o /out/ffprobe ffprobe \
  && install -m 0644 COPYING.LGPLv2.1 LICENSE.md /out/
 
-# FFmpeg's static check, on the build host: readelf (binutils, which the
-# cross toolchain brings) finds PIE, BIND_NOW and a non-executable stack.
 FROM ffmpeg AS ffmpeg-hardened
 COPY --link docker/ffmpeg/check.sh /check/
 RUN /check/check.sh --hardening /out/ffmpeg /out/ffprobe
 
-# The runtime's base: distroless cc, which carries glibc, libgcc, libstdc++,
-# OpenSSL, zlib, CA certificates and tzdata, each recorded in
-# /var/lib/dpkg/status.d, and no shell or package manager. Its :debug variant
-# only lends busybox to the local debug target; scripts/smoke.sh runs it as
-# its helper.
 FROM gcr.io/distroless/cc-debian13:latest@sha256:2ff50a5ca32d33e00b1889977ea63e1baec14ae20cc6e0d4eb7559cf788934a0 AS distroless
 FROM gcr.io/distroless/cc-debian13:debug@sha256:2e282ba15d7fb2facb5ab3cc97af5a5a61b3e1fdb79531e788c8294a19da1d4e AS distroless-debug
 
-# What the runtime adds to distroless, from Debian's own .debs for the target:
-# tini, and the libraries FFmpeg links that the base lacks (LAME, Opus,
-# libxml2 and its liblzma). Each is unpacked into /rootfs with its control
-# record in status.d, as distroless records its own, so scanners, SBOMs and
-# SOURCES see it; of its docs only the copyright file stays, and tini's
-# unused static build goes.
-# FFmpeg reads OpenSSL's default CA file, which the base has only at its
-# SSL_CERT_FILE, an environment variable yt-dlp's subprocesses never see, so
-# cert.pem points there. setuid and setgid bits are stripped: the app runs as
-# 1000 and needs none.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-debs
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -274,9 +230,6 @@ RUN mkdir -p /rootfs/var/lib/dpkg/status.d \
  && ln -s /etc/ssl/certs/ca-certificates.crt /rootfs/usr/lib/ssl/cert.pem \
  && install -d -o 1000 -g 1000 -m 0755 /rootfs/data
 
-# Debian's statically linked bash for the target, to run check.sh in
-# ffmpeg-checked, which has only busybox; being static, it brings no library
-# the runtime lacks.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS check-shell
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -290,12 +243,6 @@ RUN chown _apt /debs \
  && mkdir /out \
  && install -m 0755 /extract/usr/bin/bash-static /out/bash
 
-# FFmpeg must pass its checks on the target before the runtime takes it: the
-# component list matches capabilities.txt exactly, and the commands yt-dlp
-# runs for our options work on the fixtures. The stage is the runtime's own
-# base and added .debs, so FFmpeg loads exactly the libraries that ship, and
-# one the image lacks fails the build. distroless's busybox and the static
-# bash run the script and are not in the runtime.
 FROM distroless AS ffmpeg-checked
 COPY --link --from=runtime-debs /rootfs/ /
 COPY --link --from=distroless-debug /busybox/ /busybox/
@@ -310,10 +257,6 @@ RUN bash /check/check.sh /check/capabilities.txt /check/fixtures \
  && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/ \
  && ffmpeg -hide_banner -buildconf >/report/buildconf
 
-# SOURCES: where to get the source of everything in the image. The Debian
-# lines come from the status.d records of distroless and of the added .debs
-# (a package in both fails, as the runtime's copy would replace the base's
-# record), FFmpeg's configure line from the checked build.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS sources
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --link --from=ffmpeg-checked /report/buildconf /status/ffmpeg-buildconf
@@ -350,8 +293,6 @@ COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/
 COPY --link --from=deno /out/deno /usr/local/bin/deno
 COPY --link --from=ytdlp /out/yt-dlp /usr/local/bin/yt-dlp
 COPY --link --from=server /out/yt-dlparr /usr/local/bin/yt-dlparr
-# Licences and source pointers for everything the image ships; Debian's own
-# packages keep theirs in /usr/share/doc/*/copyright.
 COPY --link --chmod=0644 LICENSE /usr/share/licenses/yt-dlparr/LICENSE
 COPY --link --from=go-notices /out/THIRD_PARTY_NOTICES.go.txt /usr/share/licenses/yt-dlparr/
 COPY --link --from=web /src/web/dist/third-party-notices.txt /usr/share/licenses/yt-dlparr/third-party-notices.web.txt
@@ -380,12 +321,8 @@ LABEL org.opencontainers.image.title="yt-dlparr" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}"
 
-# Local only, never published (just image --target debug): the runtime plus
-# distroless's busybox, to look around inside. docs/how-to/deploy.md shows a
-# sidecar for the published image instead.
 FROM app AS debug
 COPY --link --from=distroless-debug /busybox/ /busybox/
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/busybox
 
-# The default target: the published image.
 FROM app AS runtime

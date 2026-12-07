@@ -4,11 +4,6 @@ import type { z } from "zod";
 import raw from "../../../api/testdata/requests.yaml?raw";
 import { CreateJobBody } from "./gen/zod/jobs/jobs.ts";
 
-// api/testdata/requests.yaml is shared with the spec check (tools/cmd/speccheck)
-// and the server's handler tests, so the three cannot drift apart. Cases
-// marked `zod: false` use a keyword Orval's zod output ignores (uniqueItems);
-// the server still rejects them.
-
 interface RequestCase {
   name: string;
   valid: boolean;

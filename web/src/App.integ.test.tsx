@@ -30,8 +30,6 @@ import {
 } from "./test-fakes.ts";
 import { server } from "./test-server.ts";
 
-// Render counts per component, so the tests can check a progress event
-// re-renders only what shows it.
 const renders = vi.hoisted(() => new Map<string, number>());
 
 function counted(name: string) {
@@ -124,12 +122,9 @@ async function tick(ms = 1000) {
 }
 
 beforeAll(async () => {
-  // The form loads the request schema on first submit; loaded here, the
-  // import answers within a test's act().
   await import("@/lib/request-schema.ts");
 });
 
-// info's yt-dlp is a day old on this clock.
 const today = new Date(2026, 11, 7, 12, 0);
 
 beforeEach(() => {
@@ -244,9 +239,6 @@ describe("yt-dlp age hint", () => {
   });
 });
 
-// The form's own behaviour is tested in
-// components/form/download-form.integ.test.tsx, and the jobs it creates in the
-// Downloads panel's tests; these check the form is wired to the API.
 describe("App", () => {
   it("renders the app name as the level-1 heading", () => {
     render(<App />);
@@ -262,7 +254,6 @@ describe("App", () => {
     await tick(0);
     await submit("https://example.com/watch?v=1");
 
-    // /api/info, the health banner's /readyz, then the job.
     expect(requests.methods()).toEqual(["GET", "GET", "POST"]);
     expect(requests.to("GET", "/api/info")).toHaveLength(1);
     expect(requests.to("GET", "/readyz")).toHaveLength(1);
@@ -432,7 +423,6 @@ describe("Downloads panel open state", () => {
   const panelHeading = { level: 2, name: "Downloads" } as const;
   const openKey = "yt-dlparr:panel-open";
 
-  // A screen that can cross the 1024 px breakpoint mid-test.
   function screenWidth(initiallyWide: boolean) {
     let wide = initiallyWide;
     const listeners = new Set<() => void>();

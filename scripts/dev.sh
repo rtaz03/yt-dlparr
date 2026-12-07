@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Runs the Go server and the Vite dev server together; Ctrl-C stops both.
-#
-# The server runs on the fake yt-dlp (internal/ytdlp/ytdlptest/testdata/fakeytdlp),
-# built here the same way ytdlptest.Build does it, first on PATH with its
-# ffmpeg and deno links. Paste https://fixtures.invalid/audio (or /failure)
-# into the form. YTDLPARR_DEV_REAL=1 uses the yt-dlp, ffmpeg and deno on PATH.
-#
-# Data and save folders are temporary and removed on exit. Vite proxies /api,
-# /livez and /readyz to the server on port 8080.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root="$PWD"
@@ -42,7 +33,6 @@ fi
 
 go build -o "$tmp/yt-dlparr" ./cmd/yt-dlparr
 
-# Vite's proxy keeps the browser's Host, localhost:5173.
 YTDLPARR_ALLOWED_HOSTS=localhost,127.0.0.1 \
   YTDLPARR_DATA_DIR="$tmp/data" \
   YTDLPARR_VIDEO_DIR="$tmp/video" \

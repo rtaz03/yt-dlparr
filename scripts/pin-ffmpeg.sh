@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Verifies an FFmpeg release tarball against its OpenPGP signature and prints
-# the SHA-256 that docker/Dockerfile pins as FFMPEG_SHA256. Run it in the
-# Renovate PR that bumps FFMPEG_VERSION: the build fails on the old checksum
-# until the new one is pinned.
-# docker/ffmpeg/verify-signature.sh checks the signature against the committed
-# docker/ffmpeg/ffmpeg-devel.asc, as the image build does.
-# Needs curl and gpg. Exits 1 on a failed download or check, 2 on bad
-# arguments. Temporary files go under TMPDIR, else /tmp.
-# Usage: scripts/pin-ffmpeg.sh <version>   (such as 9.1 or 9.1.2)
 set -euo pipefail
 
 PF_BASE=https://ffmpeg.org
@@ -16,8 +7,6 @@ pf_usage() {
   echo "usage: scripts/pin-ffmpeg.sh <version>   (such as 9.1 or 9.1.2)"
 }
 
-# pf_parse_args <args...>: sets PF_VERSION and PF_HELP; returns 2 on a bad
-# argument.
 pf_parse_args() {
   PF_VERSION=
   PF_HELP=0
@@ -43,7 +32,6 @@ pf_parse_args() {
   fi
 }
 
-# pf_sha256 <file>: prints the file's SHA-256.
 pf_sha256() {
   if command -v sha256sum >/dev/null; then
     sha256sum "$1" | cut -d' ' -f1

@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Writes the third-party notices for the Go binary (as built for the image:
-# linux, CGO_ENABLED=0): each
-# module it links, with its version, licence and licence text, from
-# go-licenses, after the Go toolchain's own licence (the runtime and standard
-# library are in every binary; go-licenses leaves them out). The Docker build runs this for the image's
-# /usr/share/licenses/yt-dlparr/THIRD_PARTY_NOTICES.go.txt; run it locally to
-# read what the image will ship. Our own module is left out: the image carries
-# its LICENSE beside the notices.
-# GO_LICENSES names a go-licenses binary; without it, the one pinned in
-# tools/go.mod is built into a temporary folder.
-# Usage: scripts/notices.sh <output file>
 set -euo pipefail
 
 if (($# != 1)) || [[ -z "$1" ]]; then
@@ -46,7 +35,6 @@ License: {{$lib.LicenseName}}
 {{end -}}
 TEMPLATE
 
-# Homebrew moves the toolchain's LICENSE out of GOROOT, one folder up.
 goroot="$(go env GOROOT)"
 go_license=""
 for candidate in "$goroot/LICENSE" "$goroot/../LICENSE"; do
@@ -73,8 +61,6 @@ CGO_ENABLED=0 GOOS=linux GOFLAGS=-mod=readonly "$go_licenses" report \
   --template "$work/notices.tmpl" \
   --ignore github.com/rtaz03/yt-dlparr \
   ./cmd/yt-dlparr >"$work/modules.txt"
-# go-licenses exits 0 when it finds nothing (a -trimpath build of it treats
-# every package as standard library) or can't name a licence; both are errors.
 if ! grep -q '^Name: ' "$work/modules.txt"; then
   echo "notices: go-licenses listed no modules" >&2
   exit 1

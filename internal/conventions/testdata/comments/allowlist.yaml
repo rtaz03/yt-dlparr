@@ -4,3 +4,6 @@
 - path: fixture.go
   comment: "// stale entry"
   reason: matches no comment
+- path: user-facing.yaml
+  comment: "*"
+  reason: a file users copy and edit

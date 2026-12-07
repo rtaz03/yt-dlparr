@@ -14,8 +14,6 @@ function PopoverTrigger({
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-// portalled={false} renders the content in place, so its tab order follows
-// the trigger's.
 function PopoverContent({
   className,
   align = "center",

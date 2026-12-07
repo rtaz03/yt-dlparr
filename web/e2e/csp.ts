@@ -1,10 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
-// Every spec against the built binary imports test from here: each page
-// records the Content-Security-Policy violations it meets, from the page's
-// securitypolicyviolation events and Chromium's console, and the test fails
-// on any. csp.spec.ts shows the watch catches a planted inline script.
-
 const report = "__reportCSPViolation";
 
 export async function watchCSP(page: Page): Promise<string[]> {

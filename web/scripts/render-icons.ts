@@ -1,9 +1,3 @@
-// Writes the page's icons and link-preview image into web/public/ (run by
-// scripts/icons.sh). The mark is a red download arrow over a light tray in a
-// near-black rounded square; every file comes from the SVG strings below, and
-// Playwright's Chromium renders the PNGs. The outputs are committed: run this
-// again only when the mark or the preview changes.
-
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Page } from "@playwright/test";
@@ -21,13 +15,8 @@ const description =
 
 const glyph = `<path d="M16 6.5v12M10 12.5l6 6 6-6" fill="none" stroke="${red}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 25h13" stroke="${light}" stroke-width="3" stroke-linecap="round"/>`;
 
-// The tab icon: a rounded square whose grey edge keeps it apart from a dark
-// tab strip.
 const faviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>yt-dlparr</title><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="${page}" stroke="${edge}"/>${glyph}</svg>\n`;
 
-// Full-bleed square for platforms that round or mask the corners themselves
-// (apple-touch-icon, the maskable icon). scale shrinks the glyph about the
-// centre: the maskable icon keeps it inside the middle 80% safe zone.
 function squareSVG(scale: number): string {
   const offset = 16 * (1 - scale);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${page}"/><g transform="translate(${offset} ${offset}) scale(${scale})">${glyph}</g></svg>`;
@@ -44,7 +33,6 @@ async function png(p: Page, svg: string, size: number): Promise<Buffer> {
   return p.screenshot({ omitBackground: true });
 }
 
-// An ICO whose entries are PNGs (valid since Windows Vista).
 function ico(images: { size: number; data: Buffer }[]): Buffer {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(1, 2);

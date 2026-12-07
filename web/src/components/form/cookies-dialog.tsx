@@ -11,10 +11,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { checkCookies, type SavedCookies, saveCookies } from "@/lib/cookies.ts";
 
-// Loads a cookies.txt into this browser, by file picker or paste, with the
-// export steps (design: Cookies, "Rotation"). Errors name a line at most,
-// never echo the text, and are announced as alerts.
-
 export type CookiesDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;

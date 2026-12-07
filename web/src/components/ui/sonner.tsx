@@ -8,7 +8,6 @@ import {
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-// Dark only in v1, so the theme is fixed and next-themes is not needed.
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner

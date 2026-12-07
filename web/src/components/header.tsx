@@ -2,35 +2,23 @@ import { DownloadIcon } from "lucide-react";
 import { memo, type Ref } from "react";
 
 export type Versions = {
-  /** yt-dlparr's version, from /api/info. */
   app: string;
-  /** yt-dlp's version, from /api/info. */
   ytDlp: string;
 };
 
 export type HeaderProps = {
-  /** Undefined until /api/info answers (or when it fails). */
   versions?: Versions;
-  /** Jobs queued or running. */
   activeCount: number;
   panelOpen: boolean;
   onTogglePanel: () => void;
-  /** The Downloads panel's id, for aria-controls. */
   panelId?: string;
-  /** The Downloads button, so focus can return to it. */
   buttonRef?: Ref<HTMLButtonElement>;
 };
 
-// "v0.1.0" for a release; a development build's "dev" stays as it is.
 function versionLabel(version: string): string {
   return /^\d/.test(version) ? `v${version}` : version;
 }
 
-/**
- * The page header: the app name (the page's h1), both versions with a link
- * to the third-party notices, and the Downloads button, whose name reads
- * "Downloads 2 active" while jobs are.
- */
 export const Header = memo(function Header({
   versions,
   activeCount,
@@ -45,8 +33,6 @@ export const Header = memo(function Header({
         <h1 className="text-base font-semibold">yt-dlparr</h1>
         {versions && (
           <span className="text-xs text-muted-foreground">
-            {/* The versions are left out on phones, as in the mockup, so the
-                header stays one row; the Licences link stays at every width. */}
             <span className="hidden sm:inline">
               {versionLabel(versions.app)} · yt-dlp {versions.ytDlp} ·{" "}
             </span>

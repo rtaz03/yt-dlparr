@@ -7,13 +7,6 @@ import {
 } from "react";
 import { useLocalStorage, useWindowSize } from "usehooks-ts";
 
-// The docked panel's width and the handle on its left edge that changes it
-// (design brief: Downloads panel). The stored width is the user's choice;
-// the shown width is that clamped to the window, so a narrower window
-// shrinks the panel and a wider one gives the choice back. A drag moves the
-// panel's width in the DOM only, so no card re-renders, and stores the
-// width on release.
-
 const widthKey = "yt-dlparr:panel-width";
 export const minWidth = 320;
 const maxWidth = 720;
@@ -38,7 +31,6 @@ function clamp(width: number, max: number): number {
   return Math.min(Math.max(width, minWidth), max);
 }
 
-/** The widest the panel may be in a window this wide: 720 px or 60vw. */
 function maxFor(viewport: number): number {
   return Math.max(minWidth, Math.min(maxWidth, Math.floor(viewport * 0.6)));
 }
@@ -66,9 +58,7 @@ function setDragging(on: boolean) {
 }
 
 export type ResizeHandleProps = {
-  /** The panel's id, for aria-controls. */
   controls: string;
-  /** The panel, whose width a drag sets directly. */
   panel: RefObject<HTMLElement | null>;
   width: number;
   max: number;

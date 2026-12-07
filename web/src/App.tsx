@@ -22,22 +22,6 @@ import { YtDlpAge } from "@/components/ytdlp-age.tsx";
 import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 
-// The page shell: header, the health banner under it, the form
-// centred in the glow, the yt-dlp age hint below it, the Downloads panel and
-// the toasts. The hint's "today" is the page's load time. JobsProvider holds the jobs the form submits and the panel
-// shows. Shell reads no job state, so a progress event never re-renders it
-// or the form: ShellHeader reads the active count for the header's button
-// and the tab title ("(2) yt-dlparr"). When the docked panel closes with
-// focus inside it, focus returns to the header's Downloads button (the
-// narrow Sheet's dialog does that itself).
-//
-// The docked panel (1024 px and wider) starts open and remembers the user's
-// open or closed choice in localStorage; it takes no focus. The Sheet below
-// that starts closed, ignores the stored choice and closes when the screen
-// turns narrow. On a narrow screen, the first download the server accepts in
-// a page load opens the Sheet, once; its close then returns focus to the URL
-// field, so the next link can be pasted.
-
 const appName = "yt-dlparr";
 const openKey = "yt-dlparr:panel-open";
 
@@ -106,8 +90,6 @@ function Shell({ info }: { info: Info | undefined }) {
     e.preventDefault();
     target.focus();
   }, []);
-  // The header leaves the versions out until /api/info answers, or when it
-  // fails.
   const versions = useMemo<Versions | undefined>(
     () => info && { app: info.version, ytDlp: info.tools.ytDlp },
     [info],
@@ -164,7 +146,6 @@ type ShellHeaderProps = {
   buttonRef: RefObject<HTMLButtonElement | null>;
 };
 
-/** The header with the active count, which also goes in the tab title. */
 function ShellHeader(props: ShellHeaderProps) {
   const { activeCount } = useJobsState();
   useDocumentTitle(activeCount > 0 ? `(${activeCount}) ${appName}` : appName, {

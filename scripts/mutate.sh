@@ -1,23 +1,8 @@
 #!/usr/bin/env bash
-# Mutation testing with gremlins, pinned in tools/go.mod. Manual only: too slow
-# for just check. Runs gremlins once per package of the root module, so each
-# package gets its own summary, timeout and JSON report in .cache/mutate/.
-# Each mutant runs only the mutated package's own tests, without -race (gremlins
-# never adds it) and without its integration/ folder, which is a package of its
-# own. Generated code, testdata/ and e2e/ are excluded.
-# Prints the lived, not covered and timed-out mutants, gremlins' summary per
-# package, then a table of all. Efficacy is killed / (killed + lived); mutator
-# coverage is (killed + lived) / all viable mutants.
-# --min-efficacy N exits 1 if any package's efficacy is below N percent; there
-# is no default threshold. Exits 2 on bad arguments.
-# Usage: scripts/mutate.sh [--min-efficacy N] [package folder...]
 set -euo pipefail
 
 MUTATE_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MUTATE_DEFAULT_PKGS=(internal/jobs internal/jobstore internal/ytdlp internal/files internal/pathsafe internal/config internal/httpapi)
-# Mutants run in parallel, so each test runs slower than in the coverage pass
-# that sets the timeout; 10x and a 30 s floor keep slow machines from reporting
-# false timeouts.
 MUTATE_TIMEOUT_COEFFICIENT=10
 MUTATE_TIMEOUT_MIN=30s
 MUTATE_EXCLUDES=('\.gen\.go$' '(^|/)testdata/' '(^|/)e2e/' '^internal/httpapi/api/')
@@ -27,8 +12,6 @@ mutate_usage() {
   echo "  default packages: ${MUTATE_DEFAULT_PKGS[*]}"
 }
 
-# mutate_set_min <value>: sets MUTATE_MIN_EFFICACY; returns 2 unless value is
-# a number from 0 to 100.
 mutate_set_min() {
   if ! [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v n="$1" 'BEGIN { exit !(n <= 100) }'; then
     echo "mutate: --min-efficacy takes a percentage from 0 to 100, got '$1'" >&2
@@ -37,9 +20,6 @@ mutate_set_min() {
   MUTATE_MIN_EFFICACY="$1"
 }
 
-# mutate_parse_args <args...>: sets MUTATE_MIN_EFFICACY (empty for none),
-# MUTATE_PKGS (repo-relative folders) and MUTATE_HELP; returns 2 on a bad
-# argument.
 mutate_parse_args() {
   MUTATE_MIN_EFFICACY=
   MUTATE_PKGS=()
@@ -79,13 +59,10 @@ mutate_parse_args() {
   fi
 }
 
-# mutate_below <efficacy> <threshold>: succeeds if efficacy < threshold.
 mutate_below() {
   awk -v e="$1" -v t="$2" 'BEGIN { exit !(e < t) }'
 }
 
-# mutate_field <log> <label>: prints the value after "<label>: " in gremlins'
-# summary, or "-".
 mutate_field() {
   local v
   v="$(grep -oE "$2: [0-9.]+%?" "$1" | tail -n 1 | sed -E "s/^$2: //")" || true
@@ -104,19 +81,13 @@ mutate_main() {
   cd "$MUTATE_REPO"
   local out=.cache/mutate gremlins
   mkdir -p "$out"
-  # gremlins runs mutants one at a time if anything in the module changes while
-  # it gathers coverage, so the logs it is piped into live outside the module.
   MUTATE_LOGS="$(mktemp -d "${TMPDIR:-/tmp}/mutate.XXXXXX")"
   trap 'rm -rf "$MUTATE_LOGS"' EXIT
-  # go -C tools tool would run gremlins inside tools/; -n only builds it and
-  # prints its path, so it runs from the repository root on the root module.
   gremlins="$(go -C tools tool -n gremlins)"
 
   local excludes=() pattern
   for pattern in "${MUTATE_EXCLUDES[@]}"; do excludes+=(--exclude-files "$pattern"); done
 
-  # A mutant that breaks path containment can write into the tree; untracked
-  # files that appear during the run are reported at the end.
   git ls-files --others --exclude-standard | sort >"$MUTATE_LOGS/untracked.before"
 
   local pkg name log started rows=() below=() efficacy

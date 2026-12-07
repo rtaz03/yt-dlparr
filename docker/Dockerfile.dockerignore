@@ -1,7 +1,3 @@
-# Allowlist: the build reads the Go module, the web app, our LICENSE, what
-# the Go notices need (go-licenses' pin in tools/ and the script), the
-# status.d reader SOURCES uses, FFmpeg's signature check and its key, and
-# FFmpeg's checks and fixtures.
 *
 !go.mod
 !go.sum
@@ -29,7 +25,6 @@ web/test-results/
 web/playwright-report/
 **/.DS_Store
 web/coverage/
-# Secrets and local overrides never enter the build context.
 **/.env*
 **/*.local
 **/*.local.*

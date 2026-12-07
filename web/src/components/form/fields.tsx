@@ -8,16 +8,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-// Building blocks shared by the form and the Advanced options: the pill
-// styles from the mockup, an info tooltip that explains a control in plain
-// words, and a switch row whose whole label toggles it and which explains
-// itself when disabled or invalid.
-
-/** A pill: 44 px tall on touch layouts, 36 px from md up. */
 export const pill =
   "h-11 rounded-full border px-4 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:h-9";
 
-/** An unselected pill or chip; selected ones take the light primary fill. */
 export const pillOff =
   "border-input bg-transparent text-soft-foreground hover:bg-muted hover:text-foreground";
 
@@ -28,16 +21,10 @@ export const selectPill =
   "h-11! rounded-full! border-input bg-surface! px-3 text-foreground md:h-9!";
 
 export type InfoTipProps = {
-  /** The control's label: the button reads "About <label>". */
   label: string;
   text: string;
 };
 
-/**
- * An info button whose tooltip opens on hover, focus and tap, and closes on
- * a second tap. Radix closes a tooltip on pointer down, so a click opens it
- * again, except after a touch that found it open.
- */
 export function InfoTip({ label, text }: InfoTipProps) {
   const [open, setOpen] = useState(false);
   const tappedOpen = useRef(false);
@@ -69,11 +56,9 @@ export function InfoTip({ label, text }: InfoTipProps) {
 
 export type SwitchFieldProps = {
   label: string;
-  /** A plain-words explanation, in an info tooltip and the description. */
   info?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  /** Disables the switch (shown off) and says why. */
   disabledReason?: string;
   error?: string;
   className?: string;
@@ -129,7 +114,6 @@ export function SwitchField({
         <p
           id={descId}
           className={cn(
-            // Lines up with the label: the switch's width plus the gap.
             "pl-[42px] text-xs",
             error ? "text-destructive" : "text-muted-foreground",
           )}
@@ -147,7 +131,6 @@ export function FieldError({
   children,
 }: {
   id: string;
-  /** An inset, so the error lines up with its field's label. */
   className?: string;
   children: string;
 }) {

@@ -1,7 +1,3 @@
-// The one label table per option, in the order the form lists them. The
-// form's selects, the cards' summaries and the Embed tab's reasons all read
-// them, so an option reads the same everywhere.
-
 import type {
   AudioFormat,
   VideoContainer,
@@ -34,7 +30,6 @@ export const audioFormats: Choice<AudioFormat>[] = [
   { value: "best", label: "Best available" },
 ];
 
-/** The choice's label; the value itself for one the table lacks. */
 export function labelOf<T extends string>(
   choices: readonly Choice<T>[],
   value: T,

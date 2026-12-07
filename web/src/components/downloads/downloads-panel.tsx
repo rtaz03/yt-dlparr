@@ -21,23 +21,13 @@ import { jobTitle, stepLabel } from "./format.ts";
 import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
 import { ResizeHandle, usePanelWidth } from "./resize-handle.tsx";
 
-// The Downloads panel (design brief: Downloads panel): docked on the right
-// on wide screens, a Sheet on narrow ones. The server's jobs come first, then
-// this browser's records the server no longer holds, as Expired. A visually
-// hidden status line announces state changes; the list itself is not live,
-// so progress doesn't flood a screen reader. The docked panel's left edge
-// is a handle that resizes it (resize-handle.tsx); the Sheet is full width.
-
-/** Where the panel docks; below it, the panel is a Sheet. */
 export const wideQuery = "(min-width: 1024px)";
 
 export type DownloadsPanelProps = {
   id: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** From /api/info, to show where a file was saved. */
   saveFolders?: SaveFolders;
-  /** Where the narrow Sheet sends focus as it closes; Radix's default otherwise. */
   onCloseAutoFocus?: (event: Event) => void;
 };
 
@@ -58,10 +48,6 @@ const stateLabel: Record<JobState, string> = {
 
 type Seen = { state: JobState; step: string | undefined };
 
-/**
- * The jobs whose state or step changed since the last render, as one
- * sentence each. Percentages are never announced.
- */
 function useStateChanges(jobs: Job[]): string {
   const last = useRef(new Map<string, Seen>());
   const [line, setLine] = useState("");

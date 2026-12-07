@@ -21,8 +21,6 @@ import {
 import { getCreateJobMockHandler } from "./gen/jobs/jobs.msw.ts";
 import { getReadyzMockHandler } from "./gen/probes/probes.msw.ts";
 
-// A completed audio job shaped like the design's Job example, with every
-// Options field present.
 const designJob = {
   id: "6f1c2b0e-8a4d-4f3e-9b7a-2c5d1e0f9a3b",
   url: "https://www.youtube.com/watch?v=almHxrDJeuE",

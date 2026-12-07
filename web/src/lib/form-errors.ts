@@ -1,10 +1,3 @@
-// Where the download form shows each error (design brief: Form): the
-// messages for the fields the spec's zod schema checks, worded as the server
-// words them, and, for a set of invalid fields, the Advanced tab to open,
-// what takes focus and whether the form-level message shows. Pure, so the
-// form only applies the answer. lazyResolver checks the form's values with
-// that schema for react-hook-form, loading it on the first validation.
-
 import type { FieldErrors, FieldPath, Resolver } from "react-hook-form";
 import type { CreateJobRequest } from "@/api/gen/api.schemas.ts";
 import type { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
@@ -17,15 +10,11 @@ import {
   visibleTabs,
 } from "./options.ts";
 
-/** The spec's request schema, loaded on demand so zod stays out of the main bundle. */
 export type RequestSchema = Pick<typeof CreateJobBody, "safeParse">;
 
 export type ErrorRoute = {
-  /** The Advanced tab to open. */
   tab?: AdvancedTab;
-  /** What takes focus once the errors show. */
   focus?: "url" | "advanced";
-  /** The form-level message, for errors that need more than their field. */
   formError?: string;
 };
 
@@ -34,8 +23,6 @@ const langsMessage =
 
 const invalidMessage = "Some fields are invalid.";
 
-// Fields with a place of their own in the form; any other field's error
-// goes in the form-level message.
 const inlineFields = new Set([
   "url",
   "audioQuality",
@@ -52,9 +39,6 @@ const inlineFields = new Set([
   "cookies",
 ]);
 
-// Fields whose server error takes focus, so it is read with the field. Any
-// other Advanced options field's error takes focus too, but also gets the
-// form-level message.
 const focusedFields = new Set(["url", "subtitleLangs"]);
 
 const fieldTabs: Record<string, AdvancedTab> = {
@@ -75,7 +59,6 @@ function urlMessage(url: string, tooLong: boolean): string {
   return "Enter a full http:// or https:// URL.";
 }
 
-/** The request's invalid fields per the spec's zod schema, keyed by JSON name. */
 export function localFieldErrors(
   req: CreateJobRequest,
   schema: RequestSchema,
@@ -97,11 +80,6 @@ export function localFieldErrors(
   return fields;
 }
 
-/**
- * Where the errors go. A URL error comes first: focus moves to the URL and
- * the Advanced options stay closed. serverMessage is the server's message
- * for its own answer; without one, the fields come from localFieldErrors.
- */
 export function routeErrors(
   fields: Record<string, string>,
   state: FormState,
@@ -125,13 +103,10 @@ export function routeErrors(
   return route;
 }
 
-/** The download form's values: the URL and one field per Options field. */
 export type FormValues = FormState & { url: string };
 
-/** What the request needs beyond the form's values. */
 export type ResolverContext = {
   saveFolders: SaveFolders | undefined;
-  /** The saved cookies' text; it never becomes a form value. */
   cookies: string | undefined;
 };
 
@@ -146,16 +121,10 @@ function isValueName(name: string): name is FieldPath<FormValues> {
   return valueNames.has(name);
 }
 
-/**
- * Where a request field's error lives in react-hook-form: on the field, or
- * under root for a field that isn't a form value (cookies, or a server
- * field the form doesn't know).
- */
 export function errorPath(name: string): ErrorPath {
   return isValueName(name) ? name : `root.${name}`;
 }
 
-/** The messages of react-hook-form's errors, keyed by JSON name. */
 export function fieldMessages(
   errors: FieldErrors<FormValues>,
 ): Record<string, string> {
@@ -176,11 +145,6 @@ function formState({ url: _, ...state }: FormValues): FormState {
   return state;
 }
 
-/**
- * A react-hook-form resolver that checks the request the values make with
- * the spec's zod schema, loaded on the first validation so zod stays out of
- * the main bundle.
- */
 export function lazyResolver(
   load: () => Promise<RequestSchema>,
 ): Resolver<FormValues, ResolverContext> {

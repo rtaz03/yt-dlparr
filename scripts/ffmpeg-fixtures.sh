@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Regenerates docker/ffmpeg/fixtures/, the media docker/ffmpeg/check.sh runs
-# yt-dlp-shaped ffmpeg commands on. Everything is made from FFmpeg's own lavfi
-# test sources (testsrc and sine) and text written here, so the fixtures carry
-# no third-party content. Debian's full ffmpeg makes them, in a container,
-# because the image's own build has no video encoders. Each file must stay
-# under 200 KB. The bytes are not guaranteed to be reproducible: another host
-# architecture or Debian ffmpeg version can rewrite every file, so commit only
-# the files a change needs.
-# Needs docker and the network. Exits 1 on failure, 2 on bad arguments.
-# Usage: scripts/ffmpeg-fixtures.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -20,7 +10,7 @@ fi
 out=docker/ffmpeg/fixtures
 max_bytes=204800
 
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # the single-quoted script runs in a container
 body='
 set -euo pipefail
 apt-get update -qq >&2

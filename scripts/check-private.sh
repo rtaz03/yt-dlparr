@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Fails if any tracked or untracked-but-not-ignored text file, or symlink
-# target, contains a home-directory path (macOS, Linux or Windows user folder
-# followed by a name). JSON-escaped separators count too.
-#
-#   scripts/check-private.sh                  scan the working tree
-#   scripts/check-private.sh --message <file> scan a commit-message file
-#
-# The patterns are written so that this file does not match itself.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -44,7 +36,6 @@ while IFS= read -r -d '' f; do
       found=1
     fi
   elif [[ -f "$f" ]]; then
-    # Paths deleted from the working tree are skipped.
     files+=("$f")
   fi
 done < <(git ls-files -co --exclude-standard -z)

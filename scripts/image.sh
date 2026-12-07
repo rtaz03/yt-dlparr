@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# Builds the container image for both platforms and loads it as yt-dlparr:local.
-# Usage: scripts/image.sh [--platform <list>] [--tag <name>] [--target runtime|debug]
-# --target debug builds the local-only debug image (the runtime plus
-# busybox), tagged yt-dlparr:debug unless --tag says otherwise; it is never
-# published.
-# Loading a multi-platform image needs Docker's containerd image store; pass
-# --platform linux/<native arch> where it is off.
-# The context is the repo root; BuildKit reads docker/Dockerfile.dockerignore,
-# the allowlist beside the Dockerfile, in place of a root .dockerignore.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 platforms=linux/amd64,linux/arm64
 tag=
 target=runtime
-# value <flag> <value...>: prints the flag's value, or exits 2 when it has none.
 value() {
   if (($# < 2)) || [[ -z "$2" ]]; then
     echo "image: $1 needs a value" >&2

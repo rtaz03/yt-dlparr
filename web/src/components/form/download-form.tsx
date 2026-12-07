@@ -380,8 +380,6 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
               aria-busy={submitting ? true : undefined}
               className="relative h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 aria-busy:hover:bg-action aria-busy:aria-disabled:cursor-progress aria-busy:aria-disabled:opacity-100 md:px-5"
             >
-              {/* The label stays (transparent) under the spinner, so the
-                  button keeps its width and its name. */}
               <span className={submitting ? "opacity-0" : undefined}>
                 Download
               </span>

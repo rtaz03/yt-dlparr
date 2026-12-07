@@ -1,32 +1,11 @@
 #!/usr/bin/env bash
-# Tests for the repo tooling: scripts/check-private.sh, the commitlint config,
-# the pure helpers in scripts/record-fixtures.sh, the argument handling in
-# scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the SBOM
-# completion in scripts/sbom.sh, the
-# package selection and snapshot fallback in scripts/debian-sources.sh, the
-# status.d reader docker/debian-packages.sh, the stage lookup in
-# scripts/dockerfile-image.sh, the published stage's contract and FFmpeg's
-# check stages in docker/Dockerfile, the
-# arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
-# docker/ffmpeg/verify-signature.sh, the capability diff in
-# docker/ffmpeg/check.sh, the generated-code drift check in
-# scripts/generate.sh, the lint boundaries in scripts/lint.sh, Go's test cache
-# for the fake yt-dlp's fixtures and the pre-commit hook's spec check.
-# Every home-directory path is built at runtime, so none appears in this file.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The tests below plant edits in tracked files and restore them on exit, so two
-# runs in one working tree must not overlap: the second would save the first's
-# planted edit as the original. A lock folder inside .git serialises them; it
-# holds the owner's PID, so a lock left by a killed run is taken over.
-
-# tt_lock <folder> <max wait in seconds>: takes the lock or returns 1.
 tt_lock() {
   local dir="$1" max="$2" waited=0 holder
   until mkdir "$dir" 2>/dev/null; do
     holder="$(cat "$dir/pid" 2>/dev/null || true)"
-    # A lock with no PID is either being written (a moment) or predates PIDs.
     if { [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; } || { [[ -z "$holder" ]] && ((waited >= 5)); }; then
       echo "test-tooling: taking over a lock left by PID ${holder:-unknown}" >&2
       rm -f "$dir/pid"
@@ -44,28 +23,21 @@ tt_lock() {
   echo "$$" >"$dir/pid"
 }
 
-# tt_unlock <folder>
 tt_unlock() {
   rm -f "$1/pid"
   rmdir "$1"
 }
 
-# check-private only scans files git can see, so this one lives in the repo
-# (untracked, not ignored).
 plant="test-tooling-plant.$$.txt"
 link="test-tooling-link.$$"
-# Generated files the drift check edits, restored from $tmp/gen on exit.
 drift_go=internal/httpapi/api/policy.gen.go
 drift_ts=web/src/api/gen/api.schemas.ts
 depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
-# A package of its own for depguard fixtures that need no particular folder.
 depguard_pkg=internal/zz_depguard_plant_$$
 promise_plant=web/src/zz-floating-promise-$$.ts
 shell_plant=docker/ffmpeg/zz-shellcheck-plant-$$.sh
 docker_shell_plant=docker/zz-shellcheck-plant-$$.sh
 tmp=
-# Restores only what was saved, and releases the lock last, so no waiting run
-# snapshots a planted edit; every step runs even if one fails.
 cleanup() {
   if [[ -n "$tmp" ]]; then
     [[ -f "$tmp/gen/policy.gen.go" ]] && { cp "$tmp/gen/policy.gen.go" "$drift_go" || true; }
@@ -93,7 +65,6 @@ failures=0
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
 
-# expect <0|1> <description> <command...>: 0 means the command must succeed.
 expect() {
   local want="$1" desc="$2"
   shift 2
@@ -102,7 +73,6 @@ expect() {
   if [[ "$got" == "$want" ]]; then pass "$desc"; else fail "$desc"; fi
 }
 
-# check-private
 printf 'see %s\n' "$(printf '/%s/%s/x' Users someone)" >"$plant"
 expect 1 "check-private fails on a macOS home path" scripts/check-private.sh
 printf 'see %s\n' "$(printf '/%s/%s/x' home someone)" >"$plant"
@@ -126,7 +96,6 @@ expect 1 "check-private --message fails on a home path" scripts/check-private.sh
 printf 'chore(tooling): add justfile\n' >"$tmp/cleanmsg"
 expect 0 "check-private --message passes a clean message" scripts/check-private.sh --message "$tmp/cleanmsg"
 
-# commitlint
 commitlint() {
   npx --no-install --prefix tools commitlint --config tools/commitlint.config.mjs --edit "$1"
 }
@@ -139,18 +108,15 @@ expect 1 "commitlint rejects a body" commitlint "$(msg body 'chore(tooling): add
 expect 1 "commitlint rejects a Co-Authored-By trailer" commitlint "$(msg coauth 'chore(tooling): add justfile\n\nCo-Authored-By: A Bot <bot@example.com>\n')"
 expect 1 "commitlint rejects a lowercase co-authored-by line" commitlint "$(msg coauth2 'chore(tooling): add justfile\nco-authored-by: a bot <bot@example.com>\n')"
 
-# record-fixtures helpers (pure functions; no network, no yt-dlp)
 # shellcheck source=scripts/record-fixtures.sh
 source scripts/record-fixtures.sh
 
-# exit_status <command...>: prints the command's exit status.
 exit_status() {
   local status=0
   "$@" >/dev/null 2>&1 || status=$?
   echo "$status"
 }
 
-# expect_eq <description> <want> <got>
 expect_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (want '$2', got '$3')"; fi
 }
@@ -369,7 +335,6 @@ rm "$tmp/licences/SOURCES"
 expect_eq "smoke_licences_missing names empty and missing licence files" "deno/LICENSE.md SOURCES" \
   "$(smoke_licences_missing "$tmp/licences" | tr '\n' ' ' | sed 's/ $//')"
 
-# dockerfile-image.sh: the digest-pinned image a Dockerfile stage starts from
 stages=scripts/testdata/dockerfile/stages.txt
 expect_eq "dockerfile-image prints the image a stage starts from, whatever the keywords' case" \
   "gcr.io/distroless/cc-debian13:debug@sha256:2e282ba15d7fb2facb5ab3cc97af5a5a61b3e1fdb79531e788c8294a19da1d4e" \
@@ -389,10 +354,6 @@ expect 0 "the Dockerfile pins smoke's helper, distroless's :debug image, by dige
 expect 0 "the Dockerfile pins the trixie-slim debian-sources fetches in, by digest" \
   grep -qE '^debian:trixie-slim@sha256:[0-9a-f]{64}$' <(scripts/dockerfile-image.sh runtime-debs)
 
-# df_runtime_problems <Dockerfile>: prints each way the published image's
-# stages break the Container contract. A stage inherits ENTRYPOINT and USER
-# from the stage it starts from, and its base is the image at the end of that
-# chain.
 df_runtime_problems() {
   awk '
     toupper($1) == "FROM" {
@@ -432,9 +393,6 @@ sed 's/^FROM distroless AS app$/FROM distroless-debug AS app/' docker/Dockerfile
 expect 0 "df_runtime_problems refuses distroless's :debug image as the runtime's base" \
   grep -q '^runtime starts from gcr.io/distroless/cc-debian13:debug@' <(df_runtime_problems "$tmp/Dockerfile.debug-base")
 
-# FFmpeg's checks: the static ones (readelf) on the build host, the runtime
-# ones on the distroless base with the added .debs, so FFmpeg loads exactly
-# the libraries that ship, and the runtime copies FFmpeg only once both pass.
 expect 0 "FFmpeg's runtime checks run on the distroless base" grep -qx 'FROM distroless AS ffmpeg-checked' docker/Dockerfile
 expect 0 "the runtime checks see the added .debs as the runtime does" \
   grep -qx 'COPY --link --from=runtime-debs /rootfs/ /' <(awk '/^FROM distroless AS ffmpeg-checked$/,/^RUN /' docker/Dockerfile)
@@ -445,12 +403,9 @@ expect_eq "the app copies ffmpeg and ffprobe from ffmpeg-checked alone" \
   "COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/" \
   "$(awk '/^FROM distroless AS app$/,/^FROM app AS debug$/' docker/Dockerfile | grep -E -- '--from=ffmpeg[a-z-]* /out/( |$|ff)')"
 
-# mutate.sh argument handling (sourced; no mutation run)
 # shellcheck source=scripts/mutate.sh
 source scripts/mutate.sh
 
-# mutate_args <args...>: prints "<min efficacy> <packages>" from
-# mutate_parse_args, or "error <status>".
 mutate_args() {
   local status=0
   mutate_parse_args "$@" 2>/dev/null || status=$?
@@ -474,8 +429,6 @@ expect 0 "mutate_below flags an efficacy under the threshold" mutate_below 74.99
 expect 1 "mutate_below accepts an efficacy at the threshold" mutate_below 75.00 75
 expect 1 "mutate_below accepts an efficacy over the threshold" mutate_below 100.00 99.5
 
-# docker/debian-packages.sh, which reads the image's dpkg status.d records for
-# SOURCES and debian-sources.sh (fixture folders recorded from the image)
 deb_fix=scripts/testdata/debian
 expect_eq "debian-packages lists each package with its source and source version, binNMUs stripped" \
   "$(cat "$deb_fix/listing.txt")" "$(docker/debian-packages.sh "$deb_fix/base" "$deb_fix/added")"
@@ -497,12 +450,11 @@ expect 0 "the image writes SOURCES with debian-packages" \
   grep -q 'debian-packages.sh --sources' docker/Dockerfile
 expect 1 "the image build no longer asks dpkg-query" grep -q 'dpkg-query' docker/Dockerfile
 expect 0 "the build context lets debian-packages in" grep -qx '!docker/debian-packages.sh' docker/Dockerfile.dockerignore
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # the planted script is written literally
 printf '#!/usr/bin/env bash\nx=a\necho "$x" | sed s/a/b/\n' >"$docker_shell_plant"
 expect_fail_with "shellcheck covers docker/'s scripts" "SC2001" scripts/lint.sh shell
 rm -f "$docker_shell_plant"
 
-# debian-sources.sh package selection (sourced; no Docker, fixture doc folders)
 # shellcheck source=scripts/debian-sources.sh
 source scripts/debian-sources.sh
 
@@ -551,7 +503,6 @@ expect_eq "ds_select keeps a source whose exclusion left with the package" "llvm
   "$(printf 'libllvm19\tllvm-toolchain-19\t1:19.1.7-3\n' | ds_select "$docs")"
 expect_eq "ds_select prints nothing for an empty listing" "" "$(ds_select "$docs" </dev/null)"
 
-# A copied doc tree is the image's, so its links must stay inside the copy.
 expect 0 "ds_check_doc accepts relative links inside the copied docs" ds_check_doc "$docs"
 mkdir -p "$tmp/absdoc/libabs"
 ln -s /usr/share/common-licenses/GPL-2 "$tmp/absdoc/libabs/copyright"
@@ -560,19 +511,16 @@ expect_fail_with "ds_check_doc refuses an absolute symlink in the copied docs" \
 mkdir -p "$tmp/outside" "$docs/libescape"
 printf 'Files: *\nLicense: GPL-2+\n' >"$tmp/outside/copyright"
 ln -s ../../outside/copyright "$docs/libescape/copyright"
-# ds_select_one <doc folder> <listing line>: ds_select on one package.
 ds_select_one() { printf '%s\n' "$2" | ds_select "$1"; }
 expect_fail_with "ds_select refuses a copyright file that resolves outside the copied docs" \
   "libescape/copyright resolves outside" ds_select_one "$docs" $'libescape\tescape\t1.0-1'
 expect_eq "ds_select follows a relative link inside the copied docs" "ffmpeg=7:7.1.6-0+deb13u1" \
   "$(ds_select_one "$docs" $'libavlink\tffmpeg\t7:7.1.6-0+deb13u1')"
 rm "$docs/libescape/copyright"
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # the grep pattern is literal
 expect 0 "debian-sources checks each copied doc tree before reading it" \
   grep -q 'ds_check_doc "$tmp/image$i/doc"' scripts/debian-sources.sh
 
-# ds_args <args...>: prints "<output> <images...> | <platforms...>" from
-# ds_parse_args, or "error <status>".
 ds_args() {
   local status=0
   ds_parse_args "$@" 2>/dev/null || status=$?
@@ -606,7 +554,6 @@ expect_eq "ds_listing reads a copied status.d folder" \
 expect_eq "ds_snapshot_version escapes the epoch colon, plus and tilde" "7%3A7.1.6-0%2Bdeb13u1%7E1" \
   "$(ds_snapshot_version '7:7.1.6-0+deb13u1~1')"
 
-# ds_snapshot_fetch against a fake curl serving snapshot.debian.org's API
 mkdir -p "$tmp/snap/files" "$tmp/snap/ok" "$tmp/snap/bad"
 printf 'dsc body\n' >"$tmp/snap/files/tini_0.19.0-3.dsc"
 printf 'orig body\n' >"$tmp/snap/files/tini_0.19.0.orig.tar.gz"
@@ -614,7 +561,6 @@ snap_dsc_sha1="$(sha1sum "$tmp/snap/files/tini_0.19.0-3.dsc" | cut -d' ' -f1)"
 snap_orig_sha1="$(sha1sum "$tmp/snap/files/tini_0.19.0.orig.tar.gz" | cut -d' ' -f1)"
 printf '{"fileinfo":{"%s":[{"name":"tini_0.19.0-3.dsc"}],"%s":[{"name":"tini_0.19.0.orig.tar.gz"},{"name":"tini_0.19.0.orig.tar.gz"}]}}\n' \
   "$snap_dsc_sha1" "$snap_orig_sha1" >"$tmp/snap/srcfiles.json"
-# snap_fetch <folder> <tamper 0|1>: runs ds_snapshot_fetch tini=0.19.0-3 in <folder>.
 snap_fetch() {
   (
     cd "$1"
@@ -647,13 +593,11 @@ else
 fi
 expect 1 "ds_snapshot_fetch fails on a file that does not match its SHA-1" snap_fetch "$tmp/snap/bad" 1
 
-# notices.sh argument handling (fails before it builds anything)
 expect_eq "notices without an output exits 2" 2 "$(exit_status scripts/notices.sh)"
 expect_eq "notices with an empty output exits 2" 2 "$(exit_status scripts/notices.sh '')"
 expect_eq "notices with two outputs exits 2" 2 "$(exit_status scripts/notices.sh a b)"
 expect_fail_with "notices prints its usage on bad arguments" "usage: scripts/notices.sh" scripts/notices.sh
 
-# release-draft.sh against a fake gh on PATH
 mkdir -p "$tmp/fakegh"
 cat >"$tmp/fakegh/gh" <<'FAKEGH'
 #!/usr/bin/env bash
@@ -668,8 +612,6 @@ if [[ "$1 $2" == "release view" ]]; then
 fi
 FAKEGH
 chmod +x "$tmp/fakegh/gh"
-# release_draft <state>: runs release-draft.sh for v1.2.3 with a fake release
-# in <state> and prints "<exit status>|<gh calls after the view, joined by ;>".
 release_draft() {
   local log="$tmp/fakegh/log.$1" status=0
   : >"$log"
@@ -690,7 +632,6 @@ expect_fail_with "release-draft says why it refuses a published release" "alread
 expect_eq "release-draft needs a tag, notes and an asset" 2 "$(exit_status scripts/release-draft.sh v1.2.3 notes.md)"
 expect 0 "release-draft --help succeeds" scripts/release-draft.sh --help
 
-# sbom.sh: completing Syft's SPDX document (sourced; no Docker)
 # shellcheck source=scripts/sbom.sh
 source scripts/sbom.sh
 cat >"$tmp/sbom-dockerfile" <<'DOCKERFILE'
@@ -720,15 +661,13 @@ expect_fail_with "sbom fails when the Dockerfile lacks a pinned version" "DENO_V
 expect_eq "sbom needs an image and an output" 2 "$(exit_status scripts/sbom.sh yt-dlparr:local)"
 expect 0 "sbom --help succeeds" scripts/sbom.sh --help
 
-# image.sh argument handling (fails before it reaches Docker)
 expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
 expect_eq "image --tag without a value exits 2" 2 "$(exit_status scripts/image.sh --tag)"
 expect_eq "image exits 2 on an unknown argument" 2 "$(exit_status scripts/image.sh --nope)"
 expect_eq "image --target without a value exits 2" 2 "$(exit_status scripts/image.sh --target)"
 expect_eq "image --target takes only runtime or debug" 2 "$(exit_status scripts/image.sh --target ffmpeg)"
-# image_build <args...>: prints the build command image.sh runs, from a fake docker.
 mkdir -p "$tmp/fakedocker"
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # the fake docker script is written literally
 printf '#!/bin/sh\nif [ "$2" != --check ]; then echo "$*"; fi\n' >"$tmp/fakedocker/docker"
 chmod +x "$tmp/fakedocker/docker"
 image_build() { PATH="$tmp/fakedocker:$PATH" scripts/image.sh "$@"; }
@@ -743,10 +682,8 @@ expect 1 "no root .dockerignore competes with the allowlist" test -e .dockerigno
 expect_eq "every image build in image.sh names docker/Dockerfile" \
   "$(grep -c 'docker buildx build' scripts/image.sh)" "$(grep -c -e '--file docker/Dockerfile' scripts/image.sh)"
 
-# pin-ffmpeg.sh argument handling (sourced; no network)
 # shellcheck source=scripts/pin-ffmpeg.sh
 source scripts/pin-ffmpeg.sh
-# pf_args <args...>: prints the version from pf_parse_args, or "error <status>".
 pf_args() {
   local status=0
   pf_parse_args "$@" 2>/dev/null || status=$?
@@ -761,8 +698,6 @@ expect_eq "pin-ffmpeg needs a version" "error 2" "$(pf_args)"
 expect 0 "pin-ffmpeg --help succeeds" scripts/pin-ffmpeg.sh --help
 expect_eq "pin-ffmpeg exits 2 on a bad version" 2 "$(exit_status scripts/pin-ffmpeg.sh latest)"
 expect_fail_with "pin-ffmpeg prints its usage on bad arguments" "usage: scripts/pin-ffmpeg.sh" scripts/pin-ffmpeg.sh
-# docker/ffmpeg/verify-signature.sh, which the build, the pin script and the
-# release job share, against a fake gpg that writes a recorded status
 mkdir -p "$tmp/fakegpg" "$tmp/sig"
 cat >"$tmp/fakegpg/gpg" <<'FAKE'
 #!/bin/sh
@@ -780,8 +715,6 @@ printf 'signature' >"$tmp/sig/ffmpeg.tar.xz.asc"
 printf 'not the key' >"$tmp/sig/other-key.asc"
 vs_fpr=FCF986EA15E6E293A5644F10B4322F04D67658D8
 vs_other=0123456789ABCDEF0123456789ABCDEF01234567
-# vs <status> [<key>] [<gpg exit status>]: runs the helper with gpg reporting
-# <status>.
 vs() {
   FAKE_GPG_STATUS="$1" FAKE_GPG_EXIT="${3:-0}" PATH="$tmp/fakegpg:$PATH" \
     docker/ffmpeg/verify-signature.sh "${2:-docker/ffmpeg/ffmpeg-devel.asc}" "$tmp/sig/ffmpeg.tar.xz" "$tmp/sig/ffmpeg.tar.xz.asc"
@@ -812,8 +745,6 @@ expect 0 "the release job verifies FFmpeg's signature with the shared helper" \
   grep -q 'docker/ffmpeg/verify-signature.sh docker/ffmpeg/ffmpeg-devel.asc' .github/workflows/image.yaml
 expect 0 "pin-ffmpeg verifies with the shared helper" grep -q 'verify-signature.sh' scripts/pin-ffmpeg.sh
 
-# docker/ffmpeg/check.sh's capability diff, against a fake ffmpeg that prints
-# listings recorded from FFmpeg 9.1
 ffdir="$tmp/ffmpeg"
 cp -R scripts/testdata/ffmpeg "$ffdir"
 ff_check() { PATH="$ffdir:$PATH" docker/ffmpeg/check.sh "$@"; }
@@ -829,12 +760,10 @@ printf 'Supported file protocols:\nInput:\n  file\n  https\nOutput:\n' >"$ffdir/
 expect_fail_with "ffmpeg check fails on a listed component ffmpeg lacks, naming it" '^-protocol-output file$' \
   ff_check scripts/testdata/ffmpeg/capabilities.txt
 expect_eq "ffmpeg check exits 2 without a capability list" 2 "$(exit_status ff_check)"
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # the planted script is written literally
 printf '#!/usr/bin/env bash\nx=a\necho "$x" | sed s/a/b/\n' >"$shell_plant"
 expect_fail_with "shellcheck covers docker/ffmpeg's scripts" "SC2001" scripts/lint.sh shell
 rm -f "$shell_plant"
-# check.sh --hardening, against a fake readelf printing listings recorded from
-# the arm64 build; each case edits a copy and restores it
 elf="$ffdir/elf"
 expect 0 "ffmpeg hardening passes a PIE with BIND_NOW and a non-executable stack" ff_check --hardening "$ffdir/ffmpeg"
 sed -i.bak 's/DYN (Position-Independent Executable file)/EXEC (Executable file)/' "$elf/h.txt"
@@ -865,7 +794,6 @@ expect_eq "every FFmpeg fixture is under 200 KB" "" \
   "$(find docker/ffmpeg/fixtures -type f -size +199k)"
 expect 0 "the FFmpeg fixtures are there" test -s docker/ffmpeg/fixtures/playlist.m3u8
 
-# the run lock (on folders in $tmp, not the lock this run holds)
 sh -c 'exit 0' &
 dead=$!
 wait "$dead" || true
@@ -880,19 +808,11 @@ echo "$$" >"$tmp/live.lock/pid"
 expect 1 "a lock whose PID is alive is not taken over" tt_lock "$tmp/live.lock" 1
 expect_eq "the live lock keeps its holder" "$$" "$(cat "$tmp/live.lock/pid" 2>/dev/null)"
 
-# Go's test cache: the fake yt-dlp reads its fixtures in a subprocess the cache
-# can't see, so ytdlptest embeds them and the test binary changes with them.
-# Each case runs a fake test in a copy of the module, appends a blank line to
-# the fixture it replays, and runs it again; in the fixture copy ytdlptest
-# reads them from disk, and the second run must come from the cache.
-# fc_copy <folder>: copies the module's Go sources and fixtures, dated in the
-# past so the cache will store results.
 fc_copy() {
   git ls-files --cached --others --exclude-standard -- go.mod go.sum internal/ytdlp internal/testutil |
     tar -cf - -T - | tar -xf - -C "$1"
   find "$1" -exec touch -t 202001010000 {} +
 }
-# fc_second_run <folder>: prints the second run's result line.
 fc_second_run() {
   local run=(go test -run '^TestScenarioFallsBackToSynthetic$' ./internal/ytdlp/ytdlptest/integration/)
   (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly "${run[@]}" >/dev/null 2>&1) || return 1
@@ -914,8 +834,6 @@ else
   fail "the cache check catches a fake whose fixtures go untracked"
 fi
 
-# pre-commit: a staged spec change without its regenerated code, in a
-# throwaway index so the developer's staging area is untouched
 git read-tree --index-output="$tmp/index" HEAD
 GIT_INDEX_FILE="$tmp/index" git update-index --add --cacheinfo "100644,$(git rev-parse HEAD:README.md),api/openapi.yaml"
 expect_fail_with "pre-commit refuses a staged spec without its regenerated code" "api/openapi.yaml is staged" \

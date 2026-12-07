@@ -1,9 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./csp.ts";
 
-// The page's head as browsers, home screens and link-preview scrapers read
-// it, and the files it points at as the built binary serves them.
-
 const description =
   "Download videos and audio with yt-dlp from your browser. Self-hosted.";
 

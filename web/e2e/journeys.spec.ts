@@ -3,16 +3,6 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./csp.ts";
 
-// The user journeys against the built binary and the fake yt-dlp
-// (scripts/e2e-server.sh). The fake picks its scenario from the URL's last
-// path segment and replays internal/ytdlp/ytdlptest/testdata/fixtures; each file it
-// writes holds "fake media for <name>\n".
-//
-// All tests share one server, so the panel also lists other tests' jobs:
-// URLs carry a per-test folder (the scenario is only the last segment) and
-// cards are found by title. The tests in this file run in order in one
-// worker, so a completed card (titled by the fixture's metadata) is the
-// newest one.
 test.describe.configure({ mode: "default" });
 
 const fixtureTitle = "Short Test Video 7 At 15 Seconds";
@@ -85,7 +75,6 @@ async function loadCookies(page: Page) {
   await expect(page.getByRole("switch", { name: "Use cookies" })).toBeChecked();
 }
 
-/** The body of the next POST /api/jobs and the job it created. */
 async function nextJob(page: Page) {
   const response = await page.waitForResponse(
     (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
@@ -97,7 +86,6 @@ async function nextJob(page: Page) {
   };
 }
 
-/** Every file under dir, recursively, as text. */
 async function allText(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, {
@@ -111,8 +99,6 @@ async function allText(dir: string): Promise<string[]> {
   return out;
 }
 
-// This browser's job history, as JSON, read in the page (as text: this file
-// has no DOM types).
 const historyJSON = `new Promise((resolve, reject) => {
   const open = indexedDB.open("yt-dlparr-history");
   open.onerror = () => reject(open.error);
@@ -123,8 +109,6 @@ const historyJSON = `new Promise((resolve, reject) => {
   };
 })`;
 
-// Puts a record the server doesn't hold into this browser's history once,
-// before the app first loads.
 async function seedHistory(page: Page, record: Record<string, unknown>) {
   await page.addInitScript({
     content: `if (!sessionStorage.getItem("seeded")) {
@@ -148,7 +132,6 @@ test("a download with the default options reaches the browser and the save folde
   const created = nextJob(page);
   const download = page.waitForEvent("download", { timeout: 30_000 });
   await submit(page, "https://fixtures.invalid/e2e-default/video");
-  // The busy button keeps focus (aria-disabled, not disabled).
   await expect(
     page.getByRole("button", { name: "Download", exact: true }),
   ).toBeFocused();
@@ -250,7 +233,6 @@ test("a video download with options from every Advanced tab", async ({
   });
   expect(job.options).toEqual(options);
 
-  // cookies-check fails unless yt-dlp got a cookies file.
   const file = await download;
   expect(await readFile(await file.path(), "utf8")).toBe(media(videoName));
   await openPanel(page);
@@ -297,7 +279,6 @@ test("a failed download shows yt-dlp's error and retries", async ({ page }) => {
   const second = nextJob(page);
   await failed.getByRole("button", { name: "Retry" }).click();
   const retried = await second;
-  // Retry sends the options the server kept, defaults filled in.
   expect(retried.body).toEqual({ url, options: job.options });
   await expect(card(page, title)).toHaveCount(2);
   await expect(card(page, title).filter({ hasText: "Failed" })).toHaveCount(2, {
@@ -381,7 +362,6 @@ test("cookies are sent with a job and never shown or kept", async ({
   expect(body.cookies).toBe(cookiesTxt);
   expect(JSON.stringify(job)).not.toContain(secret);
 
-  // cookies-check fails unless yt-dlp got a cookies file.
   const file = await download;
   expect(await readFile(await file.path(), "utf8")).toBe(media(audioName));
   await openPanel(page);

@@ -1,5 +1,3 @@
-// Commit messages: one line, conventional, with a required scope.
-// No body, no footer, and never a Co-Authored-By line.
 
 const noCoAuthoredBy = (parsed) => {
   const raw = parsed.raw ?? "";

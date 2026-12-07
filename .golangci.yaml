@@ -1,7 +1,5 @@
 version: "2"
 
-# One config for both Go modules: lint.sh runs it from the root and from
-# tools/ with --config ../.golangci.yaml. Paths are relative to this file.
 run:
   go: "1.27"
   relative-path-mode: cfg
