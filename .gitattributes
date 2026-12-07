@@ -3,3 +3,5 @@ package-lock.json -diff linguist-generated
 go.sum -diff
 *.gen.go linguist-generated
 web/src/api/gen/** linguist-generated
+# Media for docker/ffmpeg/check.sh; .ts here is MPEG-TS, not TypeScript.
+docker/ffmpeg/fixtures/** binary

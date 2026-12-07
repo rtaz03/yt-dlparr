@@ -224,12 +224,13 @@ RUN apt-get update \
  && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
  && install -d -o 1000 -g 1000 -m 0755 /data
 
-# FFmpeg must pass its checks on the target before the runtime takes it:
-# the component list matches capabilities.txt exactly.
+# FFmpeg must pass its checks on the target before the runtime takes it: the
+# component list matches capabilities.txt exactly, and the commands yt-dlp
+# runs for our options work on the fixtures.
 FROM runtime-base AS ffmpeg-checked
 COPY --link --from=ffmpeg /out/ffmpeg /out/ffprobe /usr/local/bin/
 COPY --link docker/ffmpeg/ /check/
-RUN /check/check.sh /check/capabilities.txt \
+RUN /check/check.sh /check/capabilities.txt /check/fixtures \
  && mkdir /out \
  && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/
 

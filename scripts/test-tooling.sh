@@ -290,6 +290,12 @@ expect 1 "smoke_owner_mode_ok rejects another owner" smoke_owner_mode_ok "0:0 64
 expect 1 "smoke_owner_mode_ok rejects another mode" smoke_owner_mode_ok "1000:1000 600"
 expect 1 "smoke_owner_mode_ok rejects empty output" smoke_owner_mode_ok ""
 
+smoke_json='{"streams": [{"codec_name": "h264"}, {"codec_name": "mov_text"}], "format": {"duration": "494.2"}}'
+expect 0 "smoke_media_ok accepts media matching every pattern" smoke_media_ok "$smoke_json" '"codec_name": "mov_text"' '"duration": "4[0-9]{2}\.'
+expect 1 "smoke_media_ok rejects media missing one pattern" smoke_media_ok "$smoke_json" '"codec_name": "mov_text"' '"codec_name": "opus"'
+expect 1 "smoke_media_ok rejects empty ffprobe output" smoke_media_ok "" '"codec_name"'
+expect 0 "smoke_media_ok accepts anything without patterns" smoke_media_ok "$smoke_json"
+
 expect_eq "smoke waits while the container starts" wait "$(smoke_health_verdict 'running starting')"
 expect_eq "smoke waits while the container has no health yet" wait "$(smoke_health_verdict 'running ')"
 expect_eq "smoke accepts a healthy container" ok "$(smoke_health_verdict 'running healthy')"
@@ -525,6 +531,12 @@ printf 'Supported file protocols:\nInput:\n  file\n  https\nOutput:\n' >"$ffdir/
 expect_fail_with "ffmpeg check fails on a listed component ffmpeg lacks, naming it" '^-protocol-output file$' \
   ff_check scripts/testdata/ffmpeg/capabilities.txt
 expect_eq "ffmpeg check exits 2 without a capability list" 2 "$(exit_status ff_check)"
+expect_eq "ffmpeg check exits 2 when the fixtures folder is missing" 2 \
+  "$(exit_status ff_check scripts/testdata/ffmpeg/capabilities.txt "$tmp/no-such-fixtures")"
+expect_eq "ffmpeg-fixtures exits 2 on an argument" 2 "$(exit_status scripts/ffmpeg-fixtures.sh --now)"
+expect_eq "every FFmpeg fixture is under 200 KB" "" \
+  "$(find docker/ffmpeg/fixtures -type f -size +199k)"
+expect 0 "the FFmpeg fixtures are there" test -s docker/ffmpeg/fixtures/playlist.m3u8
 
 # the run lock (on folders in $tmp, not the lock this run holds)
 sh -c 'exit 0' &

@@ -5,10 +5,12 @@
 # run mounts a temporary data folder beside the temporary save folders.
 # Default: the container turns healthy, /livez and /readyz answer 200, and
 # every licence file the image promises is there and non-empty.
-# --full also downloads a Wikimedia Commons video (CC BY) and a YouTube video
-# (CC BY, needs Deno) through the API and checks the saved files' owner and
-# mode and the file endpoint. It needs the network and fails if YouTube
-# bot-checks the host.
+# --full also downloads Wikimedia Commons and YouTube videos (all CC BY;
+# YouTube needs Deno) through the API, one per FFmpeg path the options use
+# (webm, mp4 with subtitles, mkv, mp3 with thumbnail, m4a, opus, a SponsorBlock
+# cut), and checks the saved files' owner and mode, the file endpoint and what
+# ffprobe finds in each. It needs the network and fails if YouTube bot-checks
+# the host.
 # Needs docker, curl and jq. Prints one line per check; exits 1 on a failed
 # check, 2 on bad arguments. The image must already be local (--pull never).
 # Temporary folders go under SMOKE_TMPDIR, else TMPDIR, else /tmp; Docker must
@@ -143,9 +145,22 @@ smoke_probe() {
   if [[ "$code" == 200 ]]; then smoke_ok "GET ${path} is 200"; else smoke_fail "GET ${path} is 200 (got ${code})"; fi
 }
 
-# smoke_download <label> <url> <options JSON> <save folder name>
+# smoke_media_ok <ffprobe JSON> <pattern...>: succeeds if the JSON is not
+# empty and matches every extended regular expression.
+smoke_media_ok() {
+  local json="$1" pattern
+  shift
+  [[ -n "$json" ]] || return 1
+  for pattern in "$@"; do
+    grep -Eq -- "$pattern" <<<"$json" || return 1
+  done
+}
+
+# smoke_download <label> <url> <options JSON> <save folder name> [<pattern>...]:
+# each pattern must match the saved file's ffprobe JSON.
 smoke_download() {
   local label="$1" url="$2" options="$3" folder="$4"
+  local patterns=("${@:5}")
   local started=$SECONDS body job id state deadline saved file_id size host_file owner_mode code
   body="$(jq -n --arg url "$url" --argjson options "$options" '{url: $url, options: $options}')"
   job="$(smoke_curl -sS -X POST -H 'Content-Type: application/json' --data "$body" "${smoke_base}/api/jobs" || true)"
@@ -200,6 +215,17 @@ smoke_download() {
     smoke_fail "${label}: GET /api/jobs/{id}/files/{fileId} serves the saved file (status ${code})"
   fi
   rm -f "${smoke_tmp}/served"
+
+  if ((${#patterns[@]} > 0)); then
+    local probe
+    probe="$(docker exec "$smoke_name" ffprobe -hide_banner -loglevel error -show_format -show_streams \
+      -show_chapters -print_format json "file:/media/${folder}/${saved}" || true)"
+    if smoke_media_ok "$probe" "${patterns[@]}"; then
+      smoke_ok "${label}: ffprobe finds ${patterns[*]}"
+    else
+      smoke_fail "${label}: ffprobe finds ${patterns[*]}"
+    fi
+  fi
 }
 
 smoke_main() {
@@ -274,12 +300,28 @@ smoke_main() {
   done
 
   if ((SMOKE_FULL)); then
-    smoke_download "Wikimedia Commons" \
-      "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv" \
-      '{"videoContainer": "webm"}' video
-    smoke_download "YouTube" \
-      "https://www.youtube.com/watch?v=almHxrDJeuE" \
-      '{"audioOnly": true}' audio
+    local commons="https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv"
+    local youtube="https://www.youtube.com/watch?v=almHxrDJeuE"
+    smoke_download "Wikimedia Commons webm" "$commons" '{"videoContainer": "webm"}' video \
+      '"format_name": "matroska,webm"'
+    # Sintel (Blender, CC BY) has English subtitles; Commons serves Theora,
+    # which mp4 can't hold.
+    smoke_download "YouTube mp4 with subtitles" "https://www.youtube.com/watch?v=eRsGyueVLvQ" \
+      '{"videoContainer": "mp4", "videoQuality": "480", "subtitles": true, "subtitleLangs": "en"}' video \
+      '"format_name": "mov,mp4' '"codec_name": "h264"' '"codec_name": "mov_text"'
+    smoke_download "YouTube mp3 with thumbnail" "$youtube" '{"audioOnly": true}' audio \
+      '"codec_name": "mp3"' '"codec_name": "(png|mjpeg)"'
+    smoke_download "YouTube m4a" "$youtube" '{"audioOnly": true, "audioFormat": "m4a"}' audio \
+      '"codec_name": "aac"'
+    smoke_download "YouTube opus" "$youtube" '{"audioOnly": true, "audioFormat": "opus"}' audio \
+      '"codec_name": "opus"'
+    smoke_download "YouTube mkv" "$youtube" '{"videoContainer": "mkv", "videoQuality": "480"}' video \
+      '"format_name": "matroska,webm"' '"codec_type": "video"' '"codec_type": "audio"'
+    # Big Buck Bunny (Blender, CC BY): cutting its SponsorBlock outro (494.6 s
+    # to 618.7 s) takes its audio from about 635 s to about 511 s.
+    smoke_download "YouTube SponsorBlock cut" "https://www.youtube.com/watch?v=aqz-KE-bpKQ" \
+      '{"audioOnly": true, "audioFormat": "best", "sponsorblockMode": "cut", "sponsorblockCategories": ["outro"]}' audio \
+      '"duration": "5[0-4][0-9]\.'
   fi
 
   if ((smoke_failures > 0)); then
