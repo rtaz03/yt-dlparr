@@ -24,10 +24,14 @@ services:
       # Host is refused, which blocks DNS rebinding. "*" accepts every host and
       # turns that protection off.
       YTDLPARR_ALLOWED_HOSTS: localhost,nas.example.lan
-      # Optional. Send yt-dlp's traffic through a proxy (it may hold a password,
-      # so it is never logged), and cap each download's speed in bytes per second.
-      # YTDLPARR_PROXY: socks5://user:password@proxy.example.lan:1080
+      # Optional. Cap each download's speed in bytes per second.
       # YTDLPARR_LIMIT_RATE: 5M
+    # Optional. A proxy for yt-dlp's traffic may hold a password, so keep it out
+    # of this file: put YTDLPARR_PROXY=socks5://user:password@proxy.example.lan:1080
+    # in proxy.env beside it, chmod 600 proxy.env, and uncomment these lines.
+    # env_file:
+    #   - path: proxy.env
+    #     required: true
     volumes:
       # Required with read_only: the image declares no VOLUME, and the job
       # store, staging folders and yt-dlp and Deno caches live here.

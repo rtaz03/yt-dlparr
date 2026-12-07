@@ -174,8 +174,13 @@ func TestNetworkComesFromConfig(t *testing.T) {
 	assert.Equal(t, ytdlp.Network{
 		SocketTimeout: 20 * time.Second, Retries: 10, ExtractorRetries: 3, FileAccessRetries: 3,
 		RetrySleepStart: time.Second, RetrySleepMax: 30 * time.Second, ConcurrentFragments: 1,
-		LimitRate: "5M", Proxy: "socks5://user:pw@proxy.lan:1080",
+		LimitRate: "5M", Proxied: true,
 	}, network(cfg), "the defaults match internal/ytdlp/integration/argv_recorder_test.go and scripts/record-fixtures.sh")
+
+	r := runner("/bin/yt-dlp", []string{"PATH=/bin"}, cfg, nil)
+	assert.Equal(t, "socks5://user:pw@proxy.lan:1080", r.Proxy, "the proxy reaches the runner, which passes it in the environment")
+	assert.Equal(t, []string{"PATH=/bin"}, r.Env)
+	assert.Equal(t, cfg.Timings.KillGrace, r.KillGrace)
 }
 
 func TestStartupNeverLogsTheProxy(t *testing.T) {

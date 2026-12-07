@@ -377,6 +377,13 @@
   request:
     url: https://www.youtube.com/@example
 
+- name: url with a user name and password
+  valid: false
+  schema: false
+  field: url
+  request:
+    url: https://alice:hunter2@cdn.example/v.mp4
+
 - name: url without a host
   valid: false
   schema: false

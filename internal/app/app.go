@@ -147,7 +147,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	staging := filepath.Join(cfg.DataDir, "staging")
 	t := cfg.Timings
 	manager, err := jobs.New(ctx, jobs.Deps{
-		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv), KillGrace: t.KillGrace, Log: e.Log},
+		Runner:            runner(tools.YtDlp, childEnv(e.Getenv), cfg, e.Log),
 		Stager:            files.Staging{Root: staging},
 		Publisher:         files.Publisher{DataDir: cfg.DataDir},
 		Store:             store,
@@ -286,8 +286,12 @@ func network(cfg config.Config) ytdlp.Network {
 		RetrySleepMax:       t.RetrySleepMax,
 		ConcurrentFragments: t.ConcurrentFragments,
 		LimitRate:           cfg.LimitRate,
-		Proxy:               cfg.Proxy.Reveal(),
+		Proxied:             cfg.Proxy.Reveal() != "",
 	}
+}
+
+func runner(binary string, env []string, cfg config.Config, log *slog.Logger) ytdlp.Runner {
+	return ytdlp.Runner{Binary: binary, Env: env, Proxy: cfg.Proxy.Reveal(), KillGrace: cfg.Timings.KillGrace, Log: log}
 }
 
 func unless(ok bool, err error) error {

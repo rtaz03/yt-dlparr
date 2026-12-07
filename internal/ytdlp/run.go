@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -13,12 +14,16 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	ringLines      = 200
 	errorTailLines = 5
+	maxErrorLines  = 5
+	maxErrorBytes  = 2048
 	maxLineBytes   = 64 * 1024
+	redacted       = "<redacted>"
 
 	cookieWarningPrefix = "WARNING: skipping cookie file entry"
 
@@ -42,6 +47,7 @@ var (
 type Runner struct {
 	Binary    string
 	Env       []string
+	Proxy     string
 	KillGrace time.Duration
 	Log       *slog.Logger
 }
@@ -62,7 +68,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		return Result{ExitCode: -1, Err: err}
 	}
 	grace := r.KillGrace
-	hide := redactor(proxyOf(argv))
+	hide := redactor(r.Proxy)
 
 	outR, outW, err := os.Pipe()
 	if err != nil {
@@ -76,7 +82,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	defer closeAll(outR, errR)
 
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), r.Binary, argv...) //nolint:gosec // argv comes from BuildArgv's allowlist.
-	cmd.Env = r.Env
+	cmd.Env = append(slices.Clone(r.Env), proxyEnv(r.Proxy)...)
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
@@ -90,7 +96,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	}
 	pgid := cmd.Process.Pid
 	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, RedactArgv(argv)))...)
+		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, argv))...)
 	}
 
 	lines := make(chan string, 64)
@@ -136,7 +142,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 
 	var (
 		res   Result
-		ring  = newRing(ringLines)
+		ring  = newRing()
 		exitC = exited
 		drain <-chan time.Time
 		timer *time.Timer
@@ -209,11 +215,38 @@ func withJob(ctx context.Context, attrs ...any) []any {
 	return attrs
 }
 
+var proxyEnvKeys = []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"}
+
+func proxyEnv(proxy string) []string {
+	if proxy == "" {
+		return nil
+	}
+	env := make([]string, 0, len(proxyEnvKeys))
+	for _, k := range proxyEnvKeys {
+		env = append(env, k+"="+proxy)
+	}
+	return env
+}
+
 func redactor(secret string) func(string) string {
 	if secret == "" {
 		return func(s string) string { return s }
 	}
-	return func(s string) string { return strings.ReplaceAll(s, secret, redacted) }
+	secrets := []string{secret}
+	if u, err := url.Parse(secret); err == nil && u.User != nil {
+		if pw, ok := u.User.Password(); ok && pw != "" {
+			secrets = append(secrets, pw)
+		}
+		if _, raw, ok := strings.Cut(u.User.String(), ":"); ok && raw != "" {
+			secrets = append(secrets, raw)
+		}
+	}
+	pairs := make([]string, 0, 2*len(secrets))
+	for _, s := range secrets {
+		pairs = append(pairs, s, redacted)
+	}
+	replacer := strings.NewReplacer(pairs...)
+	return replacer.Replace
 }
 
 func readLines(f *os.File, out chan<- string) {
@@ -258,7 +291,7 @@ type ring struct {
 	full  bool
 }
 
-func newRing(n int) *ring { return &ring{lines: make([]string, n)} }
+func newRing() *ring { return &ring{lines: make([]string, ringLines)} }
 
 func (r *ring) push(line string) {
 	if strings.TrimSpace(line) == "" {
@@ -279,15 +312,32 @@ func (r *ring) ordered() []string {
 }
 
 func (r *ring) errorText() string {
-	all := r.ordered()
-	var errs []string
-	for _, l := range all {
-		if strings.HasPrefix(l, "ERROR:") {
+	var all, errs []string
+	for _, l := range r.ordered() {
+		l = clean(l, maxLineBytes)
+		if l == "" {
+			continue
+		}
+		all = append(all, l)
+		if strings.HasPrefix(l, "ERROR:") && len(errs) < maxErrorLines {
 			errs = append(errs, l)
 		}
 	}
-	if len(errs) > 0 {
-		return strings.Join(errs, "\n")
+	if len(errs) == 0 {
+		errs = all[max(0, len(all)-errorTailLines):]
 	}
-	return strings.Join(all[max(0, len(all)-errorTailLines):], "\n")
+	return capBytes(strings.Join(errs, "\n"), maxErrorBytes)
+}
+
+const ellipsis = "…"
+
+func capBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n - len(ellipsis)
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(s[:cut]) + ellipsis
 }

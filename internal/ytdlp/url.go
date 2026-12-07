@@ -15,6 +15,7 @@ const (
 	errURLTooLong  UserError = "The URL is too long (at most 2048 bytes)."
 	errURLControl  UserError = "The URL contains invalid characters."
 	errURLNotHTTPS UserError = "Enter a full http:// or https:// URL."
+	errURLUserInfo UserError = "Remove the user name and password from the URL."
 )
 
 var youtubeHosts = map[string]bool{
@@ -40,6 +41,9 @@ func ValidateURL(raw string) (string, error) {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.Host == "" || u.Hostname() == "" {
 		return "", errURLNotHTTPS
+	}
+	if u.User != nil {
+		return "", errURLUserInfo
 	}
 	if isPlaylistOrChannel(u) {
 		return "", ErrPlaylist

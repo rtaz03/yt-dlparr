@@ -252,16 +252,21 @@ func TestRunRedactsTheProxy(t *testing.T) {
 		t.Skip("no /bin/sh")
 	}
 	const sentinel = "SENTINEL-proxy-pw-3d9a"
-	proxy := "http://user:" + sentinel + "@proxy.lan:3128"
-	script := `p="${0#--proxy=}"; echo "connecting through $p"; echo "ERROR: Unable to connect to proxy $p" >&2; exit 1`
+	proxy := "http://user:" + sentinel + "%40x@proxy.lan:3128"
+	script := `echo "connecting through $http_proxy"; echo "password ${HTTPS_PROXY#*:*:}" | sed 's/%40/@/'; ` +
+		`[ "$all_proxy" = "$ALL_PROXY" ] && [ "$https_proxy" = "$http_proxy" ] && echo "ERROR: Unable to connect to proxy $https_proxy" >&2; exit 1`
 	var logs bytes.Buffer
-	r := ytdlp.Runner{Binary: sh, KillGrace: killGrace, Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
-	res := r.Run(t.Context(), []string{"-c", script, "--proxy=" + proxy, "--", "https://example.com/v"}, nil)
+	r := ytdlp.Runner{
+		Binary: sh, Env: []string{"PATH=/usr/bin:/bin"}, Proxy: proxy, KillGrace: killGrace,
+		Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	argv := []string{"-c", script, "--", "https://example.com/v"}
+	res := r.Run(t.Context(), argv, nil)
 
 	assert.Equal(t, "ERROR: Unable to connect to proxy <redacted>", res.ErrorText)
-	assert.Contains(t, logs.String(), "--proxy=<redacted>")
 	assert.Contains(t, logs.String(), "connecting through <redacted>")
 	assert.NotContains(t, logs.String(), sentinel)
+	assert.NotContains(t, strings.Join(argv, " "), sentinel, "the proxy never reaches the argv")
 }
 
 func TestRunLogsTheArgvAtDebug(t *testing.T) {

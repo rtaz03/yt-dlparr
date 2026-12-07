@@ -26,13 +26,8 @@ type Network struct {
 	RetrySleepMax       time.Duration
 	ConcurrentFragments int
 	LimitRate           string
-	Proxy               string
+	Proxied             bool
 }
-
-const (
-	proxyFlag = "--proxy="
-	redacted  = "<redacted>"
-)
 
 var retrySleepKinds = []string{"http", "fragment", "extractor"}
 
@@ -91,37 +86,14 @@ func networkFlags(n Network) []string {
 	if n.LimitRate != "" {
 		a = append(a, "--limit-rate="+n.LimitRate)
 	}
-	if n.Proxy != "" {
-		a = append(a, proxyFlag+n.Proxy)
+	if n.Proxied {
+		a = append(a, "--downloader=native")
 	}
 	return a
 }
 
 func seconds(d time.Duration) string {
 	return strconv.FormatFloat(d.Seconds(), 'f', -1, 64)
-}
-
-func RedactArgv(argv []string) []string {
-	out := make([]string, len(argv))
-	for i, a := range argv {
-		if strings.HasPrefix(a, proxyFlag) {
-			a = proxyFlag + redacted
-		}
-		out[i] = a
-	}
-	return out
-}
-
-func proxyOf(argv []string) string {
-	for _, a := range argv {
-		if a == "--" {
-			break
-		}
-		if p, ok := strings.CutPrefix(a, proxyFlag); ok {
-			return p
-		}
-	}
-	return ""
 }
 
 func optionFlags(o Options) []string {

@@ -18,6 +18,9 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 ### Security
 
 - Every response carries a strict Content-Security-Policy (no inline scripts or styles, no `eval`), plus `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and a `Permissions-Policy` that turns off features the app never uses. HSTS is left to your reverse proxy.
+- `YTDLPARR_PROXY` reaches yt-dlp in its environment instead of its command line, where any user on the host could read it. With a proxy set, downloads use yt-dlp's own downloader, so FFmpeg no longer fetches around a SOCKS proxy; live HLS streams still do.
+- A URL with a user name or password is refused, since every client sees every job's URL.
+- yt-dlp's error text in a job is cleaned of control and bidi characters and cut to 2 KiB.
 - API responses carry `Cache-Control: no-store`, so job URLs and titles stay out of browser and proxy caches.
 - File downloads are capped at 64 at once (503 beyond that), and a download whose reader stops for a minute is dropped. Request headers are capped at 64 KiB.
 

@@ -226,7 +226,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_PROXY", usage: "passed to yt-dlp as --proxy, such as socks5://host:1080; never logged; empty uses none",
+		env: "YTDLPARR_PROXY", usage: "proxy for yt-dlp's traffic, passed in its environment, such as socks5://host:1080; never logged; empty uses none",
 		apply: func(c *Config, v string) (err error) {
 			c.Proxy, err = parseProxy(v)
 			return err

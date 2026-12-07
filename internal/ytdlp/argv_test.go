@@ -120,9 +120,9 @@ func TestArgvNetwork(t *testing.T) {
 			name: "rate limit and proxy",
 			net: func(n *Network) {
 				n.LimitRate = "5M"
-				n.Proxy = "socks5://user:pw@proxy.lan:1080"
+				n.Proxied = true
 			},
-			want: append(slices.Clone(defaultNetworkFlags), "--limit-rate=5M", "--proxy=socks5://user:pw@proxy.lan:1080"),
+			want: append(slices.Clone(defaultNetworkFlags), "--limit-rate=5M", "--downloader=native"),
 		},
 	}
 	for _, tc := range cases {
@@ -135,17 +135,6 @@ func TestArgvNetwork(t *testing.T) {
 			assertArgv(t, got, joinArgv(head, tc.want, tail))
 		})
 	}
-}
-
-func TestRedactArgv(t *testing.T) {
-	c := testArgvConfig()
-	c.Network.Proxy = "http://user:SENTINEL-pw@proxy.lan:3128"
-	argv := BuildArgv(c, Options{AudioOnly: true}, testURL)
-	got := RedactArgv(argv)
-	assert.Contains(t, got, "--proxy=<redacted>")
-	assert.NotContains(t, strings.Join(got, " "), "SENTINEL-pw")
-	assert.Contains(t, strings.Join(argv, " "), "SENTINEL-pw", "the argv itself is unchanged")
-	assert.Len(t, got, len(argv))
 }
 
 func TestArgvOptions(t *testing.T) {
@@ -392,7 +381,7 @@ func TestArgvInjection(t *testing.T) {
 var forbiddenFlags = []string{
 	"--exec", "--batch-file", "--load-info-json", "--netrc-cmd", "--cookies-from-browser",
 	"--config-locations", "--ppa", "--postprocessor-args", "--downloader-args", "--use-postprocessor",
-	"-a", "--write-subs",
+	"-a", "--write-subs", "--proxy", "--enable-file-urls", "--no-check-certificates", "--legacy-server-connect",
 }
 
 func assertNoForbidden(t *testing.T, argv []string) {
@@ -413,6 +402,7 @@ func TestArgvNeverForbidden(t *testing.T) {
 	c.RestrictFilenames = true
 	c.MaxFilesize = "1G"
 	c.CookiesFile = "/data/cookies/JOB.txt"
+	c.Network.Proxied = true
 	for _, audioOnly := range bools {
 		for _, q := range videoQualities {
 			for _, vc := range videoContainers {

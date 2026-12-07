@@ -47,6 +47,9 @@ func TestURLValidate(t *testing.T) {
 		{name: "DEL inside", raw: "https://example.com/a\x7fb", bad: true},
 		{name: "C1 control inside", raw: "https://example.com/a\u0085b", bad: true},
 		{name: "invalid UTF-8", raw: "https://example.com/a\xffb", bad: true},
+		{name: "user and password", raw: "https://alice:" + "secret@cdn.example/v.mp4", bad: true},
+		{name: "user only", raw: "https://alice@cdn.example/v.mp4", bad: true},
+		{name: "empty userinfo", raw: "https://@cdn.example/v.mp4", bad: true},
 
 		{name: "playlist page", raw: "https://www.youtube.com/playlist?list=PL123", playlist: true},
 		{name: "playlist page mobile", raw: "https://m.youtube.com/playlist?list=PL123", playlist: true},
@@ -84,4 +87,9 @@ func TestURLValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestURLWithCredentialsSaysWhy(t *testing.T) {
+	_, err := ValidateURL("https://alice:hunter2@cdn.example/v.mp4")
+	require.EqualError(t, err, "Remove the user name and password from the URL.")
 }
