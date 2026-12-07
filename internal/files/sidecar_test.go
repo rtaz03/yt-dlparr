@@ -79,11 +79,11 @@ func TestPublishSidecarTakesTheMainFilesSuffix(t *testing.T) {
 		{"link", func(string) files.Publisher { return files.Publisher{} }},
 		{"exdev", func(sidecar string) files.Publisher {
 			l := &linkFunc{staged: sidecar, fromStaged: syscall.EXDEV}
-			return files.Publisher{Link: l.link}
+			return files.Publisher{Link: l.link, RootLink: l.rootLink}
 		}},
 		{"refused", func(sidecar string) files.Publisher {
 			l := &linkFunc{staged: sidecar, fromStaged: syscall.EPERM, fromTemp: syscall.EPERM}
-			return files.Publisher{Link: l.link}
+			return files.Publisher{Link: l.link, RootLink: l.rootLink}
 		}},
 	}
 	for _, m := range modes {
@@ -128,6 +128,7 @@ func TestPublishSidecarSkipsAnExistingFile(t *testing.T) {
 			p := files.Publisher{}
 			if l := mk(sidecar); l != nil {
 				p.Link = l.link
+				p.RootLink = l.rootLink
 			}
 			_, err := p.PublishSidecar(t.Context(), sidecar, f.staging, f.save, mainRel)
 			require.ErrorIs(t, err, files.ErrSidecarExists)

@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +35,7 @@ const defaultCopyChunk = 8 << 20
 type Publisher struct {
 	DataDir   string
 	Link      func(oldname, newname string) error
+	RootLink  func(root *os.Root, oldname, newname string) error
 	SyncDir   func(dir string) error
 	CopyChunk int64
 }
@@ -71,6 +73,9 @@ func (p Publisher) publish(ctx context.Context, staged, stagingDir, saveDir stri
 	if p.Link == nil {
 		p.Link = os.Link
 	}
+	if p.RootLink == nil {
+		p.RootLink = (*os.Root).Link
+	}
 	if p.SyncDir == nil {
 		p.SyncDir = syncDir
 	}
@@ -104,38 +109,91 @@ func (p Publisher) publish(ctx context.Context, staged, stagingDir, saveDir stri
 	}
 	defer func() { _ = in.Close() }()
 
-	subdir := filepath.Dir(rel)
-	destDir, err := p.makeDestDir(saveDir, subdir)
+	if InCookies(p.DataDir, saveDir) {
+		return "", fmt.Errorf("publish: %w: %s", ErrCookiesFolder, saveDir)
+	}
+	saveReal, err := Contained(saveDir, saveDir)
 	if err != nil {
+		return "", fmt.Errorf("publish: %w", err)
+	}
+	root, err := os.OpenRoot(saveReal)
+	if err != nil {
+		return "", fmt.Errorf("publish: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	d := dest{root: root, real: saveReal, subdir: filepath.Dir(rel)}
+	if err := p.makeDestDir(d); err != nil {
 		return "", fmt.Errorf("publish: %w", err)
 	}
 	if err := os.Chmod(src, 0o644); err != nil { //nolint:gosec // published files are 0644 by design
 		return "", fmt.Errorf("publish: %w", err)
 	}
+	if err := unchanged(src, opened); err != nil {
+		return "", fmt.Errorf("publish: %s: %w", staged, err)
+	}
 
+	final, err := p.viaLink(src, opened, d, nm)
+	if errors.Is(err, errLinkUnavailable) {
+		final, err = p.viaTemp(ctx, in, opened.Size(), progress, src, d, nm)
+	}
+	if err != nil {
+		return "", fmt.Errorf("publish: %w", err)
+	}
+	return filepath.Join(d.subdir, final), nil
+}
+
+var errLinkUnavailable = errors.New("hard links unavailable")
+
+type dest struct {
+	root   *os.Root
+	real   string
+	subdir string
+}
+
+func (d dest) path(name string) string {
+	return filepath.Join(d.subdir, name)
+}
+
+func (d dest) tempName(name string) string {
+	return "." + truncate(name, maxTempPrefix) + "." + rand.Text() + tempSuffix
+}
+
+func (p Publisher) viaLink(src string, opened os.FileInfo, d dest, nm naming) (string, error) {
+	tmp := d.tempName(nm.name)
+	err := p.Link(src, filepath.Join(d.real, tmp))
+	switch {
+	case err == nil:
+	case errors.Is(err, syscall.EXDEV) || linkRefused(err):
+		return "", errLinkUnavailable
+	default:
+		return "", err
+	}
+	defer func() { _ = d.root.Remove(tmp) }()
+	linked, err := d.root.Lstat(tmp)
+	if err != nil {
+		return "", err
+	}
+	if !linked.Mode().IsRegular() || !os.SameFile(linked, opened) {
+		return "", errSwapped
+	}
 	for n := 1; n <= nm.limit; n++ {
-		if err := unchanged(src, opened); err != nil {
-			return "", fmt.Errorf("publish: %s: %w", staged, err)
-		}
 		final := nm.at(n)
-		err := p.Link(src, filepath.Join(destDir, final))
+		err := p.RootLink(d.root, tmp, d.path(final))
 		switch {
 		case err == nil:
-			p.finish(src, destDir)
-			return filepath.Join(subdir, final), nil
+			_ = d.root.Remove(tmp)
+			p.finish(src, d)
+			return final, nil
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := p.viaTemp(ctx, in, opened.Size(), progress, src, destDir, nm)
-			if err != nil {
-				return "", fmt.Errorf("publish: %w", err)
-			}
-			return filepath.Join(subdir, final), nil
+			return "", errLinkUnavailable
 		default:
-			return "", fmt.Errorf("publish: %w", err)
+			return "", err
 		}
 	}
-	return "", fmt.Errorf("publish: %s: %w", rel, nm.full)
+	return "", nm.full
 }
 
 func openRegular(root, rel string) (*os.File, os.FileInfo, error) {
@@ -174,23 +232,23 @@ func unchanged(path string, opened os.FileInfo) error {
 	return nil
 }
 
-func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src, destDir string, nm naming) (string, error) {
-	tmp, err := copyToTemp(ctx, in, destDir, nm.name, chunked{size: p.CopyChunk, total: size, progress: progress})
+func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src string, d dest, nm naming) (string, error) {
+	tmp, err := copyToTemp(ctx, in, d, nm.name, chunked{size: p.CopyChunk, total: size, progress: progress})
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = os.Remove(tmp) }()
+	defer func() { _ = d.root.Remove(tmp) }()
 
 	refused := false
 	for n := 1; n <= nm.limit; n++ {
 		final := nm.at(n)
-		dest := filepath.Join(destDir, final)
+		dest := d.path(final)
 		if !refused {
-			err := p.Link(tmp, dest)
+			err := p.RootLink(d.root, tmp, dest)
 			switch {
 			case err == nil:
-				_ = os.Remove(tmp)
-				p.finish(src, destDir)
+				_ = d.root.Remove(tmp)
+				p.finish(src, d)
 				return final, nil
 			case errors.Is(err, syscall.EEXIST):
 				continue
@@ -200,7 +258,7 @@ func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progre
 				return "", err
 			}
 		}
-		reserved, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // dest is contained in the save folder
+		reserved, err := d.root.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -208,14 +266,14 @@ func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progre
 			return "", err
 		}
 		if err := reserved.Close(); err != nil {
-			_ = os.Remove(dest)
+			_ = d.root.Remove(dest)
 			return "", err
 		}
-		if err := os.Rename(tmp, dest); err != nil {
-			_ = os.Remove(dest)
+		if err := d.root.Rename(tmp, dest); err != nil {
+			_ = d.root.Remove(dest)
 			return "", err
 		}
-		p.finish(src, destDir)
+		p.finish(src, d)
 		return final, nil
 	}
 	return "", nm.full
@@ -233,14 +291,15 @@ func (c chunked) report(copied int64) {
 	}
 }
 
-func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk chunked) (path string, err error) {
-	out, err := os.CreateTemp(destDir, "."+truncate(name, maxTempPrefix)+".*"+tempSuffix)
+func copyToTemp(ctx context.Context, in io.Reader, d dest, name string, chunk chunked) (_ string, err error) {
+	path := d.path(d.tempName(name))
+	out, err := d.root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", err
 	}
 	defer func() {
 		if err != nil {
-			_ = os.Remove(out.Name())
+			_ = d.root.Remove(path)
 		}
 	}()
 	if err = copyChunks(ctx, out, in, chunk); err != nil {
@@ -254,10 +313,10 @@ func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk c
 	if err = out.Close(); err != nil {
 		return "", err
 	}
-	if err = os.Chmod(out.Name(), 0o644); err != nil { //nolint:gosec // published files are 0644 by design
+	if err = d.root.Chmod(path, 0o644); err != nil {
 		return "", err
 	}
-	return out.Name(), nil
+	return path, nil
 }
 
 func copyChunks(ctx context.Context, out io.Writer, in io.Reader, chunk chunked) error {
@@ -281,8 +340,8 @@ func copyChunks(ctx context.Context, out io.Writer, in io.Reader, chunk chunked)
 	}
 }
 
-func (p Publisher) finish(src, destDir string) {
-	_ = p.SyncDir(destDir)
+func (p Publisher) finish(src string, d dest) {
+	_ = p.SyncDir(filepath.Join(d.real, d.subdir))
 	_ = os.Remove(src)
 }
 
@@ -295,52 +354,41 @@ func syncDir(dir string) error {
 	return errors.Join(serr, d.Close())
 }
 
-func (p Publisher) makeDestDir(saveDir, subdir string) (string, error) {
-	if InCookies(p.DataDir, saveDir) {
-		return "", fmt.Errorf("%w: %s", ErrCookiesFolder, saveDir)
-	}
-	cur := saveDir
-	if subdir != "." {
-		for part := range strings.SplitSeq(subdir, string(filepath.Separator)) {
+func (p Publisher) makeDestDir(d dest) error {
+	cur := "."
+	if d.subdir != "." {
+		for part := range strings.SplitSeq(d.subdir, string(filepath.Separator)) {
 			cur = filepath.Join(cur, part)
-			resolved, err := Contained(saveDir, cur)
-			if err != nil {
-				return "", err
+			if InCookies(p.DataDir, filepath.Join(d.real, cur)) {
+				return fmt.Errorf("%w: %s", ErrCookiesFolder, cur)
 			}
-			if InCookies(p.DataDir, resolved) {
-				return "", fmt.Errorf("%w: %s", ErrCookiesFolder, cur)
-			}
-			err = os.Mkdir(resolved, 0o755) //nolint:gosec // save folders are shared with media servers, 0755 by design
+			err := d.root.Mkdir(cur, 0o755)
 			switch {
 			case err == nil:
-				if err := os.Chmod(resolved, 0o755); err != nil { //nolint:gosec // folders are 0755 by design
-					return "", err
+				if err := d.root.Chmod(cur, 0o755); err != nil {
+					return err
 				}
 			case errors.Is(err, os.ErrExist):
-				info, err := os.Stat(resolved)
-				if err != nil {
-					return "", err
-				}
-				if !info.IsDir() {
-					return "", fmt.Errorf("%s %w", cur, errNotFolder)
-				}
 			default:
-				return "", err
+				return err
+			}
+			if err := isFolder(d.root, cur); err != nil {
+				return err
 			}
 		}
 	}
-	resolved, err := Contained(saveDir, cur)
+	return isFolder(d.root, cur)
+}
+
+func isFolder(root *os.Root, name string) error {
+	info, err := root.Stat(name)
 	if err != nil {
-		return "", err
-	}
-	info, err := os.Stat(resolved)
-	if err != nil {
-		return "", err
+		return err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s %w", cur, errNotFolder)
+		return fmt.Errorf("%s %w", name, errNotFolder)
 	}
-	return resolved, nil
+	return nil
 }
 
 func linkRefused(err error) bool {

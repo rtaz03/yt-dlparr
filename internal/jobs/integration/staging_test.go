@@ -41,6 +41,16 @@ func (r *linkRecorder) link(oldname, newname string) error {
 	return err
 }
 
+func (r *linkRecorder) rootLink(root *os.Root, oldname, newname string) error {
+	from := filepath.Join(root.Name(), oldname)
+	info, _ := os.Stat(from)
+	err := root.Link(oldname, newname)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, linkCall{from: from, staged: info, err: err})
+	return err
+}
+
 func (r *linkRecorder) fromStaging(p string) bool {
 	return strings.HasPrefix(p, r.staging+string(filepath.Separator))
 }
@@ -60,7 +70,7 @@ func publishThroughStaging(t *testing.T, split bool) (*lifecycle, jobs.Job, []li
 		require.NoError(t, os.MkdirAll(staging, 0o750))
 		rec.staging, err = filepath.EvalSymlinks(staging)
 		require.NoError(t, err)
-		d.Publisher = files.Publisher{Link: rec.link}
+		d.Publisher = files.Publisher{Link: rec.link, RootLink: rec.rootLink}
 	})
 	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
@@ -75,9 +85,11 @@ func publishThroughStaging(t *testing.T, split bool) (*lifecycle, jobs.Job, []li
 func TestStagingOnTheSaveFoldersMountPublishesByLink(t *testing.T) {
 	l, j, calls, rec := publishThroughStaging(t, false)
 
-	require.Len(t, calls, 1, "one link, no copy")
+	require.Len(t, calls, 2, "a link from staging to a temporary name in the save folder, then one inside it; no copy")
 	require.NoError(t, calls[0].err)
+	require.NoError(t, calls[1].err)
 	assert.True(t, rec.fromStaging(calls[0].from), "linked straight from %s", calls[0].from)
+	assert.False(t, rec.fromStaging(calls[1].from))
 	saved, err := os.Stat(filepath.Join(l.audioDir, filepath.FromSlash(*j.Files[0].SavedPath)))
 	require.NoError(t, err)
 	require.NotNil(t, calls[0].staged)
