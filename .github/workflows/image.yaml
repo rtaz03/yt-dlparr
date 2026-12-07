@@ -61,12 +61,13 @@ jobs:
           flavor: ${{ env.META_FLAVOR }}
 
       - name: Check the Dockerfile
-        run: docker buildx build --check .
+        run: docker buildx build --check --file docker/Dockerfile .
 
       - name: Build both platforms
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: docker/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: false
           labels: ${{ steps.meta.outputs.labels }}
@@ -81,6 +82,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: docker/Dockerfile
           platforms: linux/amd64
           load: true
           tags: yt-dlparr:smoke
@@ -102,6 +104,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: docker/Dockerfile
           platforms: linux/arm64
           load: true
           tags: yt-dlparr:smoke-arm64
@@ -174,7 +177,7 @@ jobs:
           flavor: ${{ env.META_FLAVOR }}
 
       - name: Check the Dockerfile
-        run: docker buildx build --check .
+        run: docker buildx build --check --file docker/Dockerfile .
 
       # No tags: the digest is published only after smoke passes.
       - id: build
@@ -182,6 +185,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: docker/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}

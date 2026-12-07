@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke-tests a built image with the hardened flags compose uses: read-only
+# Smoke-tests a built image with the hardened flags docker/compose.yaml uses: read-only
 # root, an exec /tmp, no capabilities, no new privileges, a 15 s stop timeout.
 # A read-only root needs /data mounted (the image declares no VOLUME), so the
 # run mounts a temporary data folder beside the temporary save folders.

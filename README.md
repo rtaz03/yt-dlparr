@@ -20,7 +20,7 @@ You need Docker with Compose. The container runs as user 1000:1000, so the folde
 
 ```sh
 mkdir yt-dlparr && cd yt-dlparr
-curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/docker/compose.yaml
 mkdir -p data media/video media/audio
 sudo chown -R 1000:1000 data media
 docker compose up -d

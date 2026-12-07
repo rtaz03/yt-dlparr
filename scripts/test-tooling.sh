@@ -456,6 +456,10 @@ expect 0 "release-draft --help succeeds" scripts/release-draft.sh --help
 expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
 expect_eq "image --tag without a value exits 2" 2 "$(exit_status scripts/image.sh --tag)"
 expect_eq "image exits 2 on an unknown argument" 2 "$(exit_status scripts/image.sh --nope)"
+expect 0 "the build's allowlist sits beside docker/Dockerfile, where BuildKit reads it" test -f docker/Dockerfile.dockerignore
+expect 1 "no root .dockerignore competes with the allowlist" test -e .dockerignore
+expect_eq "every image build in image.sh names docker/Dockerfile" \
+  "$(grep -c 'docker buildx build' scripts/image.sh)" "$(grep -c -e '--file docker/Dockerfile' scripts/image.sh)"
 
 # the run lock (on folders in $tmp, not the lock this run holds)
 sh -c 'exit 0' &

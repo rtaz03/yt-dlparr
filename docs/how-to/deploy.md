@@ -33,7 +33,7 @@ Download the example next to your `data` folder:
 
 ```sh
 cd /srv/yt-dlparr
-curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/docker/compose.yaml
 ```
 
 Change the save folder mounts to your library, keeping the paths inside the container as they are:

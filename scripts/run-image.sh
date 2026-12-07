@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the local image in the foreground with the hardened flags compose uses:
+# Runs the local image in the foreground with the hardened flags docker/compose.yaml uses:
 # read-only root, an exec /tmp, no capabilities, no new privileges.
 # Folders live in .cache/run-image/; on Linux they must be writable by 1000:1000.
 # Usage: scripts/run-image.sh [image]   (PORT=8080 by default)

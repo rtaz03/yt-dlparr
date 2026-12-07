@@ -3,6 +3,8 @@
 # Usage: scripts/image.sh [--platform <list>] [--tag <name>]
 # Loading a multi-platform image needs Docker's containerd image store; pass
 # --platform linux/<native arch> where it is off.
+# The context is the repo root; BuildKit reads docker/Dockerfile.dockerignore,
+# the allowlist beside the Dockerfile, in place of a root .dockerignore.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -30,12 +32,13 @@ if [[ -n "$(git status --porcelain)" ]]; then
   commit="${commit}-dirty"
 fi
 
-docker buildx build --check .
+docker buildx build --check --file docker/Dockerfile .
 
 docker buildx build \
   --platform "$platforms" \
   --build-arg VERSION="$version" \
   --build-arg COMMIT="$commit" \
   --tag "$tag" \
+  --file docker/Dockerfile \
   --load \
   .

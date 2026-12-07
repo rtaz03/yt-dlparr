@@ -103,11 +103,12 @@ Latest stable at scaffold time, pinned in `go.mod`, `package-lock.json` and the 
 | `api/` | `openapi.yaml`, the HTTP contract; `testdata/requests.yaml`, the shared request examples. |
 | `e2e/`, `web/e2e/` | E2E tests against the built binary: Go tests (when present) and Playwright journeys. In-process lifecycle tests live in `internal/app/integration/`. |
 | `web/` | Vite app (including the IndexedDB history module); `web/embed.go` embeds `web/dist` as package `web`. |
-| `Dockerfile`, `compose.yaml`, `.github/workflows/` | Image, example deployment, `check.yaml` and `image.yaml`. |
+| `docker/` | `Dockerfile`, its allowlist `Dockerfile.dockerignore` (BuildKit reads `<Dockerfile>.dockerignore` beside it; the build context is the repo root) and `compose.yaml`, the example deployment. |
+| `.github/` | `workflows/` (`check.yaml` and `image.yaml`) and `renovate.json`, Renovate's config. |
 | `docs/` | `how-to/deploy.md`, `explanation/job-flow.md`. |
 | `AGENTS.md`, `.agents/` | Agent entry point; `.agents/agents/`, `.agents/skills/`, `.agents/plans/`. |
 | `.claude/` | `CLAUDE.md` containing only `@../AGENTS.md`; `agents` and `skills` are symlinks into `.agents/`. |
-| `scripts/`, `tools/`, `.githooks/`, `justfile`, `renovate.json` | Dev tooling, including `record-fixtures.sh`, `image.sh`, `run-image.sh` and `smoke.sh`; Renovate's config. |
+| `scripts/`, `tools/`, `.githooks/`, `justfile` | Dev tooling, including `record-fixtures.sh`, `image.sh`, `run-image.sh` and `smoke.sh`; `scripts/testdata/` holds the fixtures the tooling tests plant. |
 
 ## Contracts
 
@@ -395,7 +396,7 @@ IndexedDB database `yt-dlparr-history`, store `jobs`, via `idb-keyval`, keyed by
 | Request cookies are validated, written per job to `<dataDir>/cookies/<jobId>.txt` (outside staging) with mode `0600`, deleted when the yt-dlp run ends or the job ends without running, and never stored in the job, returned by any endpoint or event, logged, included in error text, or served (only the recorded file is). | `internal/cookies`, `internal/httpapi`, `internal/jobs` |
 | Writes need `Content-Type: application/json`; `http.CrossOriginProtection` wraps the mux; `Host` checked against `YTDLPARR_ALLOWED_HOSTS` when set (403 otherwise). | `internal/httpapi` |
 | Server timeouts: `ReadHeaderTimeout` 10 s, `ReadTimeout` 30 s, `WriteTimeout` 60 s (cleared for file downloads and SSE), `IdleTimeout` 120 s. Limits ([Operation policy](#operation-policy)): 16 KiB bodies (256 KiB for `POST /api/jobs`), 2048-byte URLs, `ReadHeaderTimeout` 10 s, `WriteTimeout` 60 s (cleared for SSE and file downloads), queue cap, free-space floor, optional max file size, job timeout. | `internal/httpapi`, `internal/jobs` |
-| Container: non-root 1000:1000, no added capabilities, `no-new-privileges` in the compose example. | `Dockerfile`, `compose.yaml` |
+| Container: non-root 1000:1000, no added capabilities, `no-new-privileges` in the compose example. | `docker/Dockerfile`, `docker/compose.yaml` |
 
 **Accepted risks**, each stated in the README:
 
@@ -460,7 +461,7 @@ E2E runs take a free port each, name their server folder (`yt-dlparr-e2e-<port>`
 
 ## Documentation
 
-- `README.md`: pitch, screenshot, security warning (no auth, reverse proxy, cookies, `YTDLPARR_ALLOWED_HOSTS`) on the first screen, quickstart with `compose.yaml`, env var table, legal note (users are responsible for site terms, as with yt-dlp), "Built on" acknowledgements with each project's licence, the GPL notice for the image's components, and the 0BSD licence.
+- `README.md`: pitch, screenshot, security warning (no auth, reverse proxy, cookies, `YTDLPARR_ALLOWED_HOSTS`) on the first screen, quickstart with `docker/compose.yaml`, env var table, legal note (users are responsible for site terms, as with yt-dlp), "Built on" acknowledgements with each project's licence, the GPL notice for the image's components, and the 0BSD licence.
 - The README also documents updating (`docker compose pull`), the licence notices in the image's `/usr/share/licenses/yt-dlparr/`, and the release's source and notices tarballs. A convention test checks that the first column of its settings table matches the env vars `config.Usage` prints, in that order (alphabetical by flag).
 - `docs/how-to/deploy.md`: Docker Compose on a NAS, folder ownership (uid 1000; Synology and Unraid notes), reverse proxy with auth and `YTDLPARR_ALLOWED_HOSTS`, updating by pulling a newer image, backups.
 - `docs/explanation/job-flow.md`: Mermaid `sequenceDiagram` from POST through queue, yt-dlp, publish, SSE and browser download, and a `stateDiagram-v2` of job states and phases.
@@ -481,7 +482,7 @@ Docs follow [Diátaxis](https://diataxis.fr/).
   - Biome (pinned in `tools/package.json` and `web/package.json`): the root `biome.json` formats YAML, JSON and JSONC repo-wide except `web/`; `web/biome.json` is its own root (Biome 2.6.10 runs type-aware rules such as `noFloatingPromises` only in a root config), with the same formatter settings plus the recommended preset, the `react` and `test` domains and `nursery/noFloatingPromises`, generated client excluded from lint. `just lint` runs `biome ci` in both, and `just fmt` formats both; `test-tooling.sh` proves an unawaited promise fails lint. YAML files use the `.yaml` extension only; markdownlint-cli2 (`MD013` off); shellcheck.
 - Hooks in `.githooks/`: pre-commit refuses a staged `api/openapi.yaml` unless the spec and its generated code have no unstaged changes and `scripts/generate.sh --check` passes, runs gitleaks from the tools module, and runs `just lint` and `just test-unit`; commit-msg runs commitlint.
 - Commit scopes: `api`, `jobs`, `ytdlp`, `files`, `config`, `web`, `docker`, `ci`, `docs`, `plans`, `agents`, `tooling`, `deps`.
-- Renovate (`renovate.json`): Go modules, npm, Dockerfile base digests and GitHub Actions (pinned by digest and SHA). yt-dlp and Deno are regex managers on the `github-release-attachments` datasource: one `matchStrings` entry per checksum line, each capturing the shared version plus a `replaceString` covering only its own line, so the version and every checksum update together from the release's checksum files. The checksums come from the new release itself, so they prove the download is intact, not that the release is genuine: yt-dlp and Deno PRs wait 3 days (`minimumReleaseAge`) and need a human review. yt-dlp (Dockerfile and recorder) and Deno get their own PRs; npm and Go minor and patch updates are grouped. A yt-dlp PR also needs `just record-fixtures`. The QEMU binfmt and BuildKit images the workflow uses are pinned by tag and digest, with regex managers.
+- Renovate (`.github/renovate.json`): Go modules, npm, Dockerfile base digests and GitHub Actions (pinned by digest and SHA). yt-dlp and Deno are regex managers on the `github-release-attachments` datasource: one `matchStrings` entry per checksum line, each capturing the shared version plus a `replaceString` covering only its own line, so the version and every checksum update together from the release's checksum files. The checksums come from the new release itself, so they prove the download is intact, not that the release is genuine: yt-dlp and Deno PRs wait 3 days (`minimumReleaseAge`) and need a human review. yt-dlp (Dockerfile and recorder) and Deno get their own PRs; npm and Go minor and patch updates are grouped. A yt-dlp PR also needs `just record-fixtures`. The QEMU binfmt and BuildKit images the workflow uses are pinned by tag and digest, with regex managers.
 
 ## Agents and skills
 

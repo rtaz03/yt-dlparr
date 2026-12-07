@@ -12,7 +12,7 @@ Read `AGENTS.md` and the parts of [the design](../plans/2026-12-06-yt-dlparr-des
 
 ## yt-dlp
 
-- Work at the pinned `YTDLP_VERSION` (from the Dockerfile once it exists, else the plan). Name the version in every answer.
+- Work at the pinned `YTDLP_VERSION` (from `docker/Dockerfile`, else the plan). Name the version in every answer.
 - Verify flag spelling, value syntax and behaviour from the release's `--help`, its README and its source at that tag, not from blog posts.
 - For the design's [Argv](../plans/2026-12-06-yt-dlparr-design.md#argv) verify list, say for each item: confirmed, contradicted (with what actually happens), or not determinable without a real run (with the command that would settle it).
 - Check that a flag is safe for the [Security](../plans/2026-12-06-yt-dlparr-design.md#security) allowlist: it must not run commands, load config or plugins, or read arbitrary files.
