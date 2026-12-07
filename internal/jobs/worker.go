@@ -64,13 +64,13 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	rec := e.rec.Clone()
 	m.release()
 	id, useCookies := rec.ID, rec.Options.UseCookies
-	defer m.removeCookies(id, useCookies)
 
 	var cookiesFile string
 	if useCookies && m.d.Cookies != nil {
 		p, err := m.d.Cookies.Path(id)
 		if err != nil {
 			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+			m.removeCookies(id, useCookies)
 			m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 			return
 		}
@@ -80,6 +80,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		m.removeCookies(id, useCookies)
 		m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 		return
 	}

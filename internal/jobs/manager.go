@@ -369,12 +369,21 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 	}
 	switch e.rec.State {
 	case StateQueued:
+		if e.cancelAsked {
+			job := e.job()
+			m.release()
+			return job, nil
+		}
+		e.cancelAsked = true
 		m.queue = slices.DeleteFunc(m.queue, func(q string) bool { return q == id })
 		m.queueChangedLocked()
-		m.finishLocked(e, StateCancelled, failure{})
-		job, useCookies := e.job(), e.rec.Options.UseCookies
-		m.unlock(ctx)
+		useCookies := e.rec.Options.UseCookies
+		m.release()
 		m.removeCookies(id, useCookies)
+		m.mu.Lock()
+		m.finishLocked(e, StateCancelled, failure{})
+		job := e.job()
+		m.unlock(ctx)
 		return job, nil
 	case StateRunning:
 		m.log.InfoContext(ctx, "job cancel requested", m.jobAttrs(e)...)
