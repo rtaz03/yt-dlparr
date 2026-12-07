@@ -35,4 +35,5 @@ type CookieJar interface {
 
 type Publisher interface {
 	Publish(ctx context.Context, staged, stagingDir, saveDir string, progress func(copied, total int64)) (string, error)
+	PublishSidecar(ctx context.Context, staged, stagingDir, saveDir, mainSaved string) (string, error)
 }

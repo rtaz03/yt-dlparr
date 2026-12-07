@@ -18,7 +18,10 @@ var (
 	errSwapped    = errors.New("was replaced while publishing")
 )
 
-var ErrNoFreeName = errors.New("no free file name up to (999)")
+var (
+	ErrNoFreeName    = errors.New("no free file name up to (999)")
+	ErrSidecarExists = errors.New("a file already has the sidecar's name")
+)
 
 const maxSuffix = 999
 
@@ -35,7 +38,33 @@ type Publisher struct {
 	CopyChunk int64
 }
 
+type naming struct {
+	name  string
+	limit int
+	full  error
+}
+
+func (n naming) at(i int) string {
+	return suffixed(n.name, i)
+}
+
 func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir string, progress func(copied, total int64)) (string, error) {
+	return p.publish(ctx, staged, stagingDir, saveDir, progress, func(rel string) (naming, error) {
+		return naming{name: filepath.Base(rel), limit: maxSuffix, full: ErrNoFreeName}, nil
+	})
+}
+
+func (p Publisher) PublishSidecar(ctx context.Context, staged, stagingDir, saveDir, mainSaved string) (string, error) {
+	return p.publish(ctx, staged, stagingDir, saveDir, nil, func(rel string) (naming, error) {
+		main := filepath.FromSlash(mainSaved)
+		if !filepath.IsLocal(main) || filepath.Dir(main) != filepath.Dir(rel) {
+			return naming{}, fmt.Errorf("%w: %s is not beside %s", ErrNotContained, rel, mainSaved)
+		}
+		return naming{name: besideName(filepath.Base(main), filepath.Ext(rel)), limit: 1, full: ErrSidecarExists}, nil
+	})
+}
+
+func (p Publisher) publish(ctx context.Context, staged, stagingDir, saveDir string, progress func(copied, total int64), names func(rel string) (naming, error)) (string, error) {
 	if p.CopyChunk <= 0 {
 		p.CopyChunk = defaultCopyChunk
 	}
@@ -65,13 +94,17 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 	if err != nil || rel == "." {
 		return "", fmt.Errorf("publish: %w: %s is not a file in staging", ErrNotContained, staged)
 	}
+	nm, err := names(rel)
+	if err != nil {
+		return "", fmt.Errorf("publish: %w", err)
+	}
 	in, opened, err := openRegular(stagingReal, rel)
 	if err != nil {
 		return "", fmt.Errorf("publish: %s: %w", staged, err)
 	}
 	defer func() { _ = in.Close() }()
 
-	subdir, name := filepath.Dir(rel), filepath.Base(rel)
+	subdir := filepath.Dir(rel)
 	destDir, err := p.makeDestDir(saveDir, subdir)
 	if err != nil {
 		return "", fmt.Errorf("publish: %w", err)
@@ -80,11 +113,11 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 		return "", fmt.Errorf("publish: %w", err)
 	}
 
-	for n := 1; n <= maxSuffix; n++ {
+	for n := 1; n <= nm.limit; n++ {
 		if err := unchanged(src, opened); err != nil {
 			return "", fmt.Errorf("publish: %s: %w", staged, err)
 		}
-		final := suffixed(name, n)
+		final := nm.at(n)
 		err := p.Link(src, filepath.Join(destDir, final))
 		switch {
 		case err == nil:
@@ -93,7 +126,7 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := p.viaTemp(ctx, in, opened.Size(), progress, src, destDir, name)
+			final, err := p.viaTemp(ctx, in, opened.Size(), progress, src, destDir, nm)
 			if err != nil {
 				return "", fmt.Errorf("publish: %w", err)
 			}
@@ -102,7 +135,7 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 			return "", fmt.Errorf("publish: %w", err)
 		}
 	}
-	return "", fmt.Errorf("publish: %s: %w", rel, ErrNoFreeName)
+	return "", fmt.Errorf("publish: %s: %w", rel, nm.full)
 }
 
 func openRegular(root, rel string) (*os.File, os.FileInfo, error) {
@@ -141,16 +174,16 @@ func unchanged(path string, opened os.FileInfo) error {
 	return nil
 }
 
-func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src, destDir, name string) (string, error) {
-	tmp, err := copyToTemp(ctx, in, destDir, name, chunked{size: p.CopyChunk, total: size, progress: progress})
+func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src, destDir string, nm naming) (string, error) {
+	tmp, err := copyToTemp(ctx, in, destDir, nm.name, chunked{size: p.CopyChunk, total: size, progress: progress})
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = os.Remove(tmp) }()
 
 	refused := false
-	for n := 1; n <= maxSuffix; n++ {
-		final := suffixed(name, n)
+	for n := 1; n <= nm.limit; n++ {
+		final := nm.at(n)
 		dest := filepath.Join(destDir, final)
 		if !refused {
 			err := p.Link(tmp, dest)
@@ -185,7 +218,7 @@ func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progre
 		p.finish(src, destDir)
 		return final, nil
 	}
-	return "", ErrNoFreeName
+	return "", nm.full
 }
 
 type chunked struct {

@@ -173,6 +173,10 @@ func (p *copyingPublisher) Publish(ctx context.Context, _, _, _ string, _ func(i
 	return "", fmt.Errorf("publish: %w", ctx.Err())
 }
 
+func (p *copyingPublisher) PublishSidecar(context.Context, string, string, string, string) (string, error) {
+	return "", errors.New("copyingPublisher publishes no sidecar")
+}
+
 func TestShutdownStopsACopyAndFailsTheJob(t *testing.T) {
 	pub := &copyingPublisher{entered: make(chan struct{})}
 	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.Publisher = pub })

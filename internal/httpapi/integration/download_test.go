@@ -20,6 +20,7 @@ func TestAudioJobEndsInADownload(t *testing.T) {
 	require.Equal(t, "completed", j.State, "error: %v", j.Error)
 	require.Len(t, j.Files, 1)
 	f := j.Files[0]
+	assert.Equal(t, "main", f.Role)
 	const name = "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3"
 	assert.Equal(t, name, f.Name)
 	require.NotNil(t, f.SavedPath)
@@ -82,4 +83,33 @@ func TestFailedJobCarriesYtDlpsError(t *testing.T) {
 	assert.Contains(t, *j.Error, "ERROR:")
 	assert.Empty(t, j.Files)
 	assert.Nil(t, j.Meta, "the job failed before yt-dlp read the page")
+}
+
+func TestVideoJobServesItsNFOBesideTheVideo(t *testing.T) {
+	for _, save := range []bool{true, false} {
+		t.Run(map[bool]string{true: "saved", false: "browser"}[save], func(t *testing.T) {
+			e := startServer(t)
+			body := `{"url": "https://fixtures.invalid/video", "options": {}}`
+			if !save {
+				body = `{"url": "https://fixtures.invalid/video", "options": {"saveToServer": false}}`
+			}
+			j := e.waitTerminal(t, e.create(t, body).ID)
+			require.Equal(t, "completed", j.State, "error: %v", j.Error)
+			require.Len(t, j.Files, 2)
+			const stem = "Short Test Video 7 At 15 Seconds [almHxrDJeuE]"
+			assert.Equal(t, []string{"main", "nfo"}, []string{j.Files[0].Role, j.Files[1].Role})
+			assert.Equal(t, []string{stem + ".mp4", stem + ".nfo"}, []string{j.Files[0].Name, j.Files[1].Name})
+
+			r := e.do(t, http.MethodGet, "/api/jobs/"+j.ID+"/files/"+j.Files[1].ID, "", nil)
+			require.Equal(t, http.StatusOK, r.status)
+			assert.Contains(t, string(r.body), `<uniqueid type="youtube" default="true">almHxrDJeuE</uniqueid>`)
+			assert.Equal(t, int64(len(r.body)), j.Files[1].Size)
+			assert.Contains(t, r.header.Get("Content-Disposition"), `filename="`+stem+`.nfo"`)
+			if save {
+				saved, err := os.ReadFile(filepath.Join(e.videoDir, stem+".nfo"))
+				require.NoError(t, err)
+				assert.Equal(t, saved, r.body)
+			}
+		})
+	}
 }

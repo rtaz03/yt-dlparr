@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rtaz03/yt-dlparr/internal/cookies"
+	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/jobstore"
 	"github.com/rtaz03/yt-dlparr/internal/testutil"
@@ -156,8 +157,23 @@ func (s *fakeStager) removedIDs() []string {
 }
 
 type fakePublisher struct {
-	err   error
-	calls atomic.Int32
+	err        error
+	sidecarErr error
+	calls      atomic.Int32
+	sidecars   atomic.Int32
+}
+
+func (p *fakePublisher) PublishSidecar(_ context.Context, staged, _, saveDir, mainSaved string) (string, error) {
+	p.sidecars.Add(1)
+	if p.sidecarErr != nil {
+		return "", p.sidecarErr
+	}
+	rel := strings.TrimSuffix(mainSaved, filepath.Ext(mainSaved)) + filepath.Ext(staged)
+	dest := filepath.Join(saveDir, rel)
+	if _, err := os.Lstat(dest); err == nil {
+		return "", files.ErrSidecarExists
+	}
+	return rel, os.Rename(staged, dest)
 }
 
 func (p *fakePublisher) Publish(_ context.Context, staged, _, saveDir string, _ func(int64, int64)) (string, error) {

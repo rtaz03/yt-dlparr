@@ -183,3 +183,89 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		assert.Equal(t, content, string(b))
 	}
 }
+
+func TestVideoNFOsFollowTheFilesSuffix(t *testing.T) {
+	base := t.TempDir()
+	dataDir := filepath.Join(base, "data")
+	videoDir := filepath.Join(base, "video")
+	require.NoError(t, os.MkdirAll(videoDir, 0o750))
+	m, err := jobs.New(t.Context(), jobs.Deps{
+		Runner:         ytdlp.Runner{Binary: filepath.Join(fakeDir, "yt-dlp"), KillGrace: time.Second},
+		Stager:         files.Staging{Root: filepath.Join(dataDir, "staging")},
+		StagingDir:     filepath.Join(dataDir, "staging"),
+		Publisher:      files.Publisher{},
+		Store:          jobstore.NewMemory(),
+		DataDir:        dataDir,
+		VideoDir:       videoDir,
+		VideoTemplate:  audioTemplate,
+		AudioTemplate:  audioTemplate,
+		DenoPath:       filepath.Join(fakeDir, "deno"),
+		MaxConcurrent:  1,
+		ExpiryInterval: time.Minute,
+		CrashAttempts:  3,
+		Now:            (&clock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}).Now,
+		NewID:          sequentialIDs(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
+	ctx := t.Context()
+	const stem = "Short Test Video 7 At 15 Seconds [almHxrDJeuE]"
+	run := func(t *testing.T, o ytdlp.Options) jobs.Job {
+		t.Helper()
+		created, err := m.Create(ctx, "https://fixtures.invalid/video", o, "")
+		require.NoError(t, err)
+		var j jobs.Job
+		require.Eventually(t, func() bool {
+			j, err = m.Get(ctx, created.ID)
+			return err == nil && j.State.Terminal()
+		}, 30*time.Second, 20*time.Millisecond)
+		require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
+		return j
+	}
+	savedNames := func(j jobs.Job) []string {
+		var out []string
+		for _, f := range j.Files {
+			require.NotNil(t, f.SavedPath)
+			out = append(out, string(f.Role)+" "+*f.SavedPath)
+		}
+		return out
+	}
+
+	first := run(t, ytdlp.Options{})
+	assert.Equal(t, []string{"main " + stem + ".mp4", "nfo " + stem + ".nfo"}, savedNames(first))
+	second := run(t, ytdlp.Options{})
+	assert.Equal(t, []string{"main " + stem + " (2).mp4", "nfo " + stem + " (2).nfo"}, savedNames(second))
+
+	nfo, err := os.ReadFile(filepath.Join(videoDir, stem+" (2).nfo")) //nolint:gosec // the path is under t.TempDir
+	require.NoError(t, err)
+	assert.Equal(t, `<?xml version="1.0" encoding="UTF-8"?>
+<movie>
+  <title>Short Test Video 7 At 15 Seconds</title>
+  <plot>Test description.</plot>
+  <premiered>2021-08-31</premiered>
+  <studio>Test Uploader</studio>
+  <uniqueid type="youtube" default="true">almHxrDJeuE</uniqueid>
+</movie>
+`, string(nfo))
+
+	theirs := filepath.Join(videoDir, stem+" (3).nfo")
+	require.NoError(t, os.WriteFile(theirs, []byte("the user's own"), 0o600))
+	third := run(t, ytdlp.Options{})
+	assert.Equal(t, []string{"main " + stem + " (3).mp4"}, savedNames(third))
+	got, err := os.ReadFile(theirs) //nolint:gosec // the path is under t.TempDir
+	require.NoError(t, err)
+	assert.Equal(t, "the user's own", string(got))
+
+	browser := run(t, ytdlp.Options{SaveToServer: new(false), DownloadToBrowser: new(true)})
+	require.Len(t, browser.Files, 2)
+	assert.Equal(t, jobs.FileRoleNFO, browser.Files[1].Role)
+	assert.Equal(t, stem+".nfo", browser.Files[1].StagedPath)
+	p, err := m.FilePath(ctx, browser.ID, browser.Files[1].ID)
+	require.NoError(t, err)
+	staged, err := os.ReadFile(p) //nolint:gosec // the path comes from the manager under test
+	require.NoError(t, err)
+	assert.Equal(t, nfo, staged)
+
+	noMeta := run(t, ytdlp.Options{EmbedMetadata: new(false)})
+	assert.Equal(t, []string{"main " + stem + " (4).mp4"}, savedNames(noMeta))
+}

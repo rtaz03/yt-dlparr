@@ -13,10 +13,12 @@ import (
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
+	"github.com/rtaz03/yt-dlparr/internal/nfo"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 )
 
 const (
+	nfoExt             = ".nfo"
 	stagingPlaceholder = "<staging>"
 	cookiesPlaceholder = "<cookies>"
 )
@@ -83,7 +85,11 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	home := ytdlp.OutputDir(dir, cfg.Template)
 	stall := startStallTimer(m.d.AfterFunc, m.d.StallTimeout, func() { m.stalled(e) })
 	sizes := m.newSizeEstimator(id, dir)
+	var meta *ytdlp.MetaEvent
 	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) {
+		if me, ok := ev.(ytdlp.MetaEvent); ok && meta == nil {
+			meta = &me
+		}
 		stall.observe(ev)
 		sizes.observe(ev)
 		m.onEvent(id, ev)
@@ -125,7 +131,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		return
 	}
 
-	out := m.collect(id, rec, dir, home, res.Files[0])
+	out := m.collect(id, rec, dir, home, res.Files[0], meta)
 	if out.cancelled || !m.settle(id, out) {
 		m.removeStaging(id)
 		m.finish(id, StateCancelled, "", "")
@@ -159,7 +165,7 @@ func (m *Manager) stalled(e *entry) {
 }
 
 type outcome struct {
-	file      File
+	files     []File
 	code      ErrorCode
 	msg       ytdlp.UserError
 	cancelled bool
@@ -170,7 +176,7 @@ func failed(code ErrorCode, msg ytdlp.UserError) outcome {
 	return outcome{code: code, msg: msg}
 }
 
-func (m *Manager) collect(id string, rec Record, dir, home, staged string) outcome {
+func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta *ytdlp.MetaEvent) outcome {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
@@ -189,9 +195,15 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string) outco
 		return failed(ErrorCodeYtdlp, errFileMissing)
 	}
 
+	sidecar := m.writeNFO(id, rec, p, meta)
+
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
-		f := File{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel)}
-		return outcome{file: f, publish: publishNone}
+		fs := []File{{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel), Role: FileRoleMain}}
+		if sidecar.path != "" {
+			nfoRel := filepath.Join(filepath.Dir(rel), filepath.Base(sidecar.path))
+			fs = append(fs, File{Name: filepath.Base(nfoRel), Size: sidecar.size, StagedPath: filepath.ToSlash(nfoRel), Role: FileRoleNFO})
+		}
+		return outcome{files: fs, publish: publishNone}
 	}
 	if !m.enterSaving(id) {
 		return outcome{cancelled: true}
@@ -209,13 +221,63 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string) outco
 		m.log.ErrorContext(m.ctx, "publish", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 		return failed(ErrorCodeStorage, errStorage)
 	}
-	m.removeStaging(id)
-	saved = filepath.ToSlash(saved)
 	mode := publishLink
 	if copied.Load() {
 		mode = publishCopy
 	}
-	return outcome{file: File{Name: filepath.Base(filepath.FromSlash(saved)), Size: info.Size(), SavedPath: &saved}, publish: mode}
+	fs := []File{savedFile(saved, info.Size(), FileRoleMain)}
+	if sidecar.path != "" {
+		if f, ok := m.publishNFO(id, rec, home, sidecar, saved); ok {
+			fs = append(fs, f)
+		}
+	}
+	m.removeStaging(id)
+	return outcome{files: fs, publish: mode}
+}
+
+func savedFile(saved string, size int64, role FileRole) File {
+	slashed := filepath.ToSlash(saved)
+	return File{Name: filepath.Base(saved), Size: size, SavedPath: &slashed, Role: role}
+}
+
+type stagedNFO struct {
+	path string
+	size int64
+}
+
+func (m *Manager) writeNFO(id string, rec Record, mainPath string, meta *ytdlp.MetaEvent) stagedNFO {
+	if meta == nil || rec.Kind != ytdlp.KindVideo || rec.Options.EmbedMetadata == nil || !*rec.Options.EmbedMetadata {
+		return stagedNFO{}
+	}
+	body, err := nfo.Render(nfo.Meta{
+		Title:     meta.Meta.Title,
+		Plot:      meta.Details.Description,
+		Premiered: meta.Details.UploadDate,
+		Studio:    meta.Meta.Uploader,
+		Site:      meta.Details.ExtractorKey,
+		ID:        meta.Details.ID,
+	})
+	if err == nil {
+		var path string
+		if path, err = files.WriteBeside(mainPath, nfoExt, body); err == nil {
+			return stagedNFO{path: path, size: int64(len(body))}
+		}
+	}
+	m.log.WarnContext(m.ctx, "nfo not written", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+	return stagedNFO{}
+}
+
+func (m *Manager) publishNFO(id string, rec Record, home string, sidecar stagedNFO, mainSaved string) (File, bool) {
+	saved, err := m.d.Publisher.PublishSidecar(m.ctx, sidecar.path, home, m.saveDir(rec.Kind), mainSaved)
+	switch {
+	case errors.Is(err, files.ErrSidecarExists):
+		m.log.WarnContext(m.ctx, "nfo skipped", slog.String(logattr.JobID, id), slog.String(logattr.Reason, "exists"))
+		return File{}, false
+	case err != nil:
+		m.log.WarnContext(m.ctx, "nfo not published", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		return File{}, false
+	}
+	return savedFile(saved, sidecar.size, FileRoleNFO), true
 }
 
 func (m *Manager) enterSaving(id string) bool {
@@ -318,9 +380,10 @@ func (m *Manager) settle(id string, out outcome) bool {
 		m.finishLocked(e, StateFailed, out.code, string(out.msg))
 		return true
 	}
-	f := out.file
-	f.ID = m.d.NewID()
-	e.rec.Files = []File{f}
+	for i := range out.files {
+		out.files[i].ID = m.d.NewID()
+	}
+	e.rec.Files = out.files
 	e.publish = out.publish
 	m.finishLocked(e, StateCompleted, "", "")
 	return true

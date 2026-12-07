@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<movie>
+  <title>T</title>
+  <uniqueid type="twitchvod" default="true">v123</uniqueid>
+</movie>
