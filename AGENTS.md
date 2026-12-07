@@ -28,6 +28,7 @@ See the design's [Repository layout](.agents/plans/2026-12-06-yt-dlparr-design.m
 - Tests never run real yt-dlp; they use the fake yt-dlp and recorded fixtures.
 - The yt-dlp argv comes only from the typed allowlist in the design's [Argv](.agents/plans/2026-12-06-yt-dlparr-design.md#argv) section.
 - The Go options type and the web form stay in sync, field for field.
+- The web code never writes HTML or code from strings: no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `dangerouslySetInnerHTML`, `srcdoc`, `new Function` or `eval` in `web/src` (a conventions test).
 - `README.md` is for people running the image and never mentions `AGENTS.md`; it links CONTRIBUTING and the docs (convention test). This file may link the README, CONTRIBUTING or docs.
 - Cookies never appear in jobs, the job map, responses, events, logs, errors, served or published files, or browser job records (see the design's Cookies section).
 - Builds and checks must not depend on per-user git or npm config (global gitignore, `save-exact` and the like). Where a global setting would change the result, override it in the repo and say why in a comment.
