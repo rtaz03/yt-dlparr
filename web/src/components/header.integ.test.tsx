@@ -22,6 +22,21 @@ describe("Header", () => {
     );
   });
 
+  it("links the version line to the third-party notices", () => {
+    render(
+      <Header
+        versions={versions}
+        activeCount={0}
+        panelOpen={false}
+        onTogglePanel={() => {}}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Licences" })).toHaveAttribute(
+      "href",
+      "/third-party-notices.txt",
+    );
+  });
+
   it("shows a development build's version without a v", () => {
     render(
       <Header

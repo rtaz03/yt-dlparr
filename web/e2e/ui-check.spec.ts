@@ -302,12 +302,27 @@ test("form: validation error", async ({ page }) => {
   });
 });
 
-test("keyboard focus shows a visible ring on the Downloads button", async ({
+test("keyboard focus shows a visible ring on the header's link and button", async ({
   page,
 }) => {
   await page.goto("/");
+  const licences = page.getByRole("link", { name: "Licences" });
+  // The link arrives with /api/info; a Tab before it would skip to the button.
+  await expect(licences).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(licences).toBeFocused();
+  await expect(licences).not.toHaveCSS("box-shadow", "none");
   const button = page.getByRole("button", { name: /^Downloads/ });
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
   await expect(button).not.toHaveCSS("box-shadow", "none");
+});
+
+test("phones keep the Licences link and drop only the version text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Licences" })).toBeVisible();
+  await expect(page.getByText(/yt-dlp \d/)).toBeHidden();
 });

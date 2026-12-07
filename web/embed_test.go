@@ -30,3 +30,18 @@ func TestFSServesIndexAfterBuild(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotZero(t, info.Size())
 }
+
+func TestFSCarriesThirdPartyNoticesAfterBuild(t *testing.T) {
+	t.Parallel()
+
+	if _, err := fs.Stat(FS(), "index.html"); errors.Is(err, fs.ErrNotExist) {
+		t.Skip("web/dist/index.html not built; run the web build first")
+	}
+	notices, err := fs.ReadFile(FS(), "third-party-notices.txt")
+	require.NoError(t, err)
+
+	text := string(notices)
+	assert.Contains(t, text, "Name: react\n")
+	assert.Contains(t, text, "Name: @fontsource-variable/geist\n")
+	assert.Contains(t, text, "SIL OPEN FONT LICENSE")
+}

@@ -27,8 +27,9 @@ function versionLabel(version: string): string {
 }
 
 /**
- * The page header: the app name (the page's h1), both versions, and the
- * Downloads button, whose name reads "Downloads 2 active" while jobs are.
+ * The page header: the app name (the page's h1), both versions with a link
+ * to the third-party notices, and the Downloads button, whose name reads
+ * "Downloads 2 active" while jobs are.
  */
 export function Header({
   versions,
@@ -43,9 +44,18 @@ export function Header({
       <div className="flex flex-wrap items-baseline gap-x-2.5">
         <h1 className="text-base font-semibold">yt-dlparr</h1>
         {versions && (
-          // Left out on phones, as in the mockup, so the header stays one row.
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            {versionLabel(versions.app)} · yt-dlp {versions.ytDlp}
+          <span className="text-xs text-muted-foreground">
+            {/* The versions are left out on phones, as in the mockup, so the
+                header stays one row; the Licences link stays at every width. */}
+            <span className="hidden sm:inline">
+              {versionLabel(versions.app)} · yt-dlp {versions.ytDlp} ·{" "}
+            </span>
+            <a
+              href="/third-party-notices.txt"
+              className="rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Licences
+            </a>
           </span>
         )}
       </div>

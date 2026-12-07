@@ -1,10 +1,15 @@
-# Allowlist: the build reads only the Go module and the web app.
+# Allowlist: the build reads the Go module, the web app, our LICENSE, and
+# what the Go notices need (go-licenses' pin in tools/ and the script).
 *
 !go.mod
 !go.sum
 !cmd/
 !internal/
 !web/
+!LICENSE
+!tools/go.mod
+!tools/go.sum
+!scripts/notices.sh
 **/testdata/
 **/integration/
 **/*_test.go

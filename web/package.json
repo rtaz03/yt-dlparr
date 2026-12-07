@@ -48,6 +48,7 @@
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "orval": "^8.52.0",
+    "rollup-plugin-license": "3.7.2",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",

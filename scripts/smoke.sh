@@ -3,7 +3,8 @@
 # root, an exec /tmp, no capabilities, no new privileges, a 15 s stop timeout.
 # A read-only root needs /data mounted (the image declares no VOLUME), so the
 # run mounts a temporary data folder beside the temporary save folders.
-# Default: the container turns healthy and /livez and /readyz answer 200.
+# Default: the container turns healthy, /livez and /readyz answer 200, and
+# every licence file the image promises is there and non-empty.
 # --full also downloads a Wikimedia Commons video (CC BY) and a YouTube video
 # (CC BY, needs Deno) through the API and checks the saved files' owner and
 # mode and the file endpoint. It needs the network and fails if YouTube
@@ -80,6 +81,17 @@ smoke_curl() {
   local bounds=(--max-time 10 --connect-timeout 5)
   curl "${bounds[@]}" "$@"
 }
+
+# The files the image ships under /usr/share/licenses/yt-dlparr/.
+SMOKE_LICENCE_FILES=(
+  LICENSE
+  THIRD_PARTY_NOTICES.go.txt
+  third-party-notices.web.txt
+  yt-dlp/LICENSE
+  yt-dlp/THIRD_PARTY_LICENSES.txt
+  deno/LICENSE.md
+  SOURCES
+)
 
 smoke_running() {
   [[ "$(docker inspect --format '{{.State.Running}}' "$smoke_name" 2>/dev/null)" == true ]]
@@ -250,6 +262,14 @@ smoke_main() {
   if [[ "$user" == 1000:1000 ]]; then smoke_ok "the server runs as 1000:1000"; else smoke_fail "the server runs as 1000:1000 (got '${user}')"; fi
   smoke_probe /livez
   smoke_probe /readyz
+  local file
+  for file in "${SMOKE_LICENCE_FILES[@]}"; do
+    if docker exec "$smoke_name" test -s "/usr/share/licenses/yt-dlparr/${file}"; then
+      smoke_ok "the image ships ${file} in /usr/share/licenses/yt-dlparr"
+    else
+      smoke_fail "the image ships ${file} in /usr/share/licenses/yt-dlparr (missing or empty)"
+    fi
+  done
 
   if ((SMOKE_FULL)); then
     smoke_download "Wikimedia Commons" \
