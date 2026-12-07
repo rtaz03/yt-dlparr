@@ -8,8 +8,9 @@
 # --sources: prints "<source> <version> <snapshot.debian.org URL>" once per
 # source, sorted, the Debian lines of the image's SOURCES file.
 # The image build runs it for SOURCES, and scripts/debian-sources.sh for the
-# release's source bundle. Exits 1 when the folders hold no package, 2 on bad
-# arguments.
+# release's source bundle. A package in two folders fails: the image copies
+# the added records over the base's, so one would silently replace the other.
+# Exits 1 when the folders hold no package or share one, 2 on bad arguments.
 # Usage: docker/debian-packages.sh [--sources] <status.d folder>...
 set -euo pipefail
 
@@ -45,6 +46,21 @@ dp_list() {
   done | LC_ALL=C sort -u
 }
 
+# dp_overlap <folder>...: prints "<package> is in both <a> and <b>" for each
+# package recorded in more than one folder.
+dp_overlap() {
+  local dir file
+  for dir in "$@"; do
+    for file in "$dir"/*; do
+      [[ -f "$file" && "$file" != *.md5sums ]] || continue
+      awk -v dir="$dir" '/^Package:/ { print $2 "\t" dir }' "$file"
+    done
+  done | awk -F '\t' '
+    $1 in seen && seen[$1] != $2 { printf "%s is in both %s and %s\n", $1, seen[$1], $2; next }
+    { seen[$1] = $2 }
+  '
+}
+
 # dp_snapshot_version <version>: the version as snapshot.debian.org's URLs
 # spell it.
 dp_snapshot_version() {
@@ -63,7 +79,7 @@ dp_sources() {
 }
 
 dp_main() {
-  local sources=0 dirs=() arg out
+  local sources=0 dirs=() arg out line
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
@@ -88,6 +104,11 @@ dp_main() {
   if ((${#dirs[@]} == 0)); then
     dp_usage >&2
     return 2
+  fi
+  out="$(dp_overlap "${dirs[@]}")"
+  if [[ -n "$out" ]]; then
+    while IFS= read -r line; do echo "debian-packages: $line" >&2; done <<<"$out"
+    return 1
   fi
   if ((sources)); then out="$(dp_sources "${dirs[@]}")"; else out="$(dp_list "${dirs[@]}")"; fi
   if [[ -z "$out" ]]; then

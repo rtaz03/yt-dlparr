@@ -453,6 +453,12 @@ expect_eq "debian-packages exits 2 on a missing folder" 2 "$(exit_status docker/
 mkdir -p "$tmp/empty-status.d"
 expect_fail_with "debian-packages fails on a folder without packages" "no packages" \
   docker/debian-packages.sh "$tmp/empty-status.d"
+expect_fail_with "debian-packages fails on a package in two status.d folders, which one copy would overwrite" \
+  "zlib1g is in both .*/base and .*/overlap" docker/debian-packages.sh "$deb_fix/base" "$deb_fix/overlap"
+expect_fail_with "debian-packages --sources fails on a package in two status.d folders" \
+  "zlib1g is in both" docker/debian-packages.sh --sources "$deb_fix/base" "$deb_fix/overlap"
+expect 0 "the sources stage reads the base's and the added status.d folders together" \
+  grep -q 'debian-packages.sh --sources /status/base /status/added' docker/Dockerfile
 expect 0 "debian-packages --help succeeds" docker/debian-packages.sh --help
 expect 0 "the image writes SOURCES with debian-packages" \
   grep -q 'debian-packages.sh --sources' docker/Dockerfile
