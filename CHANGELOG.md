@@ -27,6 +27,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - API responses carry `Cache-Control: no-store`, so job URLs and titles stay out of browser and proxy caches.
 - The page checks job events and the records it reads back from the browser's storage against the API's schemas, and drops any that don't match. A test keeps HTML and code sinks such as `innerHTML` and `eval` out of the web code.
 - Each release attaches an SPDX SBOM per platform, listing yt-dlp, Deno and FFmpeg with their versions, and attests it against the image; verify it with `gh attestation verify --predicate-type https://spdx.dev/Document/v2.3`. Release images build without the CI cache, and the Dockerfile's syntax frontend is pinned by digest.
+- The deploy guide shows how to limit what yt-dlp can reach (an internal network with an outbound proxy, or `DOCKER-USER` rules covering cloud metadata addresses), how to keep the proxy setting in a private `env_file`, and how to size `/tmp` and cap the container's memory, processes and CPU. The README states that jobs have no owner.
 - File downloads are capped at 64 at once (503 beyond that), and a download whose reader stops for a minute is dropped. Request headers are capped at 64 KiB.
 
 ### Changed

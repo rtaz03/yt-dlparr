@@ -7,11 +7,11 @@ A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/
 > [!WARNING]
 > **Security: read before you run it.**
 >
-> - **No authentication.** Anyone who can reach the port can start downloads and fill the disk up to the free-space floor. Beyond your LAN, put a reverse proxy with authentication and HTTPS in front.
+> - **No authentication.** Anyone who can reach the port can start downloads and fill the disk up to the free-space floor. Jobs have no owner: anyone can see every job's URL and title, and cancel, delete or download it. Beyond your LAN, put a reverse proxy with authentication and HTTPS in front.
 > - **Firewalls don't cover it.** Docker's published ports bypass ufw and firewalld rules. To keep it off the network, publish on `127.0.0.1` behind the proxy.
 > - **`YTDLPARR_ALLOWED_HOSTS` is required.** List the host names you open yt-dlparr with; requests with any other `Host` are refused, which blocks DNS rebinding. `*` accepts any host and turns that off.
 > - **Cookies.** Sign-in cookies are kept in your browser and sent with every job that uses them, so beyond your LAN use HTTPS through the reverse proxy. The server keeps them only while the job runs. In the browser they are stored in IndexedDB for this site, so any script on this site could read them; remove them in the Sign-in tab on a shared computer.
-> - **SSRF.** yt-dlp will fetch any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serve back what it gets. Private address ranges are not blocked.
+> - **SSRF.** yt-dlp will fetch any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serve back what it gets. Private address ranges are not blocked; [limit what yt-dlp can reach](docs/how-to/deploy.md#5-limit-what-yt-dlp-can-reach) with an internal network and a proxy, or firewall rules.
 > - **SponsorBlock.** When you use it, the video's ID is sent to the SponsorBlock API.
 
 ## Quickstart

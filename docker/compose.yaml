@@ -42,11 +42,17 @@ services:
     tmpfs:
       # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there,
       # about 90 MiB per running job; 512m fits the default two jobs with room.
+      # With more jobs, size it at about 100 MiB per job plus 100 MiB.
       - /tmp:exec,mode=1777,size=512m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Optional caps on what the container takes from the host. FFmpeg's merges
+    # and conversions use the most; raise them with YTDLPARR_MAX_CONCURRENT.
+    # mem_limit: 2g
+    # pids_limit: 512
+    # cpus: 2
     # The server's shutdown budget is 9 s; Docker's default 10 s leaves no headroom.
     stop_grace_period: 15s
     # The image's HEALTHCHECK runs `yt-dlparr --healthcheck` against /readyz.

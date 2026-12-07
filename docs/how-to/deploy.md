@@ -63,6 +63,15 @@ Set `YTDLPARR_ALLOWED_HOSTS` to every name and address you open yt-dlparr with, 
 
 Keep the rest: `read_only`, the executable `/tmp` tmpfs (yt-dlp unpacks itself there), `cap_drop`, `no-new-privileges` and `stop_grace_period: 15s`. To save only one kind, delete its mount and its `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR` line; that kind can then only be downloaded to the browser.
 
+If yt-dlp's traffic should go through a proxy, keep `YTDLPARR_PROXY` out of `compose.yaml`, since it may hold a password. Put it in a `proxy.env` file beside `compose.yaml` that only you can read, and uncomment the example's `env_file:` lines:
+
+```sh
+printf 'YTDLPARR_PROXY=socks5://user:password@proxy.example.lan:1080\n' >proxy.env
+chmod 600 proxy.env
+```
+
+The example's `/tmp` tmpfs is 512 MiB. yt-dlp unpacks itself there, about 90 MiB for each running job, so with a higher `YTDLPARR_MAX_CONCURRENT` size it at about 100 MiB per job plus 100 MiB. The commented `mem_limit`, `pids_limit` and `cpus` lines cap what the container can take from the host; FFmpeg's merges and conversions use the most.
+
 Pin a version instead of `latest` if you want to choose when to update: `ghcr.io/rtaz03/yt-dlparr:0.1` follows 0.1 releases, `:0.1.0` never changes.
 
 ## 3. Start it
@@ -76,7 +85,7 @@ The log names any setting that fails, such as a folder that isn't writable or a 
 
 ## 4. Put it behind a reverse proxy
 
-yt-dlparr has no login. Anyone who can reach the port can start downloads and fill the disk down to `YTDLPARR_MIN_FREE_SPACE`. On a trusted LAN that may be fine. Anywhere else, put a reverse proxy with authentication and HTTPS in front, and stop publishing the port to the network.
+yt-dlparr has no login. Anyone who can reach the port can start downloads and fill the disk down to `YTDLPARR_MIN_FREE_SPACE`. Jobs have no owner either: anyone who can open the page can see every job's URL and title, and cancel, delete or download any of them. On a trusted LAN that may be fine. Anywhere else, put a reverse proxy with authentication and HTTPS in front, and stop publishing the port to the network.
 
 Docker's published ports bypass ufw and firewalld, so a host firewall rule doesn't hide the port. Publish on loopback instead:
 
@@ -113,7 +122,28 @@ Use HTTPS whenever you use cookies: the browser sends them with every job that u
 
 yt-dlparr sends a strict Content-Security-Policy and the other security headers itself, but not `Strict-Transport-Security`, since it is often served over plain HTTP on a LAN. Once the proxy serves HTTPS, add HSTS there if you want it. Caddy's `header Strict-Transport-Security "max-age=31536000"` does it.
 
-## 5. Update
+The proxy is now the only thing between yt-dlparr and the network, so keep it updated as you do the image.
+
+## 5. Limit what yt-dlp can reach
+
+yt-dlp fetches whatever URL it is given, from inside the container's network: your router's admin page, other containers, or a cloud host's metadata service at `169.254.169.254` (`fd00:ec2::254` over IPv6), which can hand out credentials. yt-dlparr doesn't block private addresses, so fence the container in at the network instead.
+
+The simplest fence is an internal Docker network with an outbound proxy as its only way out. Put yt-dlparr on a network created with `internal: true`, run a forward proxy such as Squid or tinyproxy on that network and on one that can reach the internet, configure it to refuse private and link-local addresses, and set `YTDLPARR_PROXY` to it as above. yt-dlp's traffic then has no route except through the proxy's rules.
+
+Without a proxy, block the ranges with host firewall rules in the `DOCKER-USER` chain, which Docker leaves for you and evaluates before its own rules. Replace `br-yt` with the bridge interface of yt-dlparr's network (`docker network inspect` shows its ID; the interface is `br-` and the first 12 characters):
+
+```sh
+sudo iptables -I DOCKER-USER -i br-yt -d 169.254.0.0/16 -j DROP
+sudo iptables -I DOCKER-USER -i br-yt -d 10.0.0.0/8 -j DROP
+sudo iptables -I DOCKER-USER -i br-yt -d 172.16.0.0/12 -j DROP
+sudo iptables -I DOCKER-USER -i br-yt -d 192.168.0.0/16 -j DROP
+sudo ip6tables -I DOCKER-USER -i br-yt -d fc00::/7 -j DROP
+sudo ip6tables -I DOCKER-USER -i br-yt -d fe80::/10 -j DROP
+```
+
+`fc00::/7` covers `fd00:ec2::254`. These rules also stop the container from reaching your reverse proxy or DNS server if they sit on those ranges; allow those addresses first with `-j RETURN` rules inserted after the drops (`-I` puts each new rule at the top). Make the rules persistent the way your distribution does, for example with `iptables-persistent`.
+
+## 6. Update
 
 Pull the newer image and recreate the container:
 
@@ -126,7 +156,7 @@ Docker sends SIGTERM and yt-dlparr stops within about 9 seconds. Running jobs go
 
 The image bundles its own yt-dlp, so updating the image is also how you get a newer yt-dlp when a site changes.
 
-## 6. Back up
+## 7. Back up
 
 Your save folders are part of your library; back them up with it.
 

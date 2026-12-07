@@ -453,9 +453,9 @@ Permissions-Policy: accelerometer=(), browsing-topics=(), camera=(), display-cap
 
 **Accepted risks**, each stated in the README:
 
-- **No auth.** Anyone on the LAN can queue downloads and fill the disk up to the free-space floor. Beyond the LAN, use a reverse proxy with auth.
+- **No auth.** Anyone on the LAN can queue downloads and fill the disk up to the free-space floor. Jobs have no owner: anyone who can open the page sees every job's URL and title and can cancel, delete or download any job. One client can also hold all 64 event streams, so other pages get 503 until it lets go. Beyond the LAN, use a reverse proxy with auth.
 - **Cookies.** Cookies sit in the browser's IndexedDB, where any script on the app's origin could read them; this is why XSS matters even without auth. They cross the network on every job that uses them, so beyond the LAN use HTTPS through the reverse proxy. The server keeps them only for the length of the job; other people on the LAN can't use your account. Each browser can use only the cookies it has loaded itself.
-- **SSRF.** yt-dlp's generic extractor fetches any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serves back what it gets. This is inherent to a yt-dlp front end; v1 doesn't block private ranges.
+- **SSRF.** yt-dlp's generic extractor fetches any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serves back what it gets. This is inherent to a yt-dlp front end; v1 doesn't block private ranges. The deploy guide shows the fence at the network: an `internal: true` Docker network whose only exit is a forward proxy that refuses private ranges (`YTDLPARR_PROXY`), or `DOCKER-USER` drop rules for the private and link-local ranges, naming the cloud metadata addresses `169.254.169.254` and `fd00:ec2::254`.
 - **DNS rebinding** is blocked unless the operator sets `YTDLPARR_ALLOWED_HOSTS` to `*`; the README and the compose example say so.
 - **SponsorBlock** sends video IDs to a third party when used.
 
