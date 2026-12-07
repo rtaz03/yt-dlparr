@@ -18,9 +18,10 @@ fi
 
 exec docker run --rm ${tty[@]+"${tty[@]}"} \
   --read-only \
-  --tmpfs /tmp:exec,mode=1777 \
+  --tmpfs /tmp:exec,mode=1777,size=512m \
   --cap-drop ALL \
   --security-opt no-new-privileges \
+  --stop-timeout 15 \
   --publish "127.0.0.1:${port}:8080" \
   --volume "$dir/data:/data" \
   --volume "$dir/video:/media/video" \

@@ -15,3 +15,8 @@ web/test-results/
 web/playwright-report/
 **/.DS_Store
 web/coverage/
+# Secrets and local overrides never enter the build context.
+**/.env*
+**/*.local
+**/*.local.*
+**/cookies*.txt

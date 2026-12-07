@@ -19,7 +19,7 @@ ARG COMMIT=
 FROM --platform=$BUILDPLATFORM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json web/.npmrc ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
@@ -60,7 +60,7 @@ RUN case "$TARGETARCH" in \
       arm64) deno=deno-aarch64-unknown-linux-gnu.zip sum="$DENO_SHA256_ARM64" ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
- && curl -fsSL --retry 3 -o "$deno" \
+ && curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$deno" \
       "https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/${deno}" \
  && printf '%s  %s\n' "$sum" "$deno" | sha256sum -c - \
  && mkdir /out \
@@ -77,7 +77,7 @@ RUN case "$TARGETARCH" in \
       arm64) ytdlp=yt-dlp_linux_aarch64 sum="$YTDLP_SHA256_ARM64" ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
- && curl -fsSL --retry 3 -o "$ytdlp" \
+ && curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$ytdlp" \
       "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/${ytdlp}" \
  && printf '%s  %s\n' "$sum" "$ytdlp" | sha256sum -c - \
  && mkdir /out \

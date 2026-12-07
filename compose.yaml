@@ -8,11 +8,17 @@ services:
   yt-dlparr:
     image: ${YTDLPARR_IMAGE:-ghcr.io/rtaz03/yt-dlparr:latest}
     user: "1000:1000"
+    # Docker's published ports bypass ufw and firewalld rules on the host.
     ports:
       - "8080:8080"
+      # Behind a reverse proxy on the same host, publish on loopback only:
+      # - "127.0.0.1:8080:8080"
     environment:
       YTDLPARR_VIDEO_DIR: /media/video
       YTDLPARR_AUDIO_DIR: /media/audio
+      # The Host values the server answers; set it when the port is reachable
+      # from other machines, to block DNS rebinding.
+      # YTDLPARR_ALLOWED_HOSTS: yt-dlparr.lan:8080
     volumes:
       # Required with read_only: the image declares no VOLUME, and the job
       # store, staging folders and yt-dlp and Deno caches live here.
@@ -21,8 +27,9 @@ services:
       - ./media/audio:/media/audio
     read_only: true
     tmpfs:
-      # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there.
-      - /tmp:exec,mode=1777
+      # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there,
+      # about 90 MiB per running job; 512m fits the default two jobs with room.
+      - /tmp:exec,mode=1777,size=512m
     cap_drop:
       - ALL
     security_opt:

@@ -9,7 +9,9 @@
 # mode and the file endpoint. It needs the network and fails if YouTube
 # bot-checks the host.
 # Needs docker, curl and jq. Prints one line per check; exits 1 on a failed
-# check, 2 on bad arguments.
+# check, 2 on bad arguments. The image must already be local (--pull never).
+# Temporary folders go under SMOKE_TMPDIR, else TMPDIR, else /tmp; Docker must
+# be able to mount them (under Colima, point SMOKE_TMPDIR into $HOME).
 # Usage: scripts/smoke.sh [--full] [image]   (image defaults to yt-dlparr:local)
 set -euo pipefail
 
@@ -57,6 +59,32 @@ smoke_owner_mode_ok() {
   [[ "$1" == "1000:1000 644" ]]
 }
 
+# smoke_tmp_root: the folder smoke's temporary folders go under.
+smoke_tmp_root() {
+  echo "${SMOKE_TMPDIR:-${TMPDIR:-/tmp}}"
+}
+
+# smoke_health_verdict <"state health">: ok, wait or fail.
+smoke_health_verdict() {
+  case "$1" in
+    "running healthy") echo ok ;;
+    "running unhealthy") echo fail ;;
+    running*) echo wait ;;
+    *) echo fail ;;
+  esac
+}
+
+# smoke_curl <args...>: curl with a bound on every request, so a hung server
+# can't stall the run past its deadlines.
+smoke_curl() {
+  local bounds=(--max-time 10 --connect-timeout 5)
+  curl "${bounds[@]}" "$@"
+}
+
+smoke_running() {
+  [[ "$(docker inspect --format '{{.State.Running}}' "$smoke_name" 2>/dev/null)" == true ]]
+}
+
 smoke_failures=0
 smoke_ok() { echo "ok: $*"; }
 smoke_fail() { echo "FAIL: $*" >&2; smoke_failures=$((smoke_failures + 1)); }
@@ -70,8 +98,12 @@ smoke_cleanup() {
     docker rm --force "$smoke_name" >/dev/null 2>&1 || true
   fi
   if [[ -n "${smoke_tmp:-}" && -d "$smoke_tmp" ]]; then
-    # The container's files belong to uid 1000; on Linux only root may remove them.
-    docker run --rm --user 0:0 --entrypoint rm --volume "$smoke_tmp:/smoke" "$SMOKE_IMAGE" \
+    # The container's files belong to uid 1000; on Linux only root may remove
+    # them, and root needs only DAC_OVERRIDE to do it.
+    docker run --pull never --rm --user 0:0 --entrypoint rm \
+      --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE \
+      --security-opt no-new-privileges \
+      --volume "$smoke_tmp:/smoke" "$SMOKE_IMAGE" \
       -rf /smoke/data /smoke/video /smoke/audio >/dev/null 2>&1 || true
     rm -rf "$smoke_tmp"
   fi
@@ -80,11 +112,11 @@ smoke_cleanup() {
 smoke_wait_healthy() {
   local deadline=$((SECONDS + SMOKE_HEALTH_TIMEOUT)) status
   while ((SECONDS < deadline)); do
-    status="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$smoke_name")"
-    case "$status" in
-      "running healthy") return 0 ;;
-      running*) sleep 1 ;;
-      *) echo "container is ${status}" >&2; return 1 ;;
+    status="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$smoke_name" 2>/dev/null || true)"
+    case "$(smoke_health_verdict "$status")" in
+      ok) return 0 ;;
+      wait) sleep 1 ;;
+      *) echo "container is ${status:-gone}" >&2; return 1 ;;
     esac
   done
   echo "not healthy after ${SMOKE_HEALTH_TIMEOUT}s" >&2
@@ -93,7 +125,7 @@ smoke_wait_healthy() {
 
 smoke_probe() {
   local path="$1" code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' "${smoke_base}${path}" || true)"
+  code="$(smoke_curl -sS -o /dev/null -w '%{http_code}' "${smoke_base}${path}" || true)"
   if [[ "$code" == 200 ]]; then smoke_ok "GET ${path} is 200"; else smoke_fail "GET ${path} is 200 (got ${code})"; fi
 }
 
@@ -102,7 +134,7 @@ smoke_download() {
   local label="$1" url="$2" options="$3" folder="$4"
   local started=$SECONDS body job id state deadline saved file_id size host_file owner_mode code
   body="$(jq -n --arg url "$url" --argjson options "$options" '{url: $url, options: $options}')"
-  job="$(curl -sS -X POST -H 'Content-Type: application/json' --data "$body" "${smoke_base}/api/jobs" || true)"
+  job="$(smoke_curl -sS -X POST -H 'Content-Type: application/json' --data "$body" "${smoke_base}/api/jobs" || true)"
   id="$(jq -r '.id // empty' <<<"$job" 2>/dev/null || true)"
   if [[ -z "$id" ]]; then
     smoke_fail "${label}: POST /api/jobs creates a job (got ${job})"
@@ -112,7 +144,11 @@ smoke_download() {
   deadline=$((SECONDS + SMOKE_JOB_TIMEOUT))
   state=queued
   while ((SECONDS < deadline)); do
-    job="$(curl -sS "${smoke_base}/api/jobs/${id}" || true)"
+    if ! smoke_running; then
+      smoke_fail "${label}: the container stops while the job runs"
+      return
+    fi
+    job="$(smoke_curl -sS "${smoke_base}/api/jobs/${id}" || true)"
     state="$(jq -r '.state // empty' <<<"$job" 2>/dev/null || true)"
     case "$state" in
       completed | failed | cancelled) break ;;
@@ -143,7 +179,7 @@ smoke_download() {
     smoke_fail "${label}: the saved file is owned by 1000:1000 with mode 0644 (got '${owner_mode}')"
   fi
 
-  code="$(curl -sS -o "${smoke_tmp}/served" -w '%{http_code}' "${smoke_base}/api/jobs/${id}/files/${file_id}" || true)"
+  code="$(smoke_curl -sS -o "${smoke_tmp}/served" -w '%{http_code}' "${smoke_base}/api/jobs/${id}/files/${file_id}" || true)"
   if [[ "$code" == 200 ]] && cmp -s "${smoke_tmp}/served" "$host_file"; then
     smoke_ok "${label}: GET /api/jobs/{id}/files/{fileId} serves the saved file"
   else
@@ -170,7 +206,7 @@ smoke_main() {
   done
 
   local started=$SECONDS
-  smoke_tmp="$(mktemp -d "${TMPDIR:-/tmp}/yt-dlparr-smoke.XXXXXX")"
+  smoke_tmp="$(mktemp -d "$(smoke_tmp_root)/yt-dlparr-smoke.XXXXXX")"
   smoke_name="yt-dlparr-smoke-$$"
   trap smoke_cleanup EXIT
   mkdir "$smoke_tmp/data" "$smoke_tmp/video" "$smoke_tmp/audio"
@@ -178,9 +214,9 @@ smoke_main() {
   chmod 0777 "$smoke_tmp/data" "$smoke_tmp/video" "$smoke_tmp/audio"
 
   echo "smoke: ${SMOKE_IMAGE}$( ((SMOKE_FULL)) && echo ' (full)')"
-  docker run --detach --name "$smoke_name" \
+  if ! docker run --pull never --detach --name "$smoke_name" \
     --read-only \
-    --tmpfs /tmp:exec,mode=1777 \
+    --tmpfs /tmp:exec,mode=1777,size=512m \
     --cap-drop ALL \
     --stop-timeout 15 \
     --security-opt no-new-privileges \
@@ -190,7 +226,10 @@ smoke_main() {
     --volume "$smoke_tmp/audio:/media/audio" \
     --env YTDLPARR_VIDEO_DIR=/media/video \
     --env YTDLPARR_AUDIO_DIR=/media/audio \
-    "$SMOKE_IMAGE" >/dev/null
+    "$SMOKE_IMAGE" >/dev/null; then
+    smoke_fail "docker run starts ${SMOKE_IMAGE}"
+    exit 1
+  fi
 
   if smoke_wait_healthy; then
     smoke_ok "the healthcheck reports healthy"
@@ -199,7 +238,11 @@ smoke_main() {
     exit 1
   fi
   local port
-  port="$(docker port "$smoke_name" 8080/tcp | head -n 1)"
+  if ! port="$(docker port "$smoke_name" 8080/tcp)" || [[ -z "$port" ]]; then
+    smoke_fail "docker port finds the published port"
+    exit 1
+  fi
+  port="$(head -n 1 <<<"$port")"
   smoke_base="http://127.0.0.1:${port##*:}"
 
   local user
