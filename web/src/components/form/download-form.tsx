@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { i18n } from "@/i18n/i18n.ts";
+import { type MessageLike, messageFor } from "@/i18n/messages.ts";
 import { useLocale } from "@/i18n/use-locale.ts";
 import {
   loadCookies,
@@ -47,12 +48,14 @@ import {
   restoreCookies,
   type SavedCookies,
 } from "@/lib/cookies.ts";
-import { errorMessage } from "@/lib/error-message.ts";
+import { errorProblem } from "@/lib/error-message.ts";
 import {
   type ErrorRoute,
+  errorOption,
   errorPath,
   type FormValues,
   fieldMessages,
+  fieldProblems,
   lazyResolver,
   type RequestSchema,
   type ResolverContext,
@@ -170,7 +173,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const [tab, setTab] = useState<AdvancedTab>("subtitles");
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<MessageLike | null>(null);
   const [shownSignIn, setShownSignIn] = useState(signInRequest);
   const state = watch();
   const errors = fieldMessages(formState.errors);
@@ -187,7 +190,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   const folder = hasSaveFolder(state, saveFolders);
 
   function showErrors(
-    fields: Record<string, string>,
+    fields: Record<string, MessageLike>,
     route: ErrorRoute,
     type: "validate" | "server",
   ) {
@@ -195,8 +198,8 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
     focusOnOpen.current = route.focus === "advanced" && !open;
     flushSync(() => {
       clearErrors();
-      for (const [name, message] of Object.entries(fields)) {
-        setError(errorPath(name), { type, message });
+      for (const [name, m] of Object.entries(fields)) {
+        setError(errorPath(name), errorOption(type, m));
       }
       setFormError(route.formError ?? null);
       if (route.tab) {
@@ -237,10 +240,10 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
   }
 
   function showFailure(err: unknown) {
-    const fields = err instanceof ProblemError ? err.fields : {};
+    const fields = err instanceof ProblemError ? err.fieldProblems : {};
     showErrors(
       fields,
-      routeErrors(fields, getValues(), errorMessage(err)),
+      routeErrors(fields, getValues(), errorProblem(err)),
       "server",
     );
   }
@@ -261,7 +264,7 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
       }
     },
     (invalid) => {
-      const fields = fieldMessages(invalid);
+      const fields = fieldProblems(invalid);
       showErrors(fields, routeErrors(fields, getValues()), "validate");
     },
   );
@@ -594,7 +597,9 @@ export function DownloadForm({ saveFolders, onQueued }: DownloadFormProps) {
         )}
       </form>
       <div role="status" aria-live="polite" className="text-center">
-        {formError && <p className="text-destructive">{formError}</p>}
+        {formError && (
+          <p className="text-destructive">{messageFor(formError)}</p>
+        )}
       </div>
     </div>
   );

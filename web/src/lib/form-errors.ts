@@ -1,7 +1,7 @@
 import type { FieldErrors, FieldPath, Resolver } from "react-hook-form";
-import type { CreateJobRequest } from "@/api/gen/api.schemas.ts";
+import type { CreateJobRequest, MessageCode } from "@/api/gen/api.schemas.ts";
 import type { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
-import { codeMessage } from "@/i18n/messages.ts";
+import { type MessageLike, messageFor, type Params } from "@/i18n/messages.ts";
 import {
   type AdvancedTab,
   buildRequest,
@@ -16,7 +16,7 @@ export type RequestSchema = Pick<typeof CreateJobBody, "safeParse">;
 export type ErrorRoute = {
   tab?: AdvancedTab;
   focus?: "url" | "advanced";
-  formError?: string;
+  formError?: MessageLike;
 };
 
 const inlineFields = new Set([
@@ -51,22 +51,26 @@ const fieldTabs: Record<string, AdvancedTab> = {
 
 const maxUrlBytes = 2048;
 
-function urlMessage(url: string, tooLong: boolean): string {
-  if (url === "") return codeMessage("url_empty");
-  if (tooLong) return codeMessage("url_too_long", { maxBytes: maxUrlBytes });
-  return codeMessage("url_not_http");
+function problem(code: MessageCode, params: Params = {}): MessageLike {
+  return { code, params, detail: "" };
+}
+
+function urlMessage(url: string, tooLong: boolean): MessageLike {
+  if (url === "") return problem("url_empty");
+  if (tooLong) return problem("url_too_long", { maxBytes: maxUrlBytes });
+  return problem("url_not_http");
 }
 
 export function localFieldErrors(
   req: CreateJobRequest,
   schema: RequestSchema,
-): Record<string, string> {
+): Record<string, MessageLike> {
   const issues = schema.safeParse(req).error?.issues ?? [];
-  const fields: Record<string, string> = {};
+  const fields: Record<string, MessageLike> = {};
   for (const issue of issues) {
     const name = issue.path.filter((p) => typeof p === "string").at(-1);
     if (typeof name !== "string" || name in fields) continue;
-    fields[name] = issue.message;
+    fields[name] = { code: "", detail: issue.message };
   }
   if (fields.url !== undefined) {
     const tooLong = issues.some(
@@ -75,15 +79,15 @@ export function localFieldErrors(
     fields.url = urlMessage(req.url, tooLong);
   }
   if (fields.subtitleLangs !== undefined) {
-    fields.subtitleLangs = codeMessage("subtitle_langs_invalid");
+    fields.subtitleLangs = problem("subtitle_langs_invalid");
   }
   return fields;
 }
 
 export function routeErrors(
-  fields: Record<string, string>,
+  fields: Record<string, unknown>,
   state: FormState,
-  serverMessage?: string,
+  serverMessage?: MessageLike,
 ): ErrorRoute {
   const names = Object.keys(fields);
   const route: ErrorRoute = {};
@@ -95,7 +99,7 @@ export function routeErrors(
   else if (tab) route.focus = "advanced";
   if (serverMessage === undefined) {
     if (names.some((n) => !inlineFields.has(n))) {
-      route.formError = codeMessage("invalid_fields");
+      route.formError = problem("invalid_fields");
     }
   } else if (names.length === 0 || names.some((n) => !focusedFields.has(n))) {
     route.formError = serverMessage;
@@ -125,20 +129,73 @@ export function errorPath(name: string): ErrorPath {
   return isValueName(name) ? name : `root.${name}`;
 }
 
+export function errorOption(
+  type: string,
+  m: MessageLike,
+): { type: string; message: string; types: Record<string, string> } {
+  return {
+    type,
+    message: messageFor(m),
+    types: {
+      code: m.code,
+      params: JSON.stringify(m.params ?? {}),
+      detail: m.detail,
+    },
+  };
+}
+
+function storedProblem(error: {
+  message?: unknown;
+  types?: unknown;
+}): MessageLike | undefined {
+  const types = error.types;
+  if (typeof types === "object" && types !== null) {
+    const t = types as Record<string, unknown>;
+    if (
+      typeof t.code === "string" &&
+      typeof t.params === "string" &&
+      typeof t.detail === "string"
+    ) {
+      try {
+        return {
+          code: t.code,
+          params: JSON.parse(t.params) as Params,
+          detail: t.detail,
+        };
+      } catch {}
+    }
+  }
+  return typeof error.message === "string"
+    ? { code: "", detail: error.message }
+    : undefined;
+}
+
+export function fieldProblems(
+  errors: FieldErrors<FormValues>,
+): Record<string, MessageLike> {
+  const fields: Record<string, MessageLike> = {};
+  for (const [name, error] of Object.entries(errors)) {
+    if (name === "root" || !error) continue;
+    const m = storedProblem(error);
+    if (m) fields[name] = m;
+  }
+  for (const [name, error] of Object.entries(errors.root ?? {})) {
+    if (typeof error !== "object") continue;
+    const m = storedProblem(error);
+    if (m) fields[name] = m;
+  }
+  return fields;
+}
+
 export function fieldMessages(
   errors: FieldErrors<FormValues>,
 ): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [name, error] of Object.entries(errors)) {
-    if (name === "root") continue;
-    if (typeof error?.message === "string") fields[name] = error.message;
-  }
-  for (const [name, error] of Object.entries(errors.root ?? {})) {
-    if (typeof error === "object" && typeof error.message === "string") {
-      fields[name] = error.message;
-    }
-  }
-  return fields;
+  return Object.fromEntries(
+    Object.entries(fieldProblems(errors)).map(([name, m]) => [
+      name,
+      messageFor(m),
+    ]),
+  );
 }
 
 function formState({ url: _, ...state }: FormValues): FormState {
@@ -159,9 +216,9 @@ export function lazyResolver(
     const names = Object.keys(fields);
     if (names.length === 0) return { values, errors: {} };
     const errors: FieldErrors<FormValues> = {};
-    const root: Record<string, { type: string; message: string }> = {};
-    for (const [name, message] of Object.entries(fields)) {
-      const error = { type: "validate", message };
+    const root: Record<string, ReturnType<typeof errorOption>> = {};
+    for (const [name, m] of Object.entries(fields)) {
+      const error = errorOption("validate", m);
       if (isValueName(name)) Object.assign(errors, { [name]: error });
       else root[name] = error;
     }

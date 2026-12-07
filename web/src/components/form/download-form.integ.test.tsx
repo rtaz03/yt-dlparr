@@ -17,6 +17,7 @@ import {
 } from "@/api/client.ts";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { activate } from "@/i18n/i18n.ts";
 import { loadCookies, removeCookies, saveCookies } from "@/lib/cookies.ts";
 import type { SaveFolders } from "@/lib/options.ts";
 import { cookieEntry as entry, job as fakeJob } from "@/test-fakes.ts";
@@ -1051,6 +1052,34 @@ describe("submitting", () => {
     expectFieldError(urlInput(), message);
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(document.activeElement).toBe(urlInput());
+  });
+
+  it("shows the form errors again in the language chosen afterwards", async () => {
+    jobs.submit.mockRejectedValueOnce(
+      new ProblemError(400, {
+        type: "about:blank",
+        title: "Bad Request",
+        status: 400,
+        detail: "The queue is full.",
+        code: "queue_full",
+        params: {},
+        fieldMessages: {
+          url: { code: "url_not_http", params: {}, detail: notHTTPError },
+        },
+      }),
+    );
+    const { user } = await renderForm();
+    await download(user, "https://example.com/a");
+    expectFieldError(urlInput(), notHTTPError);
+    const input = urlInput();
+    await act(async () => activate("ja"));
+    try {
+      expect(input).not.toHaveAccessibleDescription(notHTTPError);
+      expect(screen.queryByText(notHTTPError)).not.toBeInTheDocument();
+    } finally {
+      await act(async () => activate("en"));
+    }
+    expectFieldError(urlInput(), notHTTPError);
   });
 
   it("shows the server's url error inline and focuses the input", async () => {

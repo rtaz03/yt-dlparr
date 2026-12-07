@@ -24,6 +24,8 @@ export class ProblemError extends Error {
   readonly detail: string;
   readonly code: string | undefined;
   readonly fields: Record<string, string>;
+  readonly problem: MessageLike | undefined;
+  readonly fieldProblems: Record<string, MessageLike>;
 
   constructor(status: number, body: unknown) {
     const p = isObject(body) ? body : {};
@@ -42,10 +44,14 @@ export class ProblemError extends Error {
     this.title = title;
     this.detail = detail;
     this.code = own?.code;
-    this.fields = {
-      ...(isObject(p.fields) ? stringValues(p.fields) : {}),
-      ...(isObject(p.fieldMessages) ? translatedValues(p.fieldMessages) : {}),
+    this.problem = own;
+    this.fieldProblems = {
+      ...(isObject(p.fields) ? plainProblems(p.fields) : {}),
+      ...(isObject(p.fieldMessages) ? userMessages(p.fieldMessages) : {}),
     };
+    this.fields = Object.fromEntries(
+      Object.entries(this.fieldProblems).map(([k, m]) => [k, messageFor(m)]),
+    );
   }
 }
 
@@ -63,11 +69,11 @@ function userMessage(v: unknown): MessageLike | undefined {
   return { code, params, detail };
 }
 
-function translatedValues(o: Record<string, unknown>): Record<string, string> {
-  const out: Record<string, string> = {};
+function userMessages(o: Record<string, unknown>): Record<string, MessageLike> {
+  const out: Record<string, MessageLike> = {};
   for (const [k, v] of Object.entries(o)) {
     const m = userMessage(v);
-    if (m) out[k] = messageFor(m);
+    if (m) out[k] = m;
   }
   return out;
 }
@@ -80,10 +86,12 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-function stringValues(o: Record<string, unknown>): Record<string, string> {
-  const out: Record<string, string> = {};
+function plainProblems(
+  o: Record<string, unknown>,
+): Record<string, MessageLike> {
+  const out: Record<string, MessageLike> = {};
   for (const [k, v] of Object.entries(o)) {
-    if (typeof v === "string") out[k] = v;
+    if (typeof v === "string") out[k] = { code: "", detail: v };
   }
   return out;
 }
