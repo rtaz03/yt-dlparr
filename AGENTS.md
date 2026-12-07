@@ -16,6 +16,9 @@ just test-e2e    # Go e2e/ (when present), Playwright journeys against the built
 just test        # test-unit, then test-integ
 just check       # lint, build, then all three layers; must pass before a phase ends
 just generate    # regenerate the Go server and web client from api/openapi.yaml
+just image       # build linux/amd64 and linux/arm64 as yt-dlparr:local (--platform to narrow)
+just run-image   # run the local image read-only on 127.0.0.1:8080, folders in .cache/run-image/
+just smoke       # smoke-test an image: health and probes; --full also downloads (network)
 just record-fixtures  # re-record the yt-dlp fixtures with the pinned yt-dlp (network, ffmpeg, deno)
 ```
 

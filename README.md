@@ -2,12 +2,13 @@
 
 A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a URL, pick options, get the file, and optionally publish it into save folders for Plex, Jellyfin or Navidrome.
 
-Status: Phase 2 (every v1 option, live updates, persistent jobs); runs locally with `just dev`, no image yet. The image will be published as `ghcr.io/rtaz03/yt-dlparr`.
+Status: Phase 3 (Docker image, compose example and CI). Build it locally with `just image`; it is not yet published to `ghcr.io/rtaz03/yt-dlparr`.
 
 > [!WARNING]
 > **Security: read before you run it.**
 >
 > - **No authentication.** Anyone who can reach the port can start downloads and fill the disk up to the free-space floor. Beyond your LAN, put a reverse proxy with authentication and HTTPS in front.
+> - **Firewalls don't cover it.** Docker's published ports bypass ufw and firewalld rules. To keep it off the network, publish on `127.0.0.1` behind the proxy.
 > - **Set `YTDLPARR_ALLOWED_HOSTS`.** Requests with any other `Host` are refused, which blocks DNS rebinding. When it is empty, any host is accepted.
 > - **Cookies.** Sign-in cookies are kept in your browser and sent with every job that uses them, so beyond your LAN use HTTPS through the reverse proxy. The server keeps them only while the job runs. In the browser they are stored in IndexedDB for this site; remove them in the Sign-in tab on a shared computer.
 > - **SSRF.** yt-dlp will fetch any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serve back what it gets. Private address ranges are not blocked.
