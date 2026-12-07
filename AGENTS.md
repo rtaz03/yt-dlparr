@@ -6,7 +6,7 @@ yt-dlparr is a self-hosted web UI and Docker image around yt-dlp: paste a URL, p
 
 ## Commands
 
-CONTRIBUTING lists every `just` recipe. The ones agents run most: `just check` (lint, build and all three test layers; must pass before a phase ends), `just lint`, `just test-unit`, `just test-integ`, `just test-e2e`, `just generate` (after any `api/openapi.yaml` change), and `just image --platform linux/arm64` with `just smoke` for image changes.
+CONTRIBUTING lists every `just` recipe. The ones agents run most: `just check` (lint, build and all three test layers; must pass before a phase ends), `just lint`, `just test-unit`, `just test-integ`, `just test-e2e`, `just generate` (after any `api/openapi.yaml` change), `just image --platform linux/arm64` with `just smoke` for image changes, and `just mutate` (gremlins mutation testing; slow and manual, not part of `check`).
 
 E2E runs take a free port and their own temporary folders, but every `build` writes the same `bin/` and `web/dist`, so don't run two `check` (or `test-e2e`) runs in one working tree at once; use a separate worktree. `just setup` sets the repo-relative `core.hooksPath=.githooks`, so each worktree runs its own hooks; the tooling skips nested checkouts such as `.claude/worktrees/`.
 

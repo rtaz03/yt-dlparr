@@ -42,6 +42,7 @@ Other commands:
 | `just image` | Builds the Docker image as `yt-dlparr:local` (`--platform linux/arm64` to build one platform). |
 | `just run-image` | Runs the local image with the hardened flags on `127.0.0.1:8080`. |
 | `just smoke` | Smoke-tests an image; `--full` also downloads real videos (needs the network). |
+| `just mutate` | Mutation-tests the Go logic packages with gremlins; slow and manual (see Tests). |
 
 ## Tests
 
@@ -62,6 +63,8 @@ just check
 ```
 
 It runs lint, the build and all three test layers, the same as CI. E2E runs build into `bin/` and `web/dist`, so don't run two `just check` runs in one working tree at once; use a second worktree.
+
+Mutation testing is manual and slow, so it is not part of `just check`. `just mutate` runs [gremlins](https://github.com/go-gremlins/gremlins) on the Go packages with real logic (or the package folders you name): it changes the code one small mutation at a time and runs that package's unit tests. A mutant that lives is a change no test caught; read each one and decide whether it is a missing test or an equivalent mutant that can't change behaviour. `--min-efficacy N` fails below N percent killed; reports land in `.cache/mutate/`.
 
 ## Commits
 
