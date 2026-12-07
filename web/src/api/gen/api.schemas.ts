@@ -344,3 +344,28 @@ export type ValidationProblemResponse = ValidationProblem;
  */
 export type NotReadyProblemResponse = Problem;
 
+/**
+ * `ok`, or with `verbose` one line per check.
+ */
+export type ProbeOKResponse = string;
+
+/**
+ * Not ready; the body names the failed checks.
+ */
+export type ProbeNotReadyResponse = string;
+
+/**
+ * Present (any value) to list each check as `[+]<name> ok` or `[-]<name> failed: <reason>`.
+ */
+export type VerboseParameter = string;
+
+export type ReadyzParams = {
+  /** Present (any value) to list each check as `[+]<name> ok` or `[-]<name> failed: <reason>`. */
+  verbose?: VerboseParameter;
+};
+
+export type ReadyzCheckParams = {
+  /** Present (any value) to list each check as `[+]<name> ok` or `[-]<name> failed: <reason>`. */
+  verbose?: VerboseParameter;
+};
+
