@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the repo tooling: scripts/check-private.sh, the commitlint config,
-# the pure helpers in scripts/record-fixtures.sh, the generated-code drift
+# the pure helpers in scripts/record-fixtures.sh, the argument handling in
+# scripts/smoke.sh, the generated-code drift
 # check in scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
 # pre-commit hook's spec check.
 # Every home-directory path is built at runtime, so none appears in this file.
@@ -175,6 +176,33 @@ rm -f "$depguard_plant"
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
 rm -f "$promise_plant"
+
+# smoke.sh argument handling (sourced; no Docker)
+# shellcheck source=scripts/smoke.sh
+source scripts/smoke.sh
+
+# smoke_args <args...>: prints "<full> <image>" from smoke_parse_args, or "error <status>".
+smoke_args() {
+  local status=0
+  smoke_parse_args "$@" 2>/dev/null || status=$?
+  if ((status == 0)); then echo "${SMOKE_FULL} ${SMOKE_IMAGE}"; else echo "error ${status}"; fi
+}
+
+expect_eq "smoke defaults to the probes on yt-dlparr:local" "0 yt-dlparr:local" "$(smoke_args)"
+expect_eq "smoke --full turns on the downloads" "1 yt-dlparr:local" "$(smoke_args --full)"
+expect_eq "smoke takes the image as its argument" "0 ghcr.io/rtaz03/yt-dlparr:edge" "$(smoke_args ghcr.io/rtaz03/yt-dlparr:edge)"
+expect_eq "smoke takes --full before the image" "1 yt-dlparr:smoke" "$(smoke_args --full yt-dlparr:smoke)"
+expect_eq "smoke takes --full after the image" "1 yt-dlparr:smoke" "$(smoke_args yt-dlparr:smoke --full)"
+expect_eq "smoke rejects an unknown flag with status 2" "error 2" "$(smoke_args --fast)"
+expect_eq "smoke rejects a second image with status 2" "error 2" "$(smoke_args one two)"
+expect_eq "smoke rejects an empty image with status 2" "error 2" "$(smoke_args '')"
+expect 0 "smoke --help succeeds" scripts/smoke.sh --help
+expect_fail_with "smoke exits 2 on an unknown flag, naming it" "unknown argument '--fast'" scripts/smoke.sh --fast
+
+expect 0 "smoke_owner_mode_ok accepts 1000:1000 and 644" smoke_owner_mode_ok "1000:1000 644"
+expect 1 "smoke_owner_mode_ok rejects another owner" smoke_owner_mode_ok "0:0 644"
+expect 1 "smoke_owner_mode_ok rejects another mode" smoke_owner_mode_ok "1000:1000 600"
+expect 1 "smoke_owner_mode_ok rejects empty output" smoke_owner_mode_ok ""
 
 # pre-commit: a staged spec change without its regenerated code, in a
 # throwaway index so the developer's staging area is untouched

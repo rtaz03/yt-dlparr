@@ -1,0 +1,33 @@
+# yt-dlparr with a read-only root filesystem.
+# Create the folders first and make them writable by 1000:1000, the user the
+# container runs as, or Docker creates them owned by root:
+#   mkdir -p data media/video media/audio && sudo chown -R 1000:1000 data media
+# Point the media folders at your library, for example /srv/media/video.
+# YTDLPARR_IMAGE overrides the image, for example yt-dlparr:local.
+services:
+  yt-dlparr:
+    image: ${YTDLPARR_IMAGE:-ghcr.io/rtaz03/yt-dlparr:latest}
+    user: "1000:1000"
+    ports:
+      - "8080:8080"
+    environment:
+      YTDLPARR_VIDEO_DIR: /media/video
+      YTDLPARR_AUDIO_DIR: /media/audio
+    volumes:
+      # Required with read_only: the image declares no VOLUME, and the job
+      # store, staging folders and yt-dlp and Deno caches live here.
+      - ./data:/data
+      - ./media/video:/media/video
+      - ./media/audio:/media/audio
+    read_only: true
+    tmpfs:
+      # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there.
+      - /tmp:exec,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The server's shutdown budget is 9 s; Docker's default 10 s leaves no headroom.
+    stop_grace_period: 15s
+    # The image's HEALTHCHECK runs `yt-dlparr --healthcheck` against /readyz.
+    restart: unless-stopped
