@@ -84,7 +84,7 @@ Jobs and caches live in `data`, so they survive the update. Each image pins one 
 
 ## Languages
 
-The interface is in English, Spanish, German, French, Brazilian Portuguese, Simplified Chinese and Japanese. The first visit follows the browser's language; the language menu in the header changes it. Every language but English is machine-translated, and the menu says so. Corrections from native speakers are welcome: each language is one `messages.po` file, described in [Adding a language](CONTRIBUTING.md#adding-a-language).
+The interface is in English, Spanish, German, French, Brazilian Portuguese, Simplified Chinese and Japanese. The first visit follows the browser's language; the language menu in the header changes it, and the choice is saved in the browser. Every language but English is machine-translated, and the menu says so. Corrections from native speakers are welcome: each language is one `messages.po` file, described in [Adding a language](CONTRIBUTING.md#adding-a-language).
 
 ## Legal
 
