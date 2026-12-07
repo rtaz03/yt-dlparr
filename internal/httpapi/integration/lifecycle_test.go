@@ -171,7 +171,7 @@ func TestEventStreamOutlivesTheReadTimeout(t *testing.T) {
 	s := e.events(t)
 
 	<-time.After(5 * readTimeout)
-	created := e.create(t, `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	created := e.create(t, audioJob)
 	s.until(t, jobFrame(created.ID, "completed"))
 }
 
@@ -186,11 +186,11 @@ func TestEventStreamDropsAClientPastTheWriteDeadline(t *testing.T) {
 		}
 	})
 	s := e.events(t)
-	first := e.create(t, `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	first := e.create(t, audioJob)
 	s.until(t, jobFrame(first.ID, "completed"))
 
 	expired.Store(true)
-	e.create(t, `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	e.create(t, audioJob)
 	timeout := time.After(30 * time.Second)
 	for {
 		select {

@@ -13,7 +13,7 @@ import (
 
 func TestAudioJobEndsInADownload(t *testing.T) {
 	e := startServer(t)
-	created := e.create(t, `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	created := e.create(t, audioJob)
 	assert.Equal(t, "queued", created.State)
 
 	j := e.waitTerminal(t, created.ID)

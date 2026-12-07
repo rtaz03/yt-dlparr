@@ -28,7 +28,10 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
 )
 
-const audioTemplate = "Music/%(title)s [%(id)s].%(ext)s"
+const (
+	audioTemplate = "Music/%(title)s [%(id)s].%(ext)s"
+	audioJob      = `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`
+)
 
 var fakeDir string
 

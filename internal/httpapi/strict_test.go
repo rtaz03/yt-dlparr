@@ -115,14 +115,14 @@ func TestCreateJobProblems(t *testing.T) {
 		{
 			name:       "shutting down",
 			createErr:  jobs.ErrShuttingDown,
-			body:       `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			body:       audioJob,
 			status:     http.StatusServiceUnavailable,
 			retryAfter: true,
 		},
 		{
 			name:      "unexpected error",
 			createErr: errors.New("disk on fire"),
-			body:      `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			body:      audioJob,
 			status:    http.StatusInternalServerError,
 		},
 		{
@@ -194,13 +194,13 @@ func TestCreateJobProblems(t *testing.T) {
 		{
 			name:      "queue full",
 			createErr: jobs.ErrQueueFull,
-			body:      `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			body:      audioJob,
 			status:    http.StatusTooManyRequests,
 		},
 		{
 			name:      "low disk",
 			createErr: jobs.ErrLowDisk,
-			body:      `{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`,
+			body:      audioJob,
 			status:    http.StatusInsufficientStorage,
 		},
 		{
@@ -275,7 +275,7 @@ func TestCreateJobPassesCookiesToTheJobServiceOnly(t *testing.T) {
 
 func TestCreateJobWithoutCookiesPassesNone(t *testing.T) {
 	h := newHarness(t)
-	w := h.postJob(`{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	w := h.postJob(audioJob)
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	calls := h.jobs.createCalls()
 	require.Len(t, calls, 1)
@@ -285,7 +285,7 @@ func TestCreateJobWithoutCookiesPassesNone(t *testing.T) {
 func TestCreateJobUnexpectedErrorIsLoggedNotShown(t *testing.T) {
 	h := newHarness(t)
 	h.jobs.createErr = errors.New("disk on fire")
-	w := h.postJob(`{"url": "https://fixtures.invalid/audio", "options": {"audioOnly": true}}`)
+	w := h.postJob(audioJob)
 	requireProblem(t, w, http.StatusInternalServerError)
 	assert.NotContains(t, w.Body.String(), "disk on fire")
 	assert.Contains(t, h.logs.String(), "disk on fire")
