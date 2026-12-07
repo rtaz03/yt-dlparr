@@ -145,7 +145,7 @@ describe("connectEvents", () => {
   it("holds events until the schemas load, then delivers them in order", async () => {
     let load: (s: typeof schemas) => void = () => {};
     const events: JobEvent[] = [];
-    connectEvents(
+    const stop = connectEvents(
       { onOpen: vi.fn(), onEvent: (e) => events.push(e) },
       {
         create: (url) => new FakeEventSource(url),
@@ -164,12 +164,13 @@ describe("connectEvents", () => {
       { type: "job", job: base },
       { type: "removed", id },
     ]);
+    stop();
   });
 
   it("reports the stream open only after delivering the held events", async () => {
     let load: (s: typeof schemas) => void = () => {};
     const seen: string[] = [];
-    connectEvents(
+    const stop = connectEvents(
       {
         onOpen: () => seen.push("open"),
         onEvent: (e) => seen.push(e.type),
@@ -189,6 +190,7 @@ describe("connectEvents", () => {
     load(schemas);
     await vi.waitFor(() => expect(seen).toHaveLength(3));
     expect(seen).toEqual(["job", "removed", "open"]);
+    stop();
   });
 
   it("still reports every open when the schemas fail to load", async () => {
