@@ -43,6 +43,7 @@ type Deps struct {
 	Info         Info
 	UI           fs.FS
 	AllowedHosts []string
+	StagingDir   string
 	FileRoots    []string
 	DataDir      string
 	Ready        ReadyChecks
@@ -59,6 +60,7 @@ type Deps struct {
 type server struct {
 	api.ServerInterface
 	jobs       JobService
+	staging    string
 	roots      []string
 	dataDir    string
 	hooks      errorHooks
@@ -90,7 +92,7 @@ func newMux(d Deps, hooks errorHooks) *http.ServeMux {
 		ResponseErrorHandlerFunc: hooks.responseError,
 	})
 	s := &server{
-		ServerInterface: strict, jobs: d.Jobs, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks,
+		ServerInterface: strict, jobs: d.Jobs, staging: d.StagingDir, roots: d.FileRoots, dataDir: d.DataDir, hooks: hooks,
 		ticker: d.NewTicker, now: d.Now, ping: d.Ping, retryAfter: d.RetryAfter, streams: make(chan struct{}, maxEventStreams), log: d.Logger,
 		downloads: make(chan struct{}, maxFileDownloads), fileWindow: d.FileWriteWindow,
 	}

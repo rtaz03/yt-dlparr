@@ -15,6 +15,7 @@ import (
 var (
 	errNotRegular = errors.New("is not a regular file")
 	errNotFolder  = errors.New("is not a folder")
+	errSwapped    = errors.New("was replaced while publishing")
 )
 
 var ErrNoFreeName = errors.New("no free file name up to (999)")
@@ -64,11 +65,11 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 	if err != nil || rel == "." {
 		return "", fmt.Errorf("publish: %w: %s is not a file in staging", ErrNotContained, staged)
 	}
-	if info, err := os.Lstat(src); err != nil {
-		return "", fmt.Errorf("publish: %w", err)
-	} else if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("publish: %s %w", staged, errNotRegular)
+	in, opened, err := openRegular(stagingReal, rel)
+	if err != nil {
+		return "", fmt.Errorf("publish: %s: %w", staged, err)
 	}
+	defer func() { _ = in.Close() }()
 
 	subdir, name := filepath.Dir(rel), filepath.Base(rel)
 	destDir, err := p.makeDestDir(saveDir, subdir)
@@ -80,6 +81,9 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 	}
 
 	for n := 1; n <= maxSuffix; n++ {
+		if err := unchanged(src, opened); err != nil {
+			return "", fmt.Errorf("publish: %s: %w", staged, err)
+		}
 		final := suffixed(name, n)
 		err := p.Link(src, filepath.Join(destDir, final))
 		switch {
@@ -89,7 +93,7 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := p.viaTemp(ctx, src, destDir, name)
+			final, err := p.viaTemp(ctx, in, src, destDir, name)
 			if err != nil {
 				return "", fmt.Errorf("publish: %w", err)
 			}
@@ -101,8 +105,44 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 	return "", fmt.Errorf("publish: %s: %w", rel, ErrNoFreeName)
 }
 
-func (p Publisher) viaTemp(ctx context.Context, src, destDir, name string) (string, error) {
-	tmp, err := copyToTemp(ctx, src, destDir, name, p.CopyChunk)
+func openRegular(root, rel string) (*os.File, os.FileInfo, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = r.Close() }()
+	before, err := r.Lstat(rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, nil, errNotRegular
+	}
+	f, err := r.Open(rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(before, info) {
+		_ = f.Close()
+		return nil, nil, errors.Join(errSwapped, err)
+	}
+	return f, info, nil
+}
+
+func unchanged(path string, opened os.FileInfo) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return errSwapped
+	}
+	return nil
+}
+
+func (p Publisher) viaTemp(ctx context.Context, in io.Reader, src, destDir, name string) (string, error) {
+	tmp, err := copyToTemp(ctx, in, destDir, name, p.CopyChunk)
 	if err != nil {
 		return "", err
 	}
@@ -148,13 +188,7 @@ func (p Publisher) viaTemp(ctx context.Context, src, destDir, name string) (stri
 	return "", ErrNoFreeName
 }
 
-func copyToTemp(ctx context.Context, src, destDir, name string, chunk int64) (path string, err error) {
-	in, err := os.Open(src) //nolint:gosec // src is contained in the staging folder
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = in.Close() }()
-
+func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk int64) (path string, err error) {
 	out, err := os.CreateTemp(destDir, "."+truncate(name, maxTempPrefix)+".*"+tempSuffix)
 	if err != nil {
 		return "", err

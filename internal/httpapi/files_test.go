@@ -41,6 +41,18 @@ func TestGetJobFile(t *testing.T) {
 	assert.Equal(t, `attachment; filename="Title [id].mp3"; filename*=UTF-8''Title%20%5Bid%5D.mp3`, w.Header().Get("Content-Disposition"))
 }
 
+func TestGetJobFileFromItsOwnStagingFolder(t *testing.T) {
+	staging := t.TempDir()
+	p := filepath.Join(staging, jobID, "a.mp3")
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o750))
+	require.NoError(t, os.WriteFile(p, []byte("mine"), 0o600))
+	h := newHarness(t, func(d *Deps) { d.StagingDir = staging })
+	h.jobs.paths[jobID+"/"+fileID] = p
+	w := h.get(fileURL)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "mine", w.Body.String())
+}
+
 func TestGetJobFileRange(t *testing.T) {
 	h, _ := fileHarness(t, "a.mp3", []byte("0123456789"))
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fileURL, nil)
@@ -132,6 +144,17 @@ func TestGetJobFileProblems(t *testing.T) {
 		w := h.get(fileURL)
 		requireProblem(t, w, http.StatusGone)
 		assert.NotContains(t, w.Body.String(), "secret-cookie")
+	})
+	t.Run("another job's staging folder", func(t *testing.T) {
+		staging := t.TempDir()
+		other := filepath.Join(staging, fileID, "a.mp3")
+		require.NoError(t, os.MkdirAll(filepath.Dir(other), 0o750))
+		require.NoError(t, os.WriteFile(other, []byte("not yours"), 0o600))
+		h := newHarness(t, func(d *Deps) { d.StagingDir = staging })
+		h.jobs.paths[jobID+"/"+fileID] = other
+		w := h.get(fileURL)
+		requireProblem(t, w, http.StatusGone)
+		assert.NotContains(t, w.Body.String(), "not yours")
 	})
 	t.Run("a folder is not a file", func(t *testing.T) {
 		h, root := fileHarness(t, "a.mp3", []byte("x"))

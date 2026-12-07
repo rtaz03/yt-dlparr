@@ -13,6 +13,7 @@ import (
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
+	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
 
 const maxFileDownloads = 64
@@ -40,7 +41,7 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 		return
 	}
 
-	f, err := openContained(s.roots, s.dataDir, p)
+	f, err := openContained(s.fileRoots(jobID.String()), s.dataDir, p)
 	if err != nil {
 		s.hooks.log.WarnContext(r.Context(), "file not served", slog.String(logKeyPath, r.URL.Path), slog.Any(logKeyErr, err))
 		writeMissing(w)
@@ -82,6 +83,17 @@ func writeMissing(w http.ResponseWriter) {
 	writeJSONProblem(w, http.StatusGone, api.Problem{
 		Type: typeMissing, Title: "File missing", Status: http.StatusGone, Detail: string(errFileMissing),
 	})
+}
+
+func (s *server) fileRoots(jobID string) []string {
+	if s.staging == "" {
+		return s.roots
+	}
+	own, err := pathsafe.Join(s.staging, jobID)
+	if err != nil {
+		return s.roots
+	}
+	return append([]string{own}, s.roots...)
 }
 
 func openContained(roots []string, dataDir, p string) (*os.File, error) {

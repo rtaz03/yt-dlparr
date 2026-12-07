@@ -403,3 +403,72 @@ func TestInCookies(t *testing.T) {
 	}
 	assert.False(t, files.InCookies("", filepath.Join(data, "cookies", "x")))
 }
+
+func swapForSymlink(t *testing.T, staged, target string) {
+	t.Helper()
+	require.NoError(t, os.Remove(staged))
+	require.NoError(t, os.Symlink(target, staged))
+}
+
+func TestPublishCopiesTheFileItCheckedEvenIfSwappedForASymlink(t *testing.T) {
+	f := newFixture(t, "Title.mp3")
+	secret := filepath.Join(f.base, "secret.txt")
+	writeFile(t, secret, "secret")
+	link := func(oldname, newname string) error {
+		if oldname == f.staged {
+			swapForSymlink(t, f.staged, secret)
+			return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EXDEV}
+		}
+		return os.Link(oldname, newname)
+	}
+	rel, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save)
+	require.NoError(t, err)
+	assert.Equal(t, "staged content", readFile(t, filepath.Join(f.save, rel)))
+}
+
+func TestPublishRefusesALinkAfterTheFileWasSwapped(t *testing.T) {
+	f := newFixture(t, "Title.mp3")
+	secret := filepath.Join(f.base, "secret.txt")
+	writeFile(t, secret, "secret")
+	calls := 0
+	link := func(oldname, newname string) error {
+		calls++
+		if calls == 1 {
+			swapForSymlink(t, f.staged, secret)
+			return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EEXIST}
+		}
+		return os.Link(oldname, newname)
+	}
+	_, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save)
+	require.Error(t, err)
+	entries, err := os.ReadDir(f.save)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestConcurrentPublishesOfOneNameNeverCollide(t *testing.T) {
+	for range 20 {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		require.NoError(t, err)
+		save := filepath.Join(base, "save")
+		require.NoError(t, os.MkdirAll(save, 0o750))
+		const jobs = 4
+		var wg sync.WaitGroup
+		got := make([]string, jobs)
+		for i := range jobs {
+			staging := filepath.Join(base, "staging", fmt.Sprint(i))
+			staged := filepath.Join(staging, "Title.mp3")
+			writeFile(t, staged, fmt.Sprint(i))
+			wg.Go(func() {
+				rel, err := files.Publisher{}.Publish(t.Context(), staged, staging, save)
+				assert.NoError(t, err)
+				got[i] = rel
+			})
+		}
+		wg.Wait()
+		assert.ElementsMatch(t, []string{"Title.mp3", "Title (2).mp3", "Title (3).mp3", "Title (4).mp3"}, got)
+		for i, rel := range got {
+			assert.Equal(t, fmt.Sprint(i), readFile(t, filepath.Join(save, rel)))
+		}
+	}
+}
