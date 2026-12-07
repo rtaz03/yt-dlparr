@@ -28,6 +28,8 @@ var (
 	ErrLowDisk      = errors.New("not enough free space")
 	ErrConflict     = errors.New("not allowed in the job's state")
 	errNoCookieJar  = errors.New("no cookie jar configured")
+
+	errPendingAtRelease = errors.New("jobs: store writes pending at a plain unlock")
 )
 
 const (
@@ -131,7 +133,7 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 		return nil, err
 	}
 	m.mu.Lock()
-	m.dispatch() //nolint:contextcheck // runs derive from the manager's lifetime context
+	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context
 	m.unlock(ctx)
 	ticks, stop := d.Tick(expiryInterval)
 	m.wg.Go(func() {
@@ -160,7 +162,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 
 	m.mu.Lock()
 	err = m.admitLocked()
-	m.mu.Unlock()
+	m.release()
 	if err != nil {
 		return Job{}, err
 	}
@@ -179,7 +181,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 
 	m.mu.Lock()
 	if err := m.admitLocked(); err != nil {
-		m.mu.Unlock()
+		m.release()
 		m.removeCookies(id, o.UseCookies)
 		return Job{}, err
 	}
@@ -195,10 +197,10 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 		Files:     []File{},
 	}}
 	m.jobs[e.rec.ID] = e
-	m.put(e)
+	m.putLocked(e)
 	job := e.job()
 	m.queue = append(m.queue, e.rec.ID)
-	m.dispatch() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
+	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
 	m.unlock(ctx)
 	return job, nil
 }
@@ -252,7 +254,7 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 	m.mu.Lock()
 	e, ok := m.jobs[id]
 	if !ok {
-		m.mu.Unlock()
+		m.release()
 		return Job{}, ErrNotFound
 	}
 	if !m.closed {
@@ -273,11 +275,11 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 			e.cancelRun()
 		}
 		job := e.job()
-		m.mu.Unlock()
+		m.release()
 		return job, nil
 	case StateCompleted, StateFailed, StateCancelled:
 	}
-	m.mu.Unlock()
+	m.release()
 	return Job{}, ErrConflict
 }
 
@@ -285,11 +287,11 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()
 	e, ok := m.jobs[id]
 	if !ok {
-		m.mu.Unlock()
+		m.release()
 		return ErrNotFound
 	}
 	if !e.rec.State.Terminal() {
-		m.mu.Unlock()
+		m.release()
 		return ErrConflict
 	}
 	if !m.closed {
@@ -318,13 +320,13 @@ func (m *Manager) List(_ context.Context) []Job {
 	for i, e := range es {
 		out[i] = e.job()
 	}
-	m.mu.Unlock()
+	m.release()
 	return out
 }
 
 func (m *Manager) Get(_ context.Context, id string) (Job, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.release()
 	e, ok := m.jobs[id]
 	if !ok {
 		return Job{}, ErrNotFound
@@ -346,7 +348,7 @@ func (m *Manager) FilePath(_ context.Context, jobID, fileID string) (string, err
 			f.SavedPath = clonePtr(f.SavedPath)
 		}
 	}
-	m.mu.Unlock()
+	m.release()
 	if !ok {
 		return "", ErrNotFound
 	}
@@ -387,7 +389,7 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 			withCookies = append(withCookies, id)
 		}
 	}
-	m.mu.Unlock()
+	m.release()
 	m.cancel()
 	for _, id := range withCookies {
 		m.removeCookies(id, true)
@@ -417,7 +419,7 @@ func (m *Manager) sweepCookies(ctx context.Context) {
 	}
 }
 
-func (m *Manager) dispatch() {
+func (m *Manager) dispatchLocked() {
 	for !m.closed && m.running < m.d.MaxConcurrent && len(m.queue) > 0 {
 		id := m.queue[0]
 		m.queue = m.queue[1:]
@@ -434,7 +436,7 @@ func (m *Manager) dispatch() {
 		e.cancelAsked, e.timedOut = false, false
 		runYtdlp, cancel := m.newRun()
 		e.cancelRun = cancel
-		m.put(e)
+		m.putLocked(e)
 		m.running++
 		m.wg.Go(func() {
 			defer cancel()
@@ -450,7 +452,7 @@ func (m *Manager) newRun() (func(argv []string, on func(ytdlp.Event)) ytdlp.Resu
 	}, cancel
 }
 
-func (m *Manager) put(e *entry) {
+func (m *Manager) putLocked(e *entry) {
 	e.staged++
 	m.pending = append(m.pending, write{e: e, seq: e.staged, rec: e.rec.Clone()})
 	job := e.job()
@@ -462,6 +464,14 @@ func (m *Manager) removeLocked(e *entry) {
 	e.staged++
 	m.pending = append(m.pending, write{e: e, seq: e.staged, rec: Record{ID: e.rec.ID}, del: true})
 	m.events.publish(Event{Kind: EventRemoved, RemovedID: e.rec.ID})
+}
+
+func (m *Manager) release() {
+	pending := len(m.pending)
+	m.mu.Unlock()
+	if pending > 0 {
+		panic(errPendingAtRelease)
+	}
 }
 
 func (m *Manager) unlock(ctx context.Context) {

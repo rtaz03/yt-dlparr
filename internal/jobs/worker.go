@@ -34,13 +34,13 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	defer func() {
 		m.mu.Lock()
 		m.running--
-		m.dispatch()
+		m.dispatchLocked()
 		m.unlock(m.ctx)
 	}()
 
 	m.mu.Lock()
 	rec := e.rec.Clone()
-	m.mu.Unlock()
+	m.release()
 	id, useCookies := rec.ID, rec.Options.UseCookies
 
 	var cookiesFile string
@@ -82,7 +82,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 	m.mu.Lock()
 	cancelled, timedOut := e.cancelAsked, e.timedOut
-	m.mu.Unlock()
+	m.release()
 	switch {
 	case res.Succeeded():
 	case cancelled:
@@ -116,8 +116,8 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 func (m *Manager) timeout(e *entry) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if e.rec.State != StateRunning {
+	defer m.release()
+	if m.closed || e.rec.State != StateRunning {
 		return
 	}
 	e.timedOut = true
@@ -168,7 +168,7 @@ func (m *Manager) enterSaving(id string) bool {
 	m.mu.Lock()
 	e := m.jobs[id]
 	if e.cancelAsked {
-		m.mu.Unlock()
+		m.release()
 		return false
 	}
 	m.setPhaseLocked(e, PhaseSaving)
@@ -218,7 +218,7 @@ func (m *Manager) setPhaseLocked(e *entry, p Phase) {
 	if e.progress != nil {
 		e.progress.Phase = string(p)
 	}
-	m.put(e)
+	m.putLocked(e)
 }
 
 func (m *Manager) settle(id string, f File, code ErrorCode, msg ytdlp.UserError) bool {
@@ -259,7 +259,7 @@ func (m *Manager) finishLocked(e *entry, s State, code ErrorCode, msg string) {
 	e.rec.FinishedAt = &now
 	e.rec.ExpiresAt = &expires
 	e.progress = nil
-	m.put(e)
+	m.putLocked(e)
 }
 
 func (m *Manager) requeue(id string) {
@@ -271,7 +271,7 @@ func (m *Manager) requeue(id string) {
 	e.rec.StartedAt = nil
 	e.progress = nil
 	e.cancelRun = nil
-	m.put(e)
+	m.putLocked(e)
 }
 
 func (m *Manager) removeStaging(id string) {

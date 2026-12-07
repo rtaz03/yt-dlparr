@@ -71,7 +71,7 @@ func (m *Manager) recoverLocked(e *entry) bool {
 		e.rec.State = StateQueued
 		e.rec.Phase = nil
 		e.rec.StartedAt = nil
-		m.put(e)
+		m.putLocked(e)
 	}
 	if e.rec.State != StateQueued {
 		return false
