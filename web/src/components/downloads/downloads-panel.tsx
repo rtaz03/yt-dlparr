@@ -1,5 +1,12 @@
 import { InboxIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useEventCallback, useMediaQuery } from "usehooks-ts";
 import type { Job, JobState } from "@/api/client.ts";
 import {
@@ -12,12 +19,14 @@ import { useJobsState } from "@/lib/jobs-context.tsx";
 import { useCardActions } from "./card-actions.ts";
 import { jobTitle } from "./format.ts";
 import { ExpiredCard, JobCard, type SaveFolders } from "./job-card.tsx";
+import { ResizeHandle, usePanelWidth } from "./resize-handle.tsx";
 
 // The Downloads panel (design brief: Downloads panel): docked on the right
 // on wide screens, a Sheet on narrow ones. The server's jobs come first, then
 // this browser's records the server no longer holds, as Expired. A visually
 // hidden status line announces state changes; the list itself is not live,
-// so progress doesn't flood a screen reader.
+// so progress doesn't flood a screen reader. The docked panel's left edge
+// is a handle that resizes it (resize-handle.tsx); the Sheet is full width.
 
 const wideQuery = "(min-width: 1024px)";
 
@@ -64,7 +73,7 @@ function useStateChanges(jobs: Job[]): string {
   return line;
 }
 
-function PanelBody({
+const PanelBody = memo(function PanelBody({
   saveFolders,
   onNeedCookies,
 }: {
@@ -133,7 +142,7 @@ function PanelBody({
       )}
     </div>
   );
-}
+});
 
 function Summary() {
   const { jobs } = useJobsState();
@@ -220,11 +229,43 @@ export function DownloadsPanel({
 
   if (!open) return null;
   return (
+    <DockedPanel
+      id={id}
+      headingId={headingId}
+      saveFolders={saveFolders}
+      onClose={close}
+    />
+  );
+}
+
+function DockedPanel({
+  id,
+  headingId,
+  saveFolders,
+  onClose,
+}: {
+  id: string;
+  headingId: string;
+  saveFolders?: SaveFolders;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const { width, max, setWidth } = usePanelWidth();
+  return (
     <aside
+      ref={panel}
       id={id}
       aria-labelledby={headingId}
-      className="flex max-h-svh min-w-0 flex-[1_1_380px] flex-col border-l bg-card md:sticky md:top-0 md:max-w-[420px]"
+      style={{ width }}
+      className="relative flex max-h-svh flex-none flex-col border-l bg-card md:sticky md:top-0"
     >
+      <ResizeHandle
+        controls={id}
+        panel={panel}
+        width={width}
+        max={max}
+        onResize={setWidth}
+      />
       <PanelHeader
         title={
           <h2 id={headingId} className="text-base font-medium">
@@ -236,7 +277,7 @@ export function DownloadsPanel({
             <Summary />
           </p>
         }
-        onClose={close}
+        onClose={onClose}
       />
       <PanelBody saveFolders={saveFolders} onNeedCookies={noop} />
     </aside>

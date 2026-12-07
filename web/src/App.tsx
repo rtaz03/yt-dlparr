@@ -92,7 +92,7 @@ function Shell() {
 
   return (
     <TooltipProvider>
-      <div className="flex min-h-svh flex-wrap">
+      <div className="flex min-h-svh">
         <div className="relative flex min-w-0 flex-[999_1_560px] flex-col bg-glow">
           <ShellHeader
             versions={versions}

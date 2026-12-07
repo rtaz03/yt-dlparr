@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -408,5 +409,144 @@ describe("DownloadsPanel", () => {
     });
     expect(within(withCookies).getByText(hint)).toBeVisible();
     expect(within(card(/private-clip/)).queryByText(hint)).toBeNull();
+  });
+});
+
+describe("DownloadsPanel width", () => {
+  const widthKey = "yt-dlparr:panel-width";
+  const defaultWidth = 380;
+
+  function setViewportWidth(width: number) {
+    vi.stubGlobal("innerWidth", width);
+    window.dispatchEvent(new Event("resize"));
+  }
+
+  function handle() {
+    return screen.getByRole("separator", { name: "Resize downloads panel" });
+  }
+
+  function panelWidth() {
+    return screen.getByRole("complementary", { name: "Downloads" }).style.width;
+  }
+
+  function press(key: string, shiftKey = false) {
+    fireEvent.keyDown(handle(), { key, shiftKey });
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    setViewportWidth(1280);
+  });
+
+  it("starts at the default width, with a labelled vertical separator", async () => {
+    await mount([]);
+    const h = handle();
+    expect(h).toHaveAttribute("aria-orientation", "vertical");
+    expect(h).toHaveAttribute("aria-valuemin", "320");
+    expect(h).toHaveAttribute("aria-valuemax", "720");
+    expect(h).toHaveAttribute("aria-valuenow", String(defaultWidth));
+    expect(h).toHaveAttribute("tabindex", "0");
+    expect(panelWidth()).toBe(`${defaultWidth}px`);
+  });
+
+  it("resizes from the keyboard by 16 px, 64 px with Shift, and clamps", async () => {
+    await mount([]);
+    press("ArrowLeft");
+    expect(handle()).toHaveAttribute("aria-valuenow", "396");
+    press("ArrowLeft", true);
+    expect(handle()).toHaveAttribute("aria-valuenow", "460");
+    press("ArrowRight");
+    expect(handle()).toHaveAttribute("aria-valuenow", "444");
+    expect(panelWidth()).toBe("444px");
+    press("Home");
+    expect(handle()).toHaveAttribute("aria-valuenow", "720");
+    press("ArrowLeft", true);
+    expect(handle()).toHaveAttribute("aria-valuenow", "720");
+    press("End");
+    expect(handle()).toHaveAttribute("aria-valuenow", "320");
+    press("ArrowRight");
+    expect(handle()).toHaveAttribute("aria-valuenow", "320");
+  });
+
+  it("caps the width at 60% of a narrower window", async () => {
+    setViewportWidth(1024);
+    await mount([]);
+    expect(handle()).toHaveAttribute("aria-valuemax", "614");
+    press("Home");
+    expect(panelWidth()).toBe("614px");
+  });
+
+  it("keeps the width across remounts", async () => {
+    await mount([]);
+    press("ArrowLeft", true);
+    expect(localStorage.getItem(widthKey)).toBe("444");
+    cleanup();
+    await mount([]);
+    expect(handle()).toHaveAttribute("aria-valuenow", "444");
+  });
+
+  it.each(["not a number", "100", "9999", '"500"', "null"])(
+    "falls back to the default for the stored value %s",
+    async (stored) => {
+      localStorage.setItem(widthKey, stored);
+      await mount([]);
+      expect(handle()).toHaveAttribute("aria-valuenow", String(defaultWidth));
+    },
+  );
+
+  it("re-clamps the stored width when the window shrinks", async () => {
+    localStorage.setItem(widthKey, "700");
+    await mount([]);
+    expect(handle()).toHaveAttribute("aria-valuenow", "700");
+    await act(async () => {
+      setViewportWidth(1100);
+    });
+    expect(handle()).toHaveAttribute("aria-valuemax", "660");
+    expect(handle()).toHaveAttribute("aria-valuenow", "660");
+    expect(panelWidth()).toBe("660px");
+    await act(async () => {
+      setViewportWidth(1280);
+    });
+    expect(handle()).toHaveAttribute("aria-valuenow", "700");
+  });
+
+  it("resets to the default on double-click", async () => {
+    localStorage.setItem(widthKey, "600");
+    await mount([]);
+    fireEvent.doubleClick(handle());
+    expect(handle()).toHaveAttribute("aria-valuenow", String(defaultWidth));
+    expect(localStorage.getItem(widthKey)).toBe(String(defaultWidth));
+  });
+
+  it("drags with pointer capture, saves on release, and re-renders no card", async () => {
+    await mount([running, queued]);
+    await screen.findAllByRole("article");
+    cardRenders.clear();
+    const h = handle();
+    const capture = vi.spyOn(h, "setPointerCapture");
+    fireEvent.pointerDown(h, { pointerId: 1, clientX: 900, button: 0 });
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.style.userSelect).toBe("none");
+    for (let x = 899; x >= 800; x--) {
+      fireEvent.pointerMove(h, { pointerId: 1, clientX: x });
+    }
+    expect(panelWidth()).toBe("480px");
+    expect(h).toHaveAttribute("aria-valuenow", "480");
+    expect(localStorage.getItem(widthKey)).toBeNull();
+    fireEvent.pointerUp(h, { pointerId: 1, clientX: 800 });
+    expect(localStorage.getItem(widthKey)).toBe("480");
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    expect(Object.fromEntries(cardRenders)).toEqual({});
+  });
+
+  it("leaves the narrow Sheet at full width, whatever is stored", async () => {
+    localStorage.setItem(widthKey, "600");
+    setWide(false);
+    await mount([]);
+    const dialog = screen.getByRole("dialog", { name: "Downloads" });
+    expect(dialog.style.width).toBe("");
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 });
