@@ -85,6 +85,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("job card badges", () => {
+  it.each([
+    ["Done", "secondary", done],
+    [
+      "Failed",
+      "destructive",
+      { ...done, state: "failed", error: "x", files: [] },
+    ],
+    ["Cancelled", "secondary", { ...done, state: "cancelled", files: [] }],
+  ] as const)("shows %s as a %s badge", async (label, variant, j) => {
+    await mount([j as Job]);
+    const badge = await screen.findByText(label);
+    expect(badge).toHaveAttribute("data-slot", "badge");
+    expect(badge).toHaveAttribute("data-variant", variant);
+  });
+});
+
 describe("job card metadata", () => {
   it("shows the URL until meta arrives, then the title and source", async () => {
     const es = await mount([running]);
