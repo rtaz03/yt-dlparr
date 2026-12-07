@@ -115,6 +115,7 @@ type fakeStager struct {
 	err     error
 	mu      sync.Mutex
 	removed []string
+	strays  []string
 }
 
 func (s *fakeStager) Create(id string) (string, error) {
@@ -130,6 +131,19 @@ func (s *fakeStager) Remove(id string) error {
 	s.removed = append(s.removed, id)
 	s.mu.Unlock()
 	return os.RemoveAll(filepath.Join(s.root, id))
+}
+
+func (s *fakeStager) RemoveStray(path string) error {
+	s.mu.Lock()
+	s.strays = append(s.strays, path)
+	s.mu.Unlock()
+	return os.Remove(path)
+}
+
+func (s *fakeStager) strayPaths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.strays)
 }
 
 func (s *fakeStager) removedIDs() []string {
@@ -452,6 +466,52 @@ func TestProgressIsLiveButNotStored(t *testing.T) {
 	j = h.waitTerminal(t, id)
 	assert.Equal(t, jobs.StateCompleted, j.State)
 	assert.Nil(t, j.Progress)
+}
+
+const errOutsideText = "The file landed outside its download folder and was deleted. Check the server's filename templates."
+
+func writeAbove(argv []string) (string, error) {
+	p := filepath.Join(filepath.Dir(stagingDir(argv)), stagedName)
+	return p, os.WriteFile(p, []byte("stray"), 0o600)
+}
+
+func escaping() runnerFunc {
+	return func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		on(downloadEvents[0])
+		if err := os.MkdirAll(stagingDir(argv), 0o750); err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		p, err := writeAbove(argv)
+		if err != nil {
+			return ytdlp.Result{ExitCode: -1, Err: err}
+		}
+		return ytdlp.Result{ExitCode: 101, Files: []string{p}}
+	}
+}
+
+func TestFileOutsideTheOutputFolderFailsAndIsRemoved(t *testing.T) {
+	h := newHarness(t, escaping())
+	j := h.waitTerminal(t, h.create(t, ytdlp.Options{}).ID)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+	assert.Equal(t, errOutsideText, j.Error)
+	assert.Empty(t, j.Files)
+	assert.Zero(t, h.pub.calls.Load())
+	assert.Contains(t, h.stager.removedIDs(), j.ID)
+	assert.NoDirExists(t, filepath.Join(h.stagingDir, j.ID))
+}
+
+func TestFileOutsideTheJobFolderFailsAndIsRemovedThroughTheStager(t *testing.T) {
+	h := newHarness(t, escaping())
+	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
+
+	assert.Equal(t, jobs.StateFailed, j.State)
+	assert.Equal(t, errOutsideText, j.Error)
+	stray := filepath.Join(h.stagingDir, stagedName)
+	assert.Equal(t, []string{stray}, h.stager.strayPaths())
+	assert.NoFileExists(t, stray)
+	assert.Zero(t, h.pub.calls.Load())
 }
 
 func TestFailedJobs(t *testing.T) {

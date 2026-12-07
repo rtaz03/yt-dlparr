@@ -49,9 +49,10 @@ func BuildArgv(c ArgvConfig, o Options, url string) []string {
 		"--no-mtime", "--no-quiet", "--progress", "--newline", "--color=no_color",
 		"--cache-dir=" + c.CacheDir,
 		"--js-runtimes=deno:" + c.DenoPath,
-		"--paths=" + c.StagingDir,
+		"--paths=" + OutputDir(c.StagingDir, c.Template),
 		"--output=" + c.Template,
 	}
+	a = append(a, folderRules(c.Template, c.RestrictFilenames)...)
 	a = append(a, networkFlags(c.Network)...)
 	if c.RestrictFilenames {
 		a = append(a, "--restrict-filenames")

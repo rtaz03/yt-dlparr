@@ -52,3 +52,55 @@ func TestStagingSymlinkedJobFolder(t *testing.T) {
 	assert.True(t, exists(t, filepath.Join(outside, "keep")), "Remove followed the symlink and deleted its target's contents")
 	assert.False(t, exists(t, filepath.Join(root, "job-1")), "Remove left the symlink")
 }
+
+const otherJob = "0b6e2c1a-4f3d-4c5b-9a8e-7d6f5e4c3b2a"
+
+func TestStagingRemoveStray(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "staging")
+	s := files.Staging{Root: root}
+	writeFile(t, filepath.Join(root, ".ignore"), "keep")
+
+	direct := filepath.Join(root, "Title [x].mp3")
+	writeFile(t, direct, "stray")
+	require.NoError(t, s.RemoveStray(direct))
+	assert.False(t, exists(t, direct))
+
+	nested := filepath.Join(root, "Channel", "Album", "Title [x].mp3")
+	writeFile(t, nested, "stray")
+	require.NoError(t, s.RemoveStray(filepath.Join(root, "Channel", "_", "..", "Album", "Title [x].mp3")))
+	assert.False(t, exists(t, filepath.Join(root, "Channel")), "RemoveStray left the stray's empty folders")
+	assert.True(t, exists(t, root))
+	assert.True(t, exists(t, filepath.Join(root, ".ignore")))
+
+	sibling := filepath.Join(root, "Channel", "Other.mp3")
+	writeFile(t, sibling, "keep")
+	writeFile(t, filepath.Join(root, "Channel", "Title [x].mp3"), "stray")
+	require.NoError(t, s.RemoveStray(filepath.Join(root, "Channel", "Title [x].mp3")))
+	assert.True(t, exists(t, sibling), "RemoveStray removed a folder that still holds other files")
+}
+
+func TestStagingRemoveStrayRefuses(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "staging")
+	outside := filepath.Join(base, "outside")
+	s := files.Staging{Root: root}
+	writeFile(t, filepath.Join(root, otherJob, "Title [x].mp3"), "another job's file")
+	writeFile(t, filepath.Join(outside, "Title [x].mp3"), "outside")
+	symlink(t, outside, filepath.Join(root, "link"))
+
+	for name, path := range map[string]string{
+		"another job's folder":  filepath.Join(root, otherJob, "Title [x].mp3"),
+		"a job's folder itself": filepath.Join(root, otherJob),
+		"outside the root":      filepath.Join(outside, "Title [x].mp3"),
+		"the root's parent":     filepath.Join(root, "..", "outside", "Title [x].mp3"),
+		"through a symlink":     filepath.Join(root, "link", "Title [x].mp3"),
+		"the root":              root,
+		"a relative path":       "Title [x].mp3",
+	} {
+		require.Error(t, s.RemoveStray(path), name)
+	}
+	assert.True(t, exists(t, filepath.Join(root, otherJob, "Title [x].mp3")))
+	assert.True(t, exists(t, filepath.Join(outside, "Title [x].mp3")))
+	assert.True(t, exists(t, root))
+}

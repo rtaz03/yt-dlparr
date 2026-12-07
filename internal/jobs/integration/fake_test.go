@@ -144,4 +144,42 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 			assert.NotContains(t, j.Error, resolved)
 		}
 	})
+	staging := filepath.Join(dataDir, "staging")
+	keep := map[string]string{
+		filepath.Join(staging, ".ignore"): "a media server's file",
+		filepath.Join(dataDir, "keep"):    "beside the staging folder",
+	}
+	for p, content := range keep {
+		require.NoError(t, os.WriteFile(p, []byte(content), 0o600))
+	}
+	const outsideText = "The file landed outside its download folder and was deleted. Check the server's filename templates."
+
+	t.Run("file escaping a template folder", func(t *testing.T) {
+		created, err := m.Create(ctx, "https://fixtures.invalid/escape", ytdlp.Options{AudioOnly: true}, "")
+		require.NoError(t, err)
+		j := wait(t, created.ID)
+
+		assert.Equal(t, jobs.StateFailed, j.State)
+		assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
+		assert.Equal(t, outsideText, j.Error)
+		assert.NoDirExists(t, filepath.Join(staging, j.ID))
+		assert.NoFileExists(t, filepath.Join(audioDir, "Escaped [escape].mp3"))
+	})
+
+	t.Run("file escaping the job folder", func(t *testing.T) {
+		created, err := m.Create(ctx, "https://fixtures.invalid/escape", ytdlp.Options{}, "")
+		require.NoError(t, err)
+		j := wait(t, created.ID)
+
+		assert.Equal(t, jobs.StateFailed, j.State)
+		assert.Equal(t, outsideText, j.Error)
+		assert.NoFileExists(t, filepath.Join(staging, "Escaped [escape].mp4"))
+		assert.NoDirExists(t, filepath.Join(staging, j.ID))
+	})
+
+	for p, content := range keep {
+		b, err := os.ReadFile(p) //nolint:gosec // test temp folder.
+		require.NoError(t, err)
+		assert.Equal(t, content, string(b))
+	}
 }

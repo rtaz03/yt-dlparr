@@ -34,6 +34,12 @@ func TestValidateTemplate(t *testing.T) {
 		{"control character", "%(title)s\n.%(ext)s", false},
 		{"nul", "%(title)s\x00.%(ext)s", false},
 		{"dash prefix ok", "-%(title)s.%(ext)s", true},
+		{"env var expands to an absolute path", "$HOME/%(title)s.%(ext)s", false},
+		{"braced env var", "${HOME}/%(title)s.%(ext)s", false},
+		{"env var in a folder", "a/$HOME/%(title)s.%(ext)s", false},
+		{"home folder", "~/%(title)s.%(ext)s", false},
+		{"other user's home folder", "~root/%(title)s.%(ext)s", false},
+		{"tilde inside a name ok", "a~b/%(title)s.%(ext)s", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

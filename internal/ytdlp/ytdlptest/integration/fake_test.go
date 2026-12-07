@@ -100,6 +100,18 @@ func TestReplayRendersTemplateSubfolder(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestEscapeWritesAboveItsPaths(t *testing.T) {
+	job := t.TempDir()
+	home := filepath.Join(job, "_")
+	r := run(t, "yt-dlp", "--paths="+home, "--output=%(uploader)s/%(title)s.%(ext)s", "-x",
+		"--", "https://fixtures.invalid/escape")
+	require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+	want := filepath.Join(job, "Escaped [escape].mp3")
+	require.Contains(t, r.stdout, `YTDLPARR_F "`+want+`"`)
+	require.FileExists(t, want)
+	require.DirExists(t, home)
+}
+
 func TestSlowLastsSeveralSeconds(t *testing.T) {
 	t.Parallel()
 	staging := t.TempDir()

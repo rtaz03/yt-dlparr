@@ -23,6 +23,7 @@ type Runner interface {
 type Stager interface {
 	Create(jobID string) (string, error)
 	Remove(jobID string) error
+	RemoveStray(path string) error
 }
 
 type CookieJar interface {

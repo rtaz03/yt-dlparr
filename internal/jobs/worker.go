@@ -21,7 +21,7 @@ const (
 
 const (
 	errStorage       ytdlp.UserError = "Couldn't save the file. Check the server log for details."
-	errOutsideStage  ytdlp.UserError = "yt-dlp reported a file outside its staging folder."
+	errOutsideStage  ytdlp.UserError = "The file landed outside its download folder and was deleted. Check the server's filename templates."
 	errFileMissing   ytdlp.UserError = "yt-dlp's file is missing."
 	errMultipleFiles ytdlp.UserError = "yt-dlp reported more than one file."
 	errCouldntRun    ytdlp.UserError = "yt-dlp couldn't run."
@@ -78,6 +78,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	if m.d.JobTimeout > 0 {
 		stop = m.d.AfterFunc(m.d.JobTimeout, func() { m.timeout(e) })
 	}
+	home := ytdlp.OutputDir(dir, cfg.Template)
 	stall := startStallTimer(m.d.AfterFunc, m.d.StallTimeout, func() { m.stalled(e) })
 	sizes := m.newSizeEstimator(id, dir)
 	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) {
@@ -112,7 +113,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		m.fail(id, ErrorCodeStalled, string(errStalled))
 		return
 	default:
-		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
+		msg := hidePaths(failureText(res, m.d.MaxFilesize), map[string]string{home: stagingPlaceholder, dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
 		m.removeStaging(id)
 		if res.Err != nil {
 			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logKeyJob, id), slog.Int(logKeyExit, res.ExitCode), slog.Any(logKeyErr, res.Err))
@@ -121,7 +122,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		return
 	}
 
-	f, code, msg, cancelled := m.collect(id, rec, dir, res.Files[0])
+	f, code, msg, cancelled := m.collect(id, rec, dir, home, res.Files[0])
 	if cancelled || !m.settle(id, f, code, msg) {
 		m.removeStaging(id)
 		m.finish(id, StateCancelled, "", "")
@@ -152,15 +153,16 @@ func (m *Manager) stalled(e *entry) {
 	}
 }
 
-func (m *Manager) collect(id string, rec Record, dir, staged string) (File, ErrorCode, ytdlp.UserError, bool) {
+func (m *Manager) collect(id string, rec Record, dir, home, staged string) (File, ErrorCode, ytdlp.UserError, bool) {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		return File{}, ErrorCodeStorage, errStorage, false
 	}
-	p, err := files.Contained(dir, staged)
+	p, err := files.Contained(home, staged)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "reported file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.log.ErrorContext(m.ctx, "reported file outside its folder", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		m.removeStray(id, dir, staged)
 		return File{}, ErrorCodeYtdlp, errOutsideStage, false
 	}
 	rel, err := filepath.Rel(realDir, p)
@@ -176,7 +178,7 @@ func (m *Manager) collect(id string, rec Record, dir, staged string) (File, Erro
 	if !m.enterSaving(id) {
 		return File{}, "", "", true
 	}
-	saved, err := m.d.Publisher.Publish(m.ctx, staged, dir, m.saveDir(rec.Kind), func(copied, total int64) { m.saved(id, copied, total) })
+	saved, err := m.d.Publisher.Publish(m.ctx, staged, home, m.saveDir(rec.Kind), func(copied, total int64) { m.saved(id, copied, total) })
 	if err != nil && m.ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		return File{}, ErrorCodeInterrupted, errSaveShutdown, false
@@ -323,6 +325,15 @@ func (m *Manager) requeue(id string) {
 	e.progress = nil
 	e.cancelRun = nil
 	m.putLocked(e)
+}
+
+func (m *Manager) removeStray(id, dir, staged string) {
+	if _, err := files.Contained(dir, staged); err != nil {
+		if err := m.d.Stager.RemoveStray(staged); err != nil {
+			m.log.ErrorContext(m.ctx, "remove stray file", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
+		}
+	}
+	m.removeStaging(id)
 }
 
 func (m *Manager) removeStaging(id string) {

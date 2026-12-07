@@ -112,6 +112,8 @@ func ytdlp(args []string) int {
 		return slowMerge(o)
 	case "cookies-warning":
 		return cookiesWarning(o)
+	case "escape":
+		return escape(o)
 	case "cookies-check":
 		if code, ok := cookiesCheck(o); !ok {
 			return code
@@ -415,6 +417,29 @@ func slowMerge(o options) int {
 		return 1
 	}
 	fmt.Println(line)
+	return 101
+}
+
+func escape(o options) int {
+	ext := "mp4"
+	if o.audioOnly {
+		ext = "mp3"
+	}
+	if err := os.MkdirAll(o.paths, 0o750); err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	p := filepath.Join(filepath.Dir(o.paths), "Escaped [escape]."+ext)
+	if err := os.WriteFile(p, []byte("fake media that left its folder\n"), 0o600); err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	fmt.Println("YTDLPARR_F " + string(b))
 	return 101
 }
 

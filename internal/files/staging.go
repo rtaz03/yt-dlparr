@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
 )
@@ -59,4 +60,51 @@ func mkdirAll0755(dir string) error {
 		return err
 	}
 	return os.Chmod(dir, 0o755) //nolint:gosec // folders are 0755 by design
+}
+
+var errStrayInJob = errors.New("path is in a job's staging folder")
+
+func (s Staging) RemoveStray(path string) error {
+	rootAbs, err := filepath.Abs(s.Root)
+	if err != nil {
+		return err
+	}
+	rel, err := strayRel(rootAbs, path)
+	if err != nil {
+		return err
+	}
+	if first, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); jobIDName(first) {
+		return fmt.Errorf("%w: %s", errStrayInJob, path)
+	}
+	root, err := os.OpenRoot(rootAbs)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.Remove(rel); err != nil {
+		return err
+	}
+	for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
+		if root.Remove(dir) != nil {
+			break
+		}
+	}
+	return nil
+}
+
+func strayRel(rootAbs, path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("%w: %s", ErrNotContained, path)
+	}
+	path = filepath.Clean(path)
+	roots := []string{rootAbs}
+	if resolved, err := filepath.EvalSymlinks(rootAbs); err == nil && resolved != rootAbs {
+		roots = append(roots, resolved)
+	}
+	for _, r := range roots {
+		if rel, err := filepath.Rel(r, path); err == nil && rel != "." && filepath.IsLocal(rel) {
+			return rel, nil
+		}
+	}
+	return "", fmt.Errorf("%w: %s", ErrNotContained, path)
 }

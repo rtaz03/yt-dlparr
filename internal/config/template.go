@@ -14,6 +14,7 @@ var (
 	errDotDot       = errors.New(`must not contain a ".." segment`)
 	errNoExt        = errors.New(`must end in ".%(ext)s"`)
 	errNoName       = errors.New(`must have a file name before ".%(ext)s"`)
+	errExpands      = errors.New(`must not contain "$" or start with "~", which yt-dlp expands`)
 )
 
 const extSuffix = ".%(ext)s"
@@ -30,6 +31,8 @@ func ValidateTemplate(t string) error {
 		return errNotRelative
 	case typePrefix.MatchString(t):
 		return errTypePrefix
+	case strings.Contains(t, "$") || strings.HasPrefix(t, "~"):
+		return errExpands
 	}
 	segments := strings.FieldsFunc(t, func(r rune) bool { return r == '/' || r == '\\' })
 	if slices.Contains(segments, "..") {

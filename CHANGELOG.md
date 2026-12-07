@@ -22,6 +22,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Security
 
+- A filename template's folders can no longer lead outside a job's folder. A folder value that is only dots and punctuation, such as a channel named `..`, becomes `_`; a file that still lands outside fails the job and is deleted. Templates that contain `$` or start with `~`, which yt-dlp expands, are refused at startup.
 - Every response carries a strict Content-Security-Policy (no inline scripts or styles, no `eval`), plus `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and a `Permissions-Policy` that turns off features the app never uses. HSTS is left to your reverse proxy.
 - `YTDLPARR_PROXY` reaches yt-dlp in its environment instead of its command line, where any user on the host could read it. With a proxy set, downloads use yt-dlp's own downloader, so FFmpeg no longer fetches around a SOCKS proxy.
 - A URL with a user name or password is refused, since every client sees every job's URL.
