@@ -4,6 +4,10 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Changed
+
+- The image is about half the size (about 133 MB compressed, down from about 290 MB): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature.
+
 ## [0.1.0] - 2026-12-06
 
 The first release: a self-hosted web UI and Docker image around yt-dlp that downloads one video or audio file per job.
