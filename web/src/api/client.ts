@@ -5,6 +5,7 @@
 import type { CreateJobRequest, Info, Job } from "@/api/gen/api.schemas.ts";
 import * as info from "@/api/gen/info/info.ts";
 import * as jobs from "@/api/gen/jobs/jobs.ts";
+import * as probes from "@/api/gen/probes/probes.ts";
 
 export { NetworkError } from "@/api/fetch.ts";
 
@@ -73,6 +74,28 @@ export function createJob(req: CreateJobRequest): Promise<Job> {
 
 export function getInfo(): Promise<Info> {
   return unwrap<Info>(info.getInfo());
+}
+
+/** /readyz's answer: `failing` names each failed check, in the server's order. */
+export type Readiness = { ready: boolean; failing: string[] };
+
+const failedCheck = /^\[-\]([a-z0-9-]+) failed/;
+
+/**
+ * Asks /readyz for every check. Any status but 2xx counts as not ready
+ * (a proxy's 502 too); a network failure throws a NetworkError.
+ */
+export async function getReadiness(signal?: AbortSignal): Promise<Readiness> {
+  const r = await probes.readyz({ verbose: "" }, { signal });
+  const ready = r.status >= 200 && r.status < 300;
+  const body = typeof r.data === "string" ? r.data : "";
+  const failing = ready
+    ? []
+    : body.split("\n").flatMap((line) => {
+        const name = failedCheck.exec(line)?.[1];
+        return name ? [name] : [];
+      });
+  return { ready, failing };
 }
 
 /** The file endpoint's URL, for a download link. */

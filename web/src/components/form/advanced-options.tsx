@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { type Control, Controller } from "react-hook-form";
 import type {
   SponsorblockCategory,
   SponsorblockMode,
@@ -14,6 +15,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { SavedCookies } from "@/lib/cookies.ts";
+import type { FormValues } from "@/lib/form-errors.ts";
 import { audioFormats, labelOf, videoContainers } from "@/lib/option-labels.ts";
 import {
   type AdvancedTab,
@@ -103,14 +105,17 @@ const categories: {
 ];
 
 export type AdvancedOptionsProps = {
+  control: Control<FormValues>;
+  /** The form's current values, for the notes and the disabled controls. */
   state: FormState;
-  onChange: (patch: Partial<FormState>) => void;
   tab: AdvancedTab;
   onTabChange: (tab: AdvancedTab) => void;
   errors: Record<string, string>;
   /** Undefined when this browser has no saved cookies. */
   cookies: SavedCookies | undefined;
+  /** Also turns Use cookies on. */
   onCookiesSaved: (saved: SavedCookies) => void;
+  /** Also turns Use cookies off. */
   onCookiesRemoved: () => void;
 };
 
@@ -162,33 +167,44 @@ export function AdvancedOptions(props: AdvancedOptionsProps) {
   );
 }
 
-function SubtitlesTab({ state, onChange, errors }: AdvancedOptionsProps) {
+function SubtitlesTab({ control, errors }: AdvancedOptionsProps) {
   const langsId = useId();
   const hintId = useId();
   const errorId = useId();
   const error = errors.subtitleLangs;
   return (
     <>
-      <SwitchField
-        label="Embed subtitles in the video"
-        info="Downloads the video's subtitles and writes them into the video, so players can turn them on."
-        checked={state.subtitles}
-        onCheckedChange={(subtitles) => onChange({ subtitles })}
-        error={errors.subtitles}
+      <Controller
+        control={control}
+        name="subtitles"
+        render={({ field }) => (
+          <SwitchField
+            label="Embed subtitles in the video"
+            info="Downloads the video's subtitles and writes them into the video, so players can turn them on."
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            error={errors.subtitles}
+          />
+        )}
       />
       <div className="flex max-w-72 flex-col gap-1">
         <label htmlFor={langsId} className="text-soft-foreground">
           Languages
         </label>
-        <Input
-          id={langsId}
-          value={state.subtitleLangs}
-          onChange={(e) => onChange({ subtitleLangs: e.target.value })}
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${errorId} ${hintId}` : hintId}
-          className="h-11 rounded-[10px] px-3 font-mono text-sm md:h-9 md:text-sm"
+        <Controller
+          control={control}
+          name="subtitleLangs"
+          render={({ field }) => (
+            <Input
+              {...field}
+              id={langsId}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${errorId} ${hintId}` : hintId}
+              className="h-11 rounded-[10px] px-3 font-mono text-sm md:h-9 md:text-sm"
+            />
+          )}
         />
         {error && (
           <p id={errorId} className="text-sm text-destructive">
@@ -203,7 +219,7 @@ function SubtitlesTab({ state, onChange, errors }: AdvancedOptionsProps) {
   );
 }
 
-function EmbedTab({ state, onChange, errors }: AdvancedOptionsProps) {
+function EmbedTab({ control, state, errors }: AdvancedOptionsProps) {
   const format = state.audioOnly
     ? labelOf(audioFormats, state.audioFormat)
     : labelOf(videoContainers, state.videoContainer);
@@ -212,93 +228,127 @@ function EmbedTab({ state, onChange, errors }: AdvancedOptionsProps) {
       <span className="text-xs text-muted-foreground">
         Written into the file so media players show them.
       </span>
-      <SwitchField
-        label="Thumbnail"
-        info="Adds the video's thumbnail to the file as cover art."
-        checked={state.embedThumbnail}
-        onCheckedChange={(embedThumbnail) => onChange({ embedThumbnail })}
-        disabledReason={
-          thumbnailSupported(state)
-            ? undefined
-            : `${format} files can't hold a thumbnail.`
-        }
-        error={errors.embedThumbnail}
+      <Controller
+        control={control}
+        name="embedThumbnail"
+        render={({ field }) => (
+          <SwitchField
+            label="Thumbnail"
+            info="Adds the video's thumbnail to the file as cover art."
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            disabledReason={
+              thumbnailSupported(state)
+                ? undefined
+                : `${format} files can't hold a thumbnail.`
+            }
+            error={errors.embedThumbnail}
+          />
+        )}
       />
-      <SwitchField
-        label="Metadata"
-        info="Writes the title, uploader, date and description into the file's tags."
-        checked={state.embedMetadata}
-        onCheckedChange={(embedMetadata) => onChange({ embedMetadata })}
-        error={errors.embedMetadata}
+      <Controller
+        control={control}
+        name="embedMetadata"
+        render={({ field }) => (
+          <SwitchField
+            label="Metadata"
+            info="Writes the title, uploader, date and description into the file's tags."
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            error={errors.embedMetadata}
+          />
+        )}
       />
-      <SwitchField
-        label="Chapters"
-        info="Adds the video's chapter markers to the file, so players can jump between sections."
-        checked={state.embedChapters}
-        onCheckedChange={(embedChapters) => onChange({ embedChapters })}
-        error={errors.embedChapters}
+      <Controller
+        control={control}
+        name="embedChapters"
+        render={({ field }) => (
+          <SwitchField
+            label="Chapters"
+            info="Adds the video's chapter markers to the file, so players can jump between sections."
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            error={errors.embedChapters}
+          />
+        )}
       />
     </>
   );
 }
 
-function SponsorBlockTab({ state, onChange, errors }: AdvancedOptionsProps) {
+function toggled(
+  chosen: SponsorblockCategory[],
+  c: SponsorblockCategory,
+  on: boolean,
+): SponsorblockCategory[] {
+  return on ? [...chosen, c] : chosen.filter((x) => x !== c);
+}
+
+function SponsorBlockTab({ control, state, errors }: AdvancedOptionsProps) {
   const errorId = useId();
   const mode = modes.find((m) => m.value === state.sponsorblockMode);
   const error = errors.sponsorblockCategories ?? errors.sponsorblockMode;
-  function toggle(c: SponsorblockCategory, on: boolean) {
-    const next = on
-      ? [...state.sponsorblockCategories, c]
-      : state.sponsorblockCategories.filter((x) => x !== c);
-    onChange({ sponsorblockCategories: next });
-  }
   return (
     <>
-      <ToggleGroup
-        type="single"
-        aria-label="SponsorBlock"
-        value={state.sponsorblockMode}
-        onValueChange={(v) => {
-          if (v) onChange({ sponsorblockMode: v as SponsorblockMode });
-        }}
-        spacing={1.5}
-        className="flex-wrap"
-      >
-        {modes.map((m) => (
-          <ToggleGroupItem
-            key={m.value}
-            value={m.value}
-            className={`${pill} ${pillOff} ${pillOn} px-3.5 font-normal`}
+      <Controller
+        control={control}
+        name="sponsorblockMode"
+        render={({ field }) => (
+          <ToggleGroup
+            type="single"
+            aria-label="SponsorBlock"
+            value={field.value}
+            onValueChange={(v) => {
+              if (v) field.onChange(v as SponsorblockMode);
+            }}
+            spacing={1.5}
+            className="flex-wrap"
           >
-            {m.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+            {modes.map((m) => (
+              <ToggleGroupItem
+                key={m.value}
+                value={m.value}
+                className={`${pill} ${pillOff} ${pillOn} px-3.5 font-normal`}
+              >
+                {m.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+      />
       <span className="text-xs text-muted-foreground">{mode?.help}</span>
       {state.sponsorblockMode !== "off" && (
-        <fieldset
-          aria-label="Segments"
-          aria-describedby={error ? errorId : undefined}
-          aria-invalid={error ? true : undefined}
-          className="flex flex-wrap gap-1.5 pt-1"
-        >
-          {categories.map((c) => (
-            <Tooltip key={c.value}>
-              <TooltipTrigger asChild>
-                <Toggle
-                  pressed={state.sponsorblockCategories.includes(c.value)}
-                  onPressedChange={(on) => toggle(c.value, on)}
-                  className={`${pill} ${pillOff} ${pillOn} aria-pressed:border-primary px-3.5 font-normal md:h-8`}
-                >
-                  {c.label}
-                </Toggle>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-60 text-xs leading-snug">
-                {c.tip}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </fieldset>
+        <Controller
+          control={control}
+          name="sponsorblockCategories"
+          render={({ field }) => (
+            <fieldset
+              aria-label="Segments"
+              aria-describedby={error ? errorId : undefined}
+              aria-invalid={error ? true : undefined}
+              className="flex flex-wrap gap-1.5 pt-1"
+            >
+              {categories.map((c) => (
+                <Tooltip key={c.value}>
+                  <TooltipTrigger asChild>
+                    <Toggle
+                      pressed={field.value.includes(c.value)}
+                      onPressedChange={(on) =>
+                        field.onChange(toggled(field.value, c.value, on))
+                      }
+                      className={`${pill} ${pillOff} ${pillOn} aria-pressed:border-primary px-3.5 font-normal md:h-8`}
+                    >
+                      {c.label}
+                    </Toggle>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-60 text-xs leading-snug">
+                    {c.tip}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </fieldset>
+          )}
+        />
       )}
       {error && (
         <p id={errorId} className="text-sm text-destructive">
@@ -318,8 +368,7 @@ function summaryLine(c: SavedCookies): string {
 }
 
 function SignInTab({
-  state,
-  onChange,
+  control,
   errors,
   cookies,
   onCookiesSaved,
@@ -332,13 +381,19 @@ function SignInTab({
   const describedBy = cookiesError ? errorId : undefined;
   return (
     <>
-      <SwitchField
-        label="Use cookies"
-        info="Sends your saved cookies with this download, so the site sees you as signed in."
-        checked={state.useCookies}
-        onCheckedChange={(useCookies) => onChange({ useCookies })}
-        disabledReason={cookies ? undefined : "Load a cookies.txt first."}
-        error={errors.useCookies}
+      <Controller
+        control={control}
+        name="useCookies"
+        render={({ field }) => (
+          <SwitchField
+            label="Use cookies"
+            info="Sends your saved cookies with this download, so the site sees you as signed in."
+            checked={field.value}
+            onCheckedChange={field.onChange}
+            disabledReason={cookies ? undefined : "Load a cookies.txt first."}
+            error={errors.useCookies}
+          />
+        )}
       />
       <span className="text-xs text-muted-foreground">
         For age-restricted, members-only or Premium videos. Cookies stay in this
@@ -398,10 +453,7 @@ function SignInTab({
       <CookiesDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onSaved={(saved) => {
-          onCookiesSaved(saved);
-          onChange({ useCookies: true });
-        }}
+        onSaved={onCookiesSaved}
       />
     </>
   );

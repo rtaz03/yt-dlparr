@@ -12,13 +12,16 @@ import { getInfo } from "@/api/client.ts";
 import { DownloadsPanel } from "@/components/downloads/downloads-panel.tsx";
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { Header, type Versions } from "@/components/header.tsx";
+import { HealthBanner } from "@/components/health-banner.tsx";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { YtDlpAge } from "@/components/ytdlp-age.tsx";
 import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 
-// The page shell: header, the form centred in the glow, the Downloads panel
-// and the toasts. JobsProvider holds the jobs the form submits and the panel
+// The page shell: header, the health banner under it, the form
+// centred in the glow, the yt-dlp age hint below it, the Downloads panel and
+// the toasts. The hint's "today" is the page's load time. JobsProvider holds the jobs the form submits and the panel
 // shows. Shell reads no job state, so a progress event never re-renders it
 // or the form: ShellHeader reads the active count for the header's button
 // and the tab title ("(2) yt-dlparr"). When the docked panel closes with
@@ -38,6 +41,7 @@ export default function App() {
 function Shell() {
   const panelId = useId();
   const [info] = useLoadOnce(getInfo);
+  const [today] = useState(() => new Date());
   const [panelOpen, setPanelOpen] = useState(false);
   const downloadsButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
@@ -63,7 +67,7 @@ function Shell() {
   return (
     <TooltipProvider>
       <div className="flex min-h-svh flex-wrap">
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col bg-glow">
+        <div className="relative flex min-w-0 flex-[999_1_560px] flex-col bg-glow">
           <ShellHeader
             versions={versions}
             panelOpen={panelOpen}
@@ -71,11 +75,13 @@ function Shell() {
             panelId={panelId}
             buttonRef={downloadsButton}
           />
+          <HealthBanner />
           <main className="flex flex-1 flex-col items-center justify-center px-4 pt-6 pb-20 md:px-6 md:pt-10">
             <div className="w-full max-w-[680px]">
               <DownloadForm saveFolders={saveFolders} />
             </div>
           </main>
+          <YtDlpAge version={info?.tools.ytDlp} now={today} />
         </div>
         <DownloadsPanel
           id={panelId}

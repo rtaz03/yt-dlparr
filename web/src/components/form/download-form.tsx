@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { Controller, useForm } from "react-hook-form";
 import { useMediaQuery } from "usehooks-ts";
 import { ProblemError } from "@/api/client.ts";
 import type {
@@ -35,12 +36,20 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { loadCookies, removeCookies } from "@/lib/cookies.ts";
+import {
+  loadCookies,
+  removeCookies,
+  type SavedCookies,
+} from "@/lib/cookies.ts";
 import { errorMessage } from "@/lib/error-message.ts";
 import {
   type ErrorRoute,
-  localFieldErrors,
+  errorPath,
+  type FormValues,
+  fieldMessages,
+  lazyResolver,
   type RequestSchema,
+  type ResolverContext,
   routeErrors,
 } from "@/lib/form-errors.ts";
 import { useJobActions } from "@/lib/jobs-context.tsx";
@@ -55,11 +64,11 @@ import {
   audioQualitySupported,
   buildRequest,
   defaultFormState,
-  type FormState,
   hasSaveFolder,
   type SaveFolders,
   visibleTabs,
 } from "@/lib/options.ts";
+import { roomyScreen } from "@/lib/screen.ts";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 import { AdvancedOptions } from "./advanced-options.tsx";
 import {
@@ -78,8 +87,11 @@ import {
 // below its button, scrolling inside, so it never moves or covers the URL
 // field; on phones and short screens, in a bottom Sheet. The popover isn't
 // portalled, so Tab and Shift+Tab move through it in the page's order, right
-// after its button. It submits through useJobActions(); the Downloads panel
-// shows the job from there on.
+// after its button. react-hook-form holds the values and the errors, local
+// and the server's; routeErrors decides which tab opens and what takes
+// focus, since a field in the closed Advanced options isn't mounted. It
+// submits through useJobActions(); the Downloads panel shows the job from
+// there on.
 
 export type DownloadFormProps = {
   /** From /api/info; undefined until it answers. */
@@ -107,9 +119,11 @@ function loadSchema(): Promise<RequestSchema> {
   return import("@/api/gen/zod/jobs/jobs.ts").then((m) => m.CreateJobBody);
 }
 
-// The Sheet also serves short screens (landscape phones), where a popover
-// below its button would have almost no room.
-const popoverQuery = "(min-width: 640px) and (min-height: 600px)";
+const resolver = lazyResolver(loadSchema);
+
+function defaultValues(): FormValues {
+  return { url: "", ...defaultFormState() };
+}
 
 /**
  * The elements inside root that Tab stops at, in order, leaving out the
@@ -140,25 +154,45 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const inputId = useId();
   const urlErrorId = useId();
   const rowHintId = useId();
-  const wide = useMediaQuery(popoverQuery);
+  const wide = useMediaQuery(roomyScreen);
   const urlRef = useRef<HTMLInputElement>(null);
   const advancedRef = useRef<HTMLDivElement>(null);
   const advancedButton = useRef<HTMLButtonElement>(null);
   // Set while the Advanced options open to show an error: their opening
   // focuses the first invalid control instead of the first tab.
   const focusOnOpen = useRef(false);
-  const [url, setUrl] = useState("");
-  const [state, setState] = useState<FormState>(defaultFormState);
   const [cookies, setCookies] = useLoadOnce(loadCookies);
+  // Errors show only on submit and stay until the next one, as the server's
+  // do; routeErrors moves focus, since most fields aren't always mounted.
+  const {
+    control,
+    register,
+    handleSubmit,
+    watch,
+    getValues,
+    setValue,
+    setError,
+    clearErrors,
+    formState,
+  } = useForm<FormValues, ResolverContext>({
+    defaultValues: defaultValues(),
+    resolver,
+    context: { saveFolders, cookies: cookies?.text },
+    mode: "onSubmit",
+    reValidateMode: "onSubmit",
+    shouldFocusError: false,
+  });
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tab, setTab] = useState<AdvancedTab>("subtitles");
   const [submitting, setSubmitting] = useState(false);
   // Set from submit until the request settles, so a second Enter or click
   // that lands before the re-render can't submit twice.
   const busy = useRef(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [shownSignIn, setShownSignIn] = useState(signInRequest);
+  const state = watch();
+  const errors = fieldMessages(formState.errors);
+  const urlField = register("url");
 
   // Retry asks for the Sign-in tab when it needs cookies this browser lacks.
   if (signInRequest !== shownSignIn) {
@@ -171,16 +205,19 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const shownTab = tabs.includes(tab) ? tab : (tabs[0] ?? "embed");
   const folder = hasSaveFolder(state, saveFolders);
 
-  function change(patch: Partial<FormState>) {
-    setState((s) => ({ ...s, ...patch }));
-  }
-
   // The errors render before focus moves, so the field is read with them.
-  function showErrors(fields: Record<string, string>, route: ErrorRoute) {
+  function showErrors(
+    fields: Record<string, string>,
+    route: ErrorRoute,
+    type: "validate" | "server",
+  ) {
     const open = advancedRef.current !== null;
     focusOnOpen.current = route.focus === "advanced" && !open;
     flushSync(() => {
-      setErrors(fields);
+      clearErrors();
+      for (const [name, message] of Object.entries(fields)) {
+        setError(errorPath(name), { type, message });
+      }
       setFormError(route.formError ?? null);
       if (route.tab) {
         setAdvancedOpen(true);
@@ -223,33 +260,56 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
     (next ?? page[0])?.focus();
   }
 
+  function showFailure(err: unknown) {
+    const fields = err instanceof ProblemError ? err.fields : {};
+    showErrors(
+      fields,
+      routeErrors(fields, getValues(), errorMessage(err)),
+      "server",
+    );
+  }
+
+  // It shows busy only once the local checks pass, so a refused submit
+  // doesn't flash the spinner.
+  const submitValid = handleSubmit(
+    async (values) => {
+      setSubmitting(true);
+      try {
+        await submit(
+          buildRequest(values.url, values, saveFolders, cookies?.text),
+        );
+        setValue("url", "");
+      } catch (err) {
+        showFailure(err);
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    (invalid) => {
+      const fields = fieldMessages(invalid);
+      showErrors(fields, routeErrors(fields, getValues()), "validate");
+    },
+  );
+
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     // The button is aria-disabled, not disabled, so it keeps focus while
     // busy; submits (click or Enter) are ignored here instead.
-    // It shows busy only once the local checks pass, so a refused submit
-    // doesn't flash the spinner.
     if (busy.current) return;
     busy.current = true;
-    setErrors({});
     setFormError(null);
-    const req = buildRequest(url, state, saveFolders, cookies?.text);
     try {
-      const invalid = localFieldErrors(req, await loadSchema());
-      if (Object.keys(invalid).length > 0) {
-        showErrors(invalid, routeErrors(invalid, state));
-        return;
-      }
-      setSubmitting(true);
-      await submit(req);
-      setUrl("");
+      await submitValid(e);
     } catch (err) {
-      const fields = err instanceof ProblemError ? err.fields : {};
-      showErrors(fields, routeErrors(fields, state, errorMessage(err)));
+      showFailure(err);
     } finally {
       busy.current = false;
-      setSubmitting(false);
     }
+  }
+
+  function onCookiesSaved(saved: SavedCookies) {
+    setCookies(saved);
+    setValue("useCookies", true);
   }
 
   async function onCookiesRemoved() {
@@ -259,7 +319,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
       // Forget them in this form even if the browser kept them.
     }
     setCookies(undefined);
-    change({ useCookies: false });
+    setValue("useCookies", false);
   }
 
   const urlError = errors.url;
@@ -290,13 +350,13 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   );
   const advancedOptions = (
     <AdvancedOptions
+      control={control}
       state={state}
-      onChange={change}
       tab={shownTab}
       onTabChange={setTab}
       errors={errors}
       cookies={cookies}
-      onCookiesSaved={setCookies}
+      onCookiesSaved={onCookiesSaved}
       onCookiesRemoved={onCookiesRemoved}
     />
   );
@@ -323,15 +383,16 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
               aria-hidden="true"
             />
             <input
-              ref={urlRef}
+              {...urlField}
+              ref={(el) => {
+                urlField.ref(el);
+                urlRef.current = el;
+              }}
               id={inputId}
-              name="url"
               type="url"
               inputMode="url"
               autoComplete="off"
               placeholder="https://www.youtube.com/watch?v=…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
               onFocus={() => {
                 loadSchema().catch(() => {});
               }}
@@ -367,73 +428,100 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
 
         <div className="flex flex-col items-center gap-2">
           <div className="flex flex-wrap items-center justify-center gap-2 md:gap-2.5">
-            <ToggleGroup
-              type="single"
-              aria-label="Type"
-              value={state.audioOnly ? "audio" : "video"}
-              onValueChange={(v) => {
-                if (v) change({ audioOnly: v === "audio" });
-              }}
-              spacing={1}
-            >
-              <ToggleGroupItem
-                value="video"
-                className={`${pill} ${pillOff} ${pillOn} font-normal`}
-              >
-                Video
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="audio"
-                className={`${pill} ${pillOff} ${pillOn} font-normal`}
-              >
-                Audio only
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <Controller
+              control={control}
+              name="audioOnly"
+              render={({ field }) => (
+                <ToggleGroup
+                  type="single"
+                  aria-label="Type"
+                  value={field.value ? "audio" : "video"}
+                  onValueChange={(v) => {
+                    if (v) field.onChange(v === "audio");
+                  }}
+                  spacing={1}
+                >
+                  <ToggleGroupItem
+                    value="video"
+                    className={`${pill} ${pillOff} ${pillOn} font-normal`}
+                  >
+                    Video
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="audio"
+                    className={`${pill} ${pillOff} ${pillOn} font-normal`}
+                  >
+                    Audio only
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+            />
             <span
               aria-hidden="true"
               className="hidden h-5 w-px bg-divider sm:block"
             />
             {state.audioOnly ? (
               <>
-                <PillSelect
-                  label="Format"
-                  value={state.audioFormat}
-                  options={audioFormats}
-                  onChange={(v) => change({ audioFormat: v as AudioFormat })}
+                <Controller
+                  control={control}
+                  name="audioFormat"
+                  render={({ field }) => (
+                    <PillSelect
+                      label="Format"
+                      value={field.value}
+                      options={audioFormats}
+                      onChange={(v) => field.onChange(v as AudioFormat)}
+                    />
+                  )}
                 />
-                <PillSelect
-                  label="Audio quality"
-                  value={
-                    audioQualityReason || state.audioQuality === undefined
-                      ? defaultAudioQuality
-                      : String(state.audioQuality)
-                  }
-                  options={audioQualities}
-                  onChange={(v) =>
-                    change({
-                      audioQuality:
-                        v === defaultAudioQuality ? undefined : Number(v),
-                    })
-                  }
-                  disabled={audioQualityReason !== undefined}
-                  describedBy={audioQualityMessage ? rowHintId : undefined}
+                <Controller
+                  control={control}
+                  name="audioQuality"
+                  render={({ field }) => (
+                    <PillSelect
+                      label="Audio quality"
+                      value={
+                        audioQualityReason || field.value === undefined
+                          ? defaultAudioQuality
+                          : String(field.value)
+                      }
+                      options={audioQualities}
+                      onChange={(v) =>
+                        field.onChange(
+                          v === defaultAudioQuality ? undefined : Number(v),
+                        )
+                      }
+                      disabled={audioQualityReason !== undefined}
+                      describedBy={audioQualityMessage ? rowHintId : undefined}
+                    />
+                  )}
                 />
               </>
             ) : (
               <>
-                <PillSelect
-                  label="Quality"
-                  value={state.videoQuality}
-                  options={videoQualities}
-                  onChange={(v) => change({ videoQuality: v as VideoQuality })}
+                <Controller
+                  control={control}
+                  name="videoQuality"
+                  render={({ field }) => (
+                    <PillSelect
+                      label="Quality"
+                      value={field.value}
+                      options={videoQualities}
+                      onChange={(v) => field.onChange(v as VideoQuality)}
+                    />
+                  )}
                 />
-                <PillSelect
-                  label="Format"
-                  value={state.videoContainer}
-                  options={videoContainers}
-                  onChange={(v) =>
-                    change({ videoContainer: v as VideoContainer })
-                  }
+                <Controller
+                  control={control}
+                  name="videoContainer"
+                  render={({ field }) => (
+                    <PillSelect
+                      label="Format"
+                      value={field.value}
+                      options={videoContainers}
+                      onChange={(v) => field.onChange(v as VideoContainer)}
+                    />
+                  )}
                 />
               </>
             )}
@@ -460,19 +548,29 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
         {folder && (
           <div className="flex flex-col items-center gap-1">
             <div className="flex flex-wrap justify-center gap-x-7 gap-y-2.5">
-              <SwitchField
-                label="Save to server"
-                checked={state.saveToServer}
-                onCheckedChange={(saveToServer) => change({ saveToServer })}
-                error={errors.saveToServer ? deliveryError : undefined}
+              <Controller
+                control={control}
+                name="saveToServer"
+                render={({ field }) => (
+                  <SwitchField
+                    label="Save to server"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    error={errors.saveToServer ? deliveryError : undefined}
+                  />
+                )}
               />
-              <SwitchField
-                label="Download to browser"
-                checked={state.downloadToBrowser}
-                onCheckedChange={(downloadToBrowser) =>
-                  change({ downloadToBrowser })
-                }
-                error={errors.downloadToBrowser ? deliveryError : undefined}
+              <Controller
+                control={control}
+                name="downloadToBrowser"
+                render={({ field }) => (
+                  <SwitchField
+                    label="Download to browser"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    error={errors.downloadToBrowser ? deliveryError : undefined}
+                  />
+                )}
               />
             </div>
           </div>
