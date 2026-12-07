@@ -21,6 +21,16 @@
     },
     {
       "customType": "regex",
+      "description": "FFmpeg's version in the Dockerfile, from its n<major>.<minor>[.<patch>] release tags; scripts/pin-ffmpeg.sh pins the checksum by hand in the same PR",
+      "managerFilePatterns": ["/^docker/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-tags) depName=(?<depName>FFmpeg/FFmpeg)\\s+ARG FFMPEG_VERSION=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^n(?<version>\\d+\\.\\d+(\\.\\d+)?)$",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
       "description": "yt-dlp in the fixture recorder: one dependency per checksum, each carrying the shared version",
       "managerFilePatterns": ["/^scripts/record-fixtures\\.sh$/"],
       "matchStrings": [
@@ -68,6 +78,21 @@
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["yt-dlp/yt-dlp"],
       "groupName": "yt-dlp",
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "FFmpeg minor and patch updates in one PR; majors get their own",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["FFmpeg/FFmpeg"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "FFmpeg minor and patch",
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "FFmpeg majors in their own PR",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["FFmpeg/FFmpeg"],
+      "matchUpdateTypes": ["major"],
       "minimumReleaseAge": "3 days"
     },
     {

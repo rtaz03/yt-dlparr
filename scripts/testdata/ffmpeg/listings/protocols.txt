@@ -1,0 +1,6 @@
+Supported file protocols:
+Input:
+  file
+  https
+Output:
+  file

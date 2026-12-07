@@ -1,0 +1,11 @@
+Filters:
+  T.. = Timeline support
+  .S. = Slice threading
+  A = Audio input/output
+  V = Video input/output
+  N = Dynamic number and/or type of input/output
+  | = Source or sink filter
+  ------
+ .. aresample         A->A       Resample audio data.
+ TS hflip             V->V       Horizontally flip the input video.
+ .. abuffer           |->A       Buffer audio frames, and make them accessible to the filterchain.

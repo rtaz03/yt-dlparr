@@ -12,6 +12,11 @@ ARG YTDLP_SHA256_ZIP_ARM64=8e6009b3e511786531c1a34d33f8d6e0b77ac2821a2d345a50520
 ARG DENO_VERSION=2.9.8
 ARG DENO_SHA256_AMD64=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
 ARG DENO_SHA256_ARM64=d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905
+# Renovate bumps the version only: run scripts/pin-ffmpeg.sh <version> in its PR,
+# which checks the release's signature and prints the checksum to pin here.
+# renovate: datasource=github-tags depName=FFmpeg/FFmpeg
+ARG FFMPEG_VERSION=9.1
+ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 
 # VERSION and COMMIT are declared again just before their first use in each
 # stage, so a new commit doesn't invalidate the apt and module layers above it.
@@ -78,7 +83,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fetch
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip xz-utils \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /fetch
 
@@ -155,14 +160,81 @@ RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o LI
  && mkdir /out \
  && install -m 0644 LICENSE.md /out/
 
-# setuid and setgid bits are stripped: the app runs as 1000 and needs none.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+# FFmpeg's release tarball; scripts/pin-ffmpeg.sh verified its signature
+# before its checksum was pinned.
+FROM fetch AS ffmpeg-source
+ARG FFMPEG_VERSION
+ARG FFMPEG_SHA256
+RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+      "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+ && printf '%s  %s\n' "$FFMPEG_SHA256" "ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - \
+ && mkdir /out \
+ && tar -xJf "ffmpeg-${FFMPEG_VERSION}.tar.xz" -C /out --strip-components=1 --no-same-owner
+
+# A minimal LGPL FFmpeg, cross-compiled for the target from the build host:
+# only the protocols, formats, codecs and filters yt-dlp uses for our options
+# (docker/ffmpeg/capabilities.txt lists them). libav* are linked statically;
+# LAME, Opus, libxml2, OpenSSL and zlib come from Debian at run time.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG TARGETARCH
+RUN dpkg --add-architecture "$TARGETARCH" \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      make pkg-config nasm gcc libc6-dev "crossbuild-essential-${TARGETARCH}" \
+      "libmp3lame-dev:${TARGETARCH}" "libopus-dev:${TARGETARCH}" "libxml2-dev:${TARGETARCH}" \
+      "libssl-dev:${TARGETARCH}" "zlib1g-dev:${TARGETARCH}" \
+ && rm -rf /var/lib/apt/lists/*
+COPY --link --from=ffmpeg-source /out/ /src/ffmpeg/
+WORKDIR /src/ffmpeg
+RUN case "$TARGETARCH" in \
+      amd64) triplet=x86_64-linux-gnu arch=x86_64 ;; \
+      arm64) triplet=aarch64-linux-gnu arch=aarch64 ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && PKG_CONFIG_LIBDIR="/usr/lib/${triplet}/pkgconfig:/usr/share/pkgconfig" ./configure \
+      --enable-cross-compile --cross-prefix="${triplet}-" --arch="$arch" --target-os=linux \
+      --pkg-config=pkg-config --prefix=/usr/local \
+      --toolchain=hardened \
+      --disable-autodetect --disable-everything \
+      --disable-doc --disable-debug --disable-ffplay --disable-avdevice \
+      --enable-zlib --enable-libxml2 --enable-openssl --enable-libmp3lame --enable-libopus \
+      --enable-protocol=file,pipe,http,https,tcp,tls,crypto,data \
+      --enable-demuxer=dash,mov,matroska,mpegts,hls,flv,mp3,ogg,flac,wav,aac,ac3,eac3,webvtt,srt,ass,ffmetadata,concat,image2,image_png_pipe,image_jpeg_pipe,image_webp_pipe,image_gif_pipe,gif \
+      --enable-muxer=mp4,ipod,matroska,webm,mpegts,mp3,ogg,opus,flac,wav,adts,image2 \
+      --enable-decoder=aac,aac_latm,opus,vorbis,mp3float,mp3,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le,mp2float,ac3,eac3,h264,hevc,webp,png,mjpeg,gif,webvtt,subrip,ass,ssa,movtext \
+      --enable-encoder=libmp3lame,libopus,aac,flac,pcm_s16le,png,movtext \
+      --enable-parser=aac,aac_latm,h264,hevc,av1,vp8,vp9,opus,vorbis,flac,mpegaudio,ac3,png,mjpeg,webp,gif \
+      --enable-bsf=aac_adtstoasc,setts,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,extract_extradata \
+      --enable-filter=aresample,aformat,anull,atrim,format,null,trim,scale,crop,transpose,hflip,vflip,rotate,setpts,asetpts \
+ && make -j"$(nproc)" \
+ && mkdir /out \
+ && "${triplet}-strip" -o /out/ffmpeg ffmpeg \
+ && "${triplet}-strip" -o /out/ffprobe ffprobe \
+ && install -m 0644 COPYING.LGPLv2.1 LICENSE.md /out/
+
+# Runtime libraries: Debian's tini, the shared libraries FFmpeg links, and CA
+# certificates (FFmpeg verifies TLS). setuid and setgid bits are stripped: the
+# app runs as 1000 and needs none.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-base
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates \
+ && apt-get install -y --no-install-recommends tini libmp3lame0 libopus0 libxml2 ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
  && install -d -o 1000 -g 1000 -m 0755 /data
+
+# FFmpeg must pass its checks on the target before the runtime takes it:
+# the component list matches capabilities.txt exactly.
+FROM runtime-base AS ffmpeg-checked
+COPY --link --from=ffmpeg /out/ffmpeg /out/ffprobe /usr/local/bin/
+COPY --link docker/ffmpeg/ /check/
+RUN /check/check.sh /check/capabilities.txt \
+ && mkdir /out \
+ && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/
+
+FROM runtime-base
+COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/
 COPY --link --from=deno /out/deno /usr/local/bin/deno
 COPY --link --from=ytdlp /out/yt-dlp /usr/local/bin/yt-dlp
 COPY --link --from=server /out/yt-dlparr /usr/local/bin/yt-dlparr
@@ -173,8 +245,10 @@ COPY --link --from=go-notices /out/THIRD_PARTY_NOTICES.go.txt /usr/share/license
 COPY --link --from=web /src/web/dist/third-party-notices.txt /usr/share/licenses/yt-dlparr/third-party-notices.web.txt
 COPY --link --from=ytdlp-licences /out/ /usr/share/licenses/yt-dlparr/yt-dlp/
 COPY --link --from=deno-licence /out/ /usr/share/licenses/yt-dlparr/deno/
+COPY --link --from=ffmpeg /out/COPYING.LGPLv2.1 /out/LICENSE.md /usr/share/licenses/yt-dlparr/ffmpeg/
 ARG YTDLP_VERSION
 ARG DENO_VERSION
+ARG FFMPEG_VERSION
 RUN { \
       echo "Where to get the source of the third-party software in this image."; \
       echo "GPL-licensed Debian sources are also attached to each release:"; \
@@ -182,6 +256,9 @@ RUN { \
       echo; \
       echo "yt-dlp ${YTDLP_VERSION} https://github.com/yt-dlp/yt-dlp/tree/${YTDLP_VERSION}"; \
       echo "deno ${DENO_VERSION} https://github.com/denoland/deno/tree/v${DENO_VERSION}"; \
+      echo "ffmpeg ${FFMPEG_VERSION} https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"; \
+      echo "  signature https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz.asc"; \
+      echo "  built with: ./configure $(ffmpeg -hide_banner -buildconf | sed -n 's/^ *//; /^--/p' | paste -sd ' ' -)"; \
       echo; \
       echo "Debian source packages (name, version, snapshot.debian.org):"; \
       dpkg-query -W -f '${source:Package} ${source:Version}\n' | sort -u \
@@ -190,7 +267,8 @@ RUN { \
               "$pkg" "$ver" "$pkg" "$(printf '%s' "$ver" | sed 's/:/%3A/g; s/+/%2B/g')"; \
           done; \
     } >/usr/share/licenses/yt-dlparr/SOURCES \
- && grep -q '^ffmpeg .* https://snapshot.debian.org/' /usr/share/licenses/yt-dlparr/SOURCES
+ && grep -q "^ffmpeg ${FFMPEG_VERSION} https://ffmpeg.org/releases/" /usr/share/licenses/yt-dlparr/SOURCES \
+ && grep -q '^  built with: ./configure .*--disable-everything' /usr/share/licenses/yt-dlparr/SOURCES
 ENV HOME=/data/home \
     XDG_CACHE_HOME=/data/cache \
     DENO_DIR=/data/deno \

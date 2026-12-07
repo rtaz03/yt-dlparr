@@ -90,6 +90,8 @@ SMOKE_LICENCE_FILES=(
   yt-dlp/LICENSE
   yt-dlp/THIRD_PARTY_LICENSES.txt
   deno/LICENSE.md
+  ffmpeg/COPYING.LGPLv2.1
+  ffmpeg/LICENSE.md
   SOURCES
 )
 

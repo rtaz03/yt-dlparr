@@ -3,8 +3,10 @@
 # the pure helpers in scripts/record-fixtures.sh, the argument handling in
 # scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
-# generated-code drift check in scripts/generate.sh, the lint boundaries in
-# scripts/lint.sh and the pre-commit hook's spec check.
+# signature check in scripts/pin-ffmpeg.sh, the capability diff in
+# docker/ffmpeg/check.sh, the generated-code drift check in
+# scripts/generate.sh, the lint boundaries in scripts/lint.sh and the
+# pre-commit hook's spec check.
 # Every home-directory path is built at runtime, so none appears in this file.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -476,6 +478,53 @@ expect 0 "the build's allowlist sits beside docker/Dockerfile, where BuildKit re
 expect 1 "no root .dockerignore competes with the allowlist" test -e .dockerignore
 expect_eq "every image build in image.sh names docker/Dockerfile" \
   "$(grep -c 'docker buildx build' scripts/image.sh)" "$(grep -c -e '--file docker/Dockerfile' scripts/image.sh)"
+
+# pin-ffmpeg.sh argument handling and signature check (sourced; no network)
+# shellcheck source=scripts/pin-ffmpeg.sh
+source scripts/pin-ffmpeg.sh
+# pf_args <args...>: prints the version from pf_parse_args, or "error <status>".
+pf_args() {
+  local status=0
+  pf_parse_args "$@" 2>/dev/null || status=$?
+  if ((status == 0)); then echo "$PF_VERSION"; else echo "error ${status}"; fi
+}
+expect_eq "pin-ffmpeg takes a major.minor version" 9.1 "$(pf_args 9.1)"
+expect_eq "pin-ffmpeg takes a major.minor.patch version" 9.1.2 "$(pf_args 9.1.2)"
+expect_eq "pin-ffmpeg rejects a tag name" "error 2" "$(pf_args n9.1)"
+expect_eq "pin-ffmpeg rejects a path" "error 2" "$(pf_args ../9.1)"
+expect_eq "pin-ffmpeg rejects a second version" "error 2" "$(pf_args 9.1 9.2)"
+expect_eq "pin-ffmpeg needs a version" "error 2" "$(pf_args)"
+expect 0 "pin-ffmpeg --help succeeds" scripts/pin-ffmpeg.sh --help
+expect_eq "pin-ffmpeg exits 2 on a bad version" 2 "$(exit_status scripts/pin-ffmpeg.sh latest)"
+expect_fail_with "pin-ffmpeg prints its usage on bad arguments" "usage: scripts/pin-ffmpeg.sh" scripts/pin-ffmpeg.sh
+pf_fpr=FCF986EA15E6E293A5644F10B4322F04D67658D8
+pf_status() { printf '%b' "$2" >"$tmp/pf.$1"; echo "$tmp/pf.$1"; }
+expect 0 "pin-ffmpeg accepts a good signature from the pinned primary key" pf_good_signature \
+  "$(pf_status good "[GNUPG:] GOODSIG B4322F04D67658D8 FFmpeg release signing key\n[GNUPG:] VALIDSIG $pf_fpr 2026-12-01 1 0 4 0 1 10 00 $pf_fpr\n")" "$pf_fpr"
+expect 1 "pin-ffmpeg rejects a good signature from another key" pf_good_signature \
+  "$(pf_status other "[GNUPG:] GOODSIG 0123456789ABCDEF Someone\n[GNUPG:] VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567 2026-12-01 1 0 4 0 1 10 00 0123456789ABCDEF0123456789ABCDEF01234567\n")" "$pf_fpr"
+expect 1 "pin-ffmpeg rejects a bad signature" pf_good_signature \
+  "$(pf_status bad "[GNUPG:] BADSIG B4322F04D67658D8 FFmpeg release signing key\n")" "$pf_fpr"
+expect 1 "pin-ffmpeg rejects a signature it could not check" pf_good_signature \
+  "$(pf_status nokey "[GNUPG:] ERRSIG B4322F04D67658D8 1 10 00 1764547200 9 -\n[GNUPG:] NO_PUBKEY B4322F04D67658D8\n")" "$pf_fpr"
+
+# docker/ffmpeg/check.sh's capability diff, against a fake ffmpeg that prints
+# listings recorded from FFmpeg 9.1
+ffdir="$tmp/ffmpeg"
+cp -R scripts/testdata/ffmpeg "$ffdir"
+ff_check() { PATH="$ffdir:$PATH" docker/ffmpeg/check.sh "$@"; }
+expect_eq "ffmpeg check lists every kind of component ffmpeg reports, sorted" \
+  "$(cat scripts/testdata/ffmpeg/capabilities.txt)" "$(ff_check --list 2>&1)"
+expect 0 "ffmpeg check passes when ffmpeg has exactly the listed components" \
+  ff_check scripts/testdata/ffmpeg/capabilities.txt
+printf ' A....D aac                  AAC (Advanced Audio Coding)\n' >>"$ffdir/listings/encoders.txt"
+expect_fail_with "ffmpeg check fails on a component beyond the list, naming it" '^\+encoder aac$' \
+  ff_check scripts/testdata/ffmpeg/capabilities.txt
+cp scripts/testdata/ffmpeg/listings/encoders.txt "$ffdir/listings/encoders.txt"
+printf 'Supported file protocols:\nInput:\n  file\n  https\nOutput:\n' >"$ffdir/listings/protocols.txt"
+expect_fail_with "ffmpeg check fails on a listed component ffmpeg lacks, naming it" '^-protocol-output file$' \
+  ff_check scripts/testdata/ffmpeg/capabilities.txt
+expect_eq "ffmpeg check exits 2 without a capability list" 2 "$(exit_status ff_check)"
 
 # the run lock (on folders in $tmp, not the lock this run holds)
 sh -c 'exit 0' &
