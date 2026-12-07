@@ -178,8 +178,15 @@ export function JobsProvider({
     listHistory().then(
       (rs) => {
         if (!live) return;
-        for (const r of rs) seen.current.add(r.id);
-        setRecords((current) => rs.reduce(upsert, current));
+        const caughtUp: HistoryRecord[] = [];
+        for (const r of rs) {
+          seen.current.add(r.id);
+          const known = latest.current.get(r.id);
+          if (!known) continue;
+          caughtUp.push(toRecord(known));
+          recordJob(known).catch(() => {});
+        }
+        setRecords((current) => [...rs, ...caughtUp].reduce(upsert, current));
       },
       () => {},
     );
