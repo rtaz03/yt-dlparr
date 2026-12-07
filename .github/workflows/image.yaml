@@ -278,7 +278,8 @@ jobs:
 
   # Tags only: a draft release whose body is the version's CHANGELOG.md entry,
   # with the corresponding source of the image's GPL-family Debian packages
-  # and the image's licence notices, both read from the published digest.
+  # and the image's licence notices, both read from the published digest, and
+  # FFmpeg's release tarball and signature.
   # A re-run refreshes the draft; the owner reviews it and publishes it by hand.
   release:
     needs: [build, publish]
@@ -319,6 +320,21 @@ jobs:
           scripts/debian-sources.sh "dist/yt-dlparr-${GITHUB_REF_NAME#v}-debian-sources.tar.gz" \
             yt-dlparr:release-amd64@linux/amd64 yt-dlparr:release-arm64@linux/arm64
 
+      # FFmpeg's corresponding source: the release tarball the image was built
+      # from (checked against the Dockerfile's pin), its signature, and the
+      # configure line in the image's SOURCES.
+      - name: Collect FFmpeg's source
+        run: |
+          version="$(sed -n 's/^ARG FFMPEG_VERSION=//p' docker/Dockerfile)"
+          sum="$(sed -n 's/^ARG FFMPEG_SHA256=//p' docker/Dockerfile)"
+          tarball="ffmpeg-${version}.tar.xz"
+          for file in "$tarball" "${tarball}.asc"; do
+            curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+              -o "dist/${file}" "https://ffmpeg.org/releases/${file}"
+          done
+          printf '%s  %s\n' "$sum" "dist/${tarball}" | sha256sum -c -
+          echo "FFMPEG_TARBALL=${tarball}" >>"$GITHUB_ENV"
+
       - name: Collect the notices
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -351,4 +367,5 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           scripts/release-draft.sh "$GITHUB_REF_NAME" notes.md \
             "dist/yt-dlparr-${version}-debian-sources.tar.gz" \
-            "dist/yt-dlparr-${version}-notices.tar.gz"
+            "dist/yt-dlparr-${version}-notices.tar.gz" \
+            "dist/${FFMPEG_TARBALL}" "dist/${FFMPEG_TARBALL}.asc"

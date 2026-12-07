@@ -357,9 +357,12 @@ if grep -q 'nodoc has no copyright file' <<<"$warned"; then
 else
   fail "ds_select warns about a package without a copyright file (got '$warned')"
 fi
-mkdir -p "$docs/libllvm19"
+mkdir -p "$docs/libssl3t64" "$docs/libllvm19"
+printf 'Files: external/perl/Text-Template-1.56/*\nLicense: Artistic or GPL-1+\n' >"$docs/libssl3t64/copyright"
 printf 'software that is licensed under the GPLv2 ("Combined Software")\n' >"$docs/libllvm19/copyright"
-expect_eq "ds_select leaves out the reviewed exclusions, whatever their copyright says" "" \
+expect_eq "ds_select leaves out the reviewed exclusion, whatever its copyright says" "" \
+  "$(printf 'libssl3t64\topenssl\t3.5.10-1~deb13u1\n' | ds_select "$docs")"
+expect_eq "ds_select keeps a source whose exclusion left with the package" "llvm-toolchain-19=1:19.1.7-3" \
   "$(printf 'libllvm19\tllvm-toolchain-19\t1:19.1.7-3\n' | ds_select "$docs")"
 expect_eq "ds_select prints nothing for an empty listing" "" "$(ds_select "$docs" </dev/null)"
 
@@ -531,6 +534,10 @@ printf 'Supported file protocols:\nInput:\n  file\n  https\nOutput:\n' >"$ffdir/
 expect_fail_with "ffmpeg check fails on a listed component ffmpeg lacks, naming it" '^-protocol-output file$' \
   ff_check scripts/testdata/ffmpeg/capabilities.txt
 expect_eq "ffmpeg check exits 2 without a capability list" 2 "$(exit_status ff_check)"
+expect_eq "the release job reads one FFmpeg version from the Dockerfile" 1 \
+  "$(sed -n 's/^ARG FFMPEG_VERSION=//p' docker/Dockerfile | grep -cE '^[0-9]+\.[0-9]+(\.[0-9]+)?$')"
+expect_eq "the release job reads one FFmpeg checksum from the Dockerfile" 1 \
+  "$(sed -n 's/^ARG FFMPEG_SHA256=//p' docker/Dockerfile | grep -cE '^[0-9a-f]{64}$')"
 expect_eq "ffmpeg check exits 2 when the fixtures folder is missing" 2 \
   "$(exit_status ff_check scripts/testdata/ffmpeg/capabilities.txt "$tmp/no-such-fixtures")"
 expect_eq "ffmpeg-fixtures exits 2 on an argument" 2 "$(exit_status scripts/ffmpeg-fixtures.sh --now)"

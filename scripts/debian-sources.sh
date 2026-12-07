@@ -9,6 +9,8 @@
 # apt-get source --download-only for each at its exact version, falling back
 # to snapshot.debian.org once Debian has superseded that version, and writes
 # the .dsc files and tarballs to <output>, a .tar.gz.
+# FFmpeg is not a Debian package here: the image builds it from the pinned
+# release tarball, which the release attaches with its signature.
 # Each image is named with its platform, as <image>@<platform>: a local tag
 # from a multi-platform build can point at the whole index, and without
 # --platform docker would run the host's variant instead.
@@ -69,13 +71,11 @@ ds_names_gpl() {
 }
 
 # Sources whose copyright file names a GPL licence only for files that are not
-# in the shipped binaries, reviewed against Debian trixie on 2026-12-06:
-#   llvm-toolchain-19  Apache-2.0 WITH LLVM-exception; GPLv2 appears only in
-#                      the exception's text.
-#   openssl            Apache-2.0; GPL only for a bundled Perl build module.
-#   flite              GPL only for autoconf helpers and Debian packaging.
-#   krb5               BSD, with GPL-2+ offered as an alternative.
-DS_EXCLUDED=" llvm-toolchain-19 openssl flite krb5 "
+# in the shipped binaries, reviewed against the image's Debian trixie packages
+# on 2026-12-06 (llvm-toolchain-19, flite and krb5 left the image with
+# Debian's ffmpeg, so their exclusions went too):
+#   openssl  Apache-2.0; GPL only for a bundled Perl build module.
+DS_EXCLUDED=" openssl "
 
 # ds_select <doc folder>: reads "<package>\t<source>\t<source version>" lines
 # on stdin and prints "<source>=<version>" for each GPL-family source not in

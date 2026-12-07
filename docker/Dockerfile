@@ -252,7 +252,8 @@ ARG DENO_VERSION
 ARG FFMPEG_VERSION
 RUN { \
       echo "Where to get the source of the third-party software in this image."; \
-      echo "GPL-licensed Debian sources are also attached to each release:"; \
+      echo "FFmpeg's tarball and signature and the GPL-licensed Debian sources"; \
+      echo "are also attached to each release:"; \
       echo "https://github.com/rtaz03/yt-dlparr/releases"; \
       echo; \
       echo "yt-dlp ${YTDLP_VERSION} https://github.com/yt-dlp/yt-dlp/tree/${YTDLP_VERSION}"; \
