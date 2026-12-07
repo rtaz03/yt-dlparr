@@ -85,6 +85,24 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Order**: after the concurrency fix pass (shares `internal/app`, `internal/jobs`, `internal/ytdlp`), before T6.
 
+### T9: Progress through every stage
+
+**Files**: `internal/ytdlp` (parse the `YTDLPARR_PP` postprocessor name into a step), `internal/jobs` (step tracking, size-based estimate, saving bytes), `internal/files` (copy progress callback), `api/openapi.yaml` + `just generate`, the job card in `web/src`, the design (Events, Job, Design brief), fake yt-dlp scenarios.
+
+**API**:
+
+- Progress gains `step`: an enum (`download-video`, `download-audio`, `download`, `merge`, `extract-audio`, `embed-thumbnail`, `embed-metadata`, `sponsorblock`, `embed-subtitles`, `convert`, `save`, `other`) mapped from yt-dlp's postprocessor names (`Merger`, `FFmpegExtractAudio`, `EmbedThumbnail`, `FFmpegMetadata`, `SponsorBlock`/`ModifyChapters`, `FFmpegEmbedSubtitle`, `FFmpegVideoRemuxer`/`FFmpegVideoConvertor`; unknown names become `other`, never echoed raw), plus `stepPercent` (0–100 or null when it can't be measured).
+- Download passes keep their real percent; with two passes the step says video or audio from the format's `vcodec`/`acodec` when the progress line carries it, else plain `download`.
+- FFmpeg copy steps (`merge`, `embed-thumbnail`, `embed-metadata`, `sponsorblock`, remux) estimate `stepPercent` from the growing output file's size against the inputs' total, sampled every second on the injected ticker inside the job's staging folder only, capped at 99 until the step finishes. Transcodes (`extract-audio`, `convert`) have no estimate (indeterminate).
+- `save` reports real bytes during the cross-device copy; a link is instant.
+- Throttled like other progress (500 ms).
+
+**Web**: the card shows the current step in words ("Merging video and audio", "Embedding thumbnail", "Saving to server") with a determinate bar when `stepPercent` is set and an indeterminate shadcn-style bar otherwise (respecting `prefers-reduced-motion`); finished steps collapse into a muted line ("Downloaded 7.0 GB · merged"). Screen readers get the step name change politely, never every percent.
+
+**Tests first**: postprocessor name mapping including unknown; size estimate with an injected file-size function and ticker (grows, caps at 99, stops on finish, ignores files outside staging); saving progress from the copy; OpenAPI schema; web card for each step type, indeterminate with reduced motion, announcements; ui-check states for merge-with-percent and extract-audio-indeterminate.
+
+**Order**: after T6 (shares the runner, progress events and the card), before T8.
+
 ### T8: Remove redundant checks and prose
 
 **Files**: `scripts/test-tooling.sh` and `scripts/testdata/`, `internal/conventions/` and its `testdata/`, `AGENTS.md`, `CONTRIBUTING.md`, the agents and skills in `.agents/`, the design's Tooling and Testing sections, `.golangci.yaml`, `web/biome.json`, `.markdownlint-cli2.jsonc`.
@@ -97,6 +115,8 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 - dead fixtures, allowlist entries no file needs, and stale exemptions.
 
 Keep anything that encodes a decision only prose explains (why, not what). Report a table of every removal with what enforces it instead.
+
+**Comments (owner: zero comments where possible, self-documenting code)**: extend the Go rule to every language we write. Audit comments in `web/src` and `web/*.ts` configs, `scripts/*.sh`, `.githooks/`, `justfile`, `docker/` (Dockerfile, `ffmpeg/*.sh`), workflows and repo config files (Go comment lines are already zero by convention). For each comment: delete it if the code already says it; otherwise make the code say it (rename, extract a named function or constant, a `usage()` function printing help instead of a header comment, a named build stage or `ARG`) and delete it; move a genuine "why" into the design or the relevant doc. Keep only: tool directives (`//go:`, `// biome-ignore <rule>: <reason>`, `# shellcheck disable=... # reason`, `# syntax=` in the Dockerfile, `/// <reference ...>`), shebangs, generated-file headers, licence headers a licence requires, and user-facing comments in files users copy and edit (`docker/compose.yaml`, any `.env` example), which are documentation. Enforce it: a convention check per language (TS/TSX via a small Go or script scan with comment-aware parsing for strings and regex literals, shell, Dockerfile, YAML except user-facing files, justfile) with an allowlist file carrying a reason per entry and a `testdata/` fixture each check must catch; the Go allowlist and new ones share one format. Report counts before and after per area.
 
 **Tests first**: none new; after each deletion, plant the old violation once to show the remaining check still catches it, then revert.
 
