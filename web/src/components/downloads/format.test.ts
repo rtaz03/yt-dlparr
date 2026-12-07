@@ -79,8 +79,9 @@ describe("progressLine", () => {
 
 describe("formatters", () => {
   it.each([
-    [0, "0 byte"],
-    [999, "999 byte"],
+    [0, "0 bytes"],
+    [1, "1 byte"],
+    [999, "999 bytes"],
     [61_200_000, "61.2 MB"],
     [1_500, "1.5 kB"],
     [2_000_000_000, "2 GB"],

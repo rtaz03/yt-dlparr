@@ -21,18 +21,34 @@ function scaled(n: number): { value: number; unit: string } {
   return { value, unit: byteUnits[u] ?? "byte" };
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function cached(key: string, make: () => Intl.NumberFormat) {
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = make();
+    numberFormats.set(key, format);
+  }
+  return format;
+}
+
 function unitFormat(unit: string, unitDisplay: "narrow" | "short" | "long") {
-  return new Intl.NumberFormat(i18n.locale, {
-    style: "unit",
-    unit,
-    unitDisplay,
-    maximumFractionDigits: 1,
-  });
+  const locale = i18n.locale;
+  return cached(
+    `${locale}|${unit}|${unitDisplay}`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "unit",
+        unit,
+        unitDisplay,
+        maximumFractionDigits: 1,
+      }),
+  );
 }
 
 export function formatBytes(n: number): string {
   const { value, unit } = scaled(n);
-  return unitFormat(unit, "short").format(value);
+  return unitFormat(unit, unit === "byte" ? "long" : "short").format(value);
 }
 
 function formatSpeed(bytesPerSecond: number): string {
@@ -47,12 +63,22 @@ function etaSeconds(seconds: number): number | null {
   return s > maxEtaSeconds || !Number.isFinite(s) ? null : s;
 }
 
+const listFormats = new Map<string, Intl.ListFormat>();
+
+function unitListFormat(locale: string): Intl.ListFormat {
+  let format = listFormats.get(locale);
+  if (!format) {
+    format = new Intl.ListFormat(locale, { type: "unit", style: "narrow" });
+    listFormats.set(locale, format);
+  }
+  return format;
+}
+
 function unitList(parts: [string, number][]): string {
   const shown = parts.filter(([, v], i) => v > 0 || i === 0);
-  return new Intl.ListFormat(i18n.locale, {
-    type: "unit",
-    style: "narrow",
-  }).format(shown.map(([unit, v]) => unitFormat(unit, "narrow").format(v)));
+  return unitListFormat(i18n.locale).format(
+    shown.map(([unit, v]) => unitFormat(unit, "narrow").format(v)),
+  );
 }
 
 export function formatEta(seconds: number): string {
@@ -85,10 +111,15 @@ function etaWords(seconds: number): string {
 }
 
 export function formatPercent(percent: number): string {
-  return new Intl.NumberFormat(i18n.locale, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  }).format(Math.round(percent) / 100);
+  const locale = i18n.locale;
+  return cached(
+    `${locale}|percent`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "percent",
+        maximumFractionDigits: 0,
+      }),
+  ).format(Math.round(percent) / 100);
 }
 
 export function progressValueText(p: Progress): string {
@@ -135,11 +166,19 @@ export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  const one = new Intl.NumberFormat(i18n.locale, { useGrouping: false });
-  const two = new Intl.NumberFormat(i18n.locale, {
-    minimumIntegerDigits: 2,
-    useGrouping: false,
-  });
+  const locale = i18n.locale;
+  const one = cached(
+    `${locale}|plain`,
+    () => new Intl.NumberFormat(locale, { useGrouping: false }),
+  );
+  const two = cached(
+    `${locale}|two`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        minimumIntegerDigits: 2,
+        useGrouping: false,
+      }),
+  );
   const rest = two.format(s % 60);
   return h > 0
     ? `${one.format(h)}:${two.format(m)}:${rest}`
