@@ -68,7 +68,7 @@ func Run(ctx context.Context, e Env) int {
 	if e.Listen == nil {
 		e.Listen = listenTCP
 	}
-	if len(e.Args) == 1 && e.Args[0] == healthcheckFlag {
+	if isHealthcheck(e.Args) {
 		return runHealthcheck(ctx, e)
 	}
 	if len(e.Args) == 1 && (e.Args[0] == "--version" || e.Args[0] == "-version") {

@@ -31,9 +31,14 @@ func (f *fakeDoer) Do(req *http.Request) (*http.Response, error) {
 
 func runHealth(t *testing.T, envs map[string]string, client *fakeDoer) runResult {
 	t.Helper()
+	return runHealthArgs(t, []string{"--healthcheck"}, envs, client)
+}
+
+func runHealthArgs(t *testing.T, args []string, envs map[string]string, client *fakeDoer) runResult {
+	t.Helper()
 	var stdout, logs bytes.Buffer
 	code := Run(t.Context(), Env{
-		Args:   []string{"--healthcheck"},
+		Args:   args,
 		Getenv: func(k string) string { return envs[k] },
 		Stdout: &stdout,
 		Log:    slog.New(slog.NewTextHandler(&logs, nil)),
@@ -95,8 +100,55 @@ func TestHealthcheckTimesOut(t *testing.T) {
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
-func TestHealthcheckTimeoutIsThreeSeconds(t *testing.T) {
-	assert.Equal(t, 3*time.Second, healthcheckTimeout)
+func TestHealthcheckWaitsThreeSeconds(t *testing.T) {
+	var deadline time.Time
+	var hasDeadline bool
+	client := &fakeDoer{err: func(req *http.Request) error {
+		deadline, hasDeadline = req.Context().Deadline()
+		return syscall.ECONNREFUSED
+	}}
+	start := time.Now()
+	runHealth(t, nil, client)
+	require.True(t, hasDeadline)
+	assert.WithinDuration(t, start.Add(3*time.Second), deadline, 500*time.Millisecond)
+}
+
+func TestHealthcheckPortFlagWinsOverTheEnvironment(t *testing.T) {
+	for _, args := range [][]string{
+		{"--healthcheck", "--port", "9091"},
+		{"--healthcheck", "--port=9091"},
+		{"--healthcheck", "-port", "9091"},
+		{"--healthcheck", "-port=9091"},
+		{"--port=9091", "--healthcheck"},
+		{"--healthcheck", "--data-dir", "/data", "--port", "9091"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			client := &fakeDoer{status: http.StatusOK}
+			r := runHealthArgs(t, args, map[string]string{"YTDLPARR_PORT": "9090"}, client)
+			assert.Equal(t, 0, r.code, r.logs)
+			require.Len(t, client.reqs, 1)
+			assert.Equal(t, "http://127.0.0.1:9091/readyz", client.reqs[0].URL.String())
+		})
+	}
+}
+
+func TestHealthcheckRejectsAPortThatIsNotPlainDigits(t *testing.T) {
+	for _, port := range []string{"+80", "-80", " 80", "80 ", "0x50", "8_080", "0", "65536", "99999999999999999999", ""} {
+		t.Run(port, func(t *testing.T) {
+			client := &fakeDoer{status: http.StatusOK}
+			r := runHealthArgs(t, []string{"--healthcheck", "--port=" + port}, nil, client)
+			assert.Equal(t, 1, r.code)
+			assert.Contains(t, r.logs, "port")
+			assert.Empty(t, client.reqs)
+		})
+	}
+}
+
+func TestHealthcheckRejectsAPortFlagWithoutAValue(t *testing.T) {
+	client := &fakeDoer{status: http.StatusOK}
+	r := runHealthArgs(t, []string{"--healthcheck", "--port"}, nil, client)
+	assert.Equal(t, 1, r.code)
+	assert.Empty(t, client.reqs)
 }
 
 func TestHealthcheckDefaultsToARealClient(t *testing.T) {
