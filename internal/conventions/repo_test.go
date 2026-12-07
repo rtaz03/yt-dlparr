@@ -35,7 +35,7 @@ func walkFiles(t *testing.T, root string, keep func(rel string) bool) []string {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel != "." && (slices.Contains(skippedDirs, d.Name()) || rel == fixturesDir) {
+			if rel != "." && (slices.Contains(skippedDirs, d.Name()) || rel == fixturesDir || isCheckout(path)) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -59,4 +59,9 @@ func readFile(t *testing.T, root, rel string) []byte {
 	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // reads files of this repository or its fixtures
 	require.NoError(t, err)
 	return b
+}
+
+func isCheckout(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
 }

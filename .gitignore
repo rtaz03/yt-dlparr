@@ -67,3 +67,6 @@ cookies*.txt
 CLAUDE.local.md
 .claude/settings.local.json
 .DS_Store
+
+# Agent worktrees (nested checkouts the tooling skips)
+.claude/worktrees/
