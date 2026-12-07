@@ -55,7 +55,7 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 The fake is close enough for the runner, the jobs and the publish tests, not a second yt-dlp:
 
 - It creates the `--paths` folder only when it writes a file there, as yt-dlp does, so a run that fails first leaves no folder.
-- A recorded file name of the form `<title> [<id>].<ext>` is rendered again through `--output`. Only `%(a,b|default)s` fields are understood; other conversions, `&` replacements and format specs are left as written.
+- A recorded file name of the form `<title> [<id>].<ext>` is rendered again through `--output`. Only `%(a,b|default)s` and `%(a,b|default).<n>B` fields are understood (`B` cuts the value to `n` bytes at a character boundary, before sanitising, as yt-dlp does); other conversions, `&` replacements and format specs are left as written.
 - A field's value comes from the recording (`title`, `id`, `ext`), else from the URL's query string (`?channel=a%2Fb&uploader=Up`); an empty value falls to the next alternative, then the default, then `NA`.
 - Only `/` (to `⧸`) and `:` (to `：`) are sanitised; yt-dlp replaces more characters.
 - Only `--parse-metadata=_%(<field>)s:^(?P<<field>>_)...` rules are applied, by matching `_<value>` against the rule's pattern; other `--parse-metadata` and every `--replace-in-metadata` are ignored.

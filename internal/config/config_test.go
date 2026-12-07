@@ -33,8 +33,8 @@ func TestLoadDefaults(t *testing.T) {
 		LogFormat:         "text",
 		DataDir:           "/data",
 		StagingDir:        "/data/staging",
-		VideoTemplate:     "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s",
-		AudioTemplate:     "%(uploader|Unknown)s/%(title)s [%(id)s].%(ext)s",
+		VideoTemplate:     "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s",
+		AudioTemplate:     "%(uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s",
 		RestrictFilenames: false,
 		MaxConcurrent:     2,
 		MaxQueued:         50,
@@ -375,7 +375,7 @@ func TestConfigLogsItsEffectiveSettings(t *testing.T) {
 		"cfg.port=8080", "cfg.video_dir=/media/video", "cfg.audio_dir=\"\"", "cfg.max_jobs=60",
 		"cfg.job_timeout=6h0m0s", "cfg.stall_timeout=10m0s", "cfg.min_free_space=1073741824",
 		"cfg.allowed_hosts=*", "cfg.proxy=<redacted>", "cfg.log_level=INFO", "cfg.log_format=text",
-		"cfg.video_template=\"%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s\"",
+		"cfg.video_template=\"%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s\"",
 	} {
 		assert.Contains(t, out, want)
 	}

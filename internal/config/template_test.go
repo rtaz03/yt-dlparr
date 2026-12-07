@@ -13,8 +13,8 @@ func TestValidateTemplate(t *testing.T) {
 		ok   bool
 	}{
 		{"default", "%(title)s [%(id)s].%(ext)s", true},
-		{"default video", "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s", true},
-		{"default audio", "%(uploader|Unknown)s/%(title)s [%(id)s].%(ext)s", true},
+		{"default video", "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s", true},
+		{"default audio", "%(uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s", true},
 		{"subfolder", "%(uploader)s/%(title)s.%(ext)s", true},
 		{"nested subfolders", "Music/%(uploader)s/%(album|Singles)s/%(title)s.%(ext)s", true},
 		{"dots in name", "%(title)s...%(ext)s", true},

@@ -13,9 +13,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 var fixturesDir string
@@ -235,7 +237,7 @@ func replay(file string, o options) int {
 
 var recorded = regexp.MustCompile(`^(.*) \[([^\]]+)\]\.([^./]+)$`)
 
-var field = regexp.MustCompile(`%\(([a-z_,]+)(?:\|([^)]*))?\)s`)
+var field = regexp.MustCompile(`%\(([a-z_,]+)(?:\|([^)]*))?\)(?:s|\.([0-9]+)B)`)
 
 var folderRuleArg = regexp.MustCompile(`^_%\(([a-z_]+)\)s:(\^\(\?P<[a-z_]+>_\).*)$`)
 
@@ -271,7 +273,7 @@ func (o options) render(template string, recorded map[string]string) string {
 		m := field.FindStringSubmatch(s)
 		for _, name := range strings.Split(m[1], ",") {
 			if v, ok := o.value(name, recorded); ok && v != "" {
-				return strings.NewReplacer("/", "⧸", ":", "：").Replace(v)
+				return strings.NewReplacer("/", "⧸", ":", "：").Replace(cutBytes(v, m[3]))
 			}
 		}
 		if strings.Contains(s, "|") {
@@ -550,4 +552,15 @@ func writeInPaths(paths, name, content string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(paths, name), []byte(content), 0o600)
+}
+
+func cutBytes(v, limit string) string {
+	n, err := strconv.Atoi(limit)
+	if err != nil || len(v) <= n {
+		return v
+	}
+	for n > 0 && !utf8.RuneStart(v[n]) {
+		n--
+	}
+	return v[:n]
 }

@@ -171,7 +171,7 @@ func TestCookiesWarningPrintsTheEntry(t *testing.T) {
 }
 
 func TestReplayRendersChannelFolderLikeYtDlp(t *testing.T) {
-	const template = "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+	const template = "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"
 	const rule = `--parse-metadata=_%(channel)s:^(?P<channel>_)[\W_]*\.[\W_]*\Z`
 	tests := []struct {
 		name, query, folder string
@@ -183,6 +183,9 @@ func TestReplayRendersChannelFolderLikeYtDlp(t *testing.T) {
 		{"dotdot rewritten", "channel=..", "_"},
 		{"empty falls to uploader", "channel=&uploader=Up", "Up"},
 		{"missing falls to the default", "", "Unknown"},
+		{"cut to 80 bytes before sanitising", "channel=" + strings.Repeat("%C3%A9", 50), strings.Repeat("é", 40)},
+		{"a cut never splits a character", "channel=a" + strings.Repeat("%C3%A9", 50), "a" + strings.Repeat("é", 39)},
+		{"sanitising after the cut can triple it", "channel=" + strings.Repeat("%2F", 100), strings.Repeat("⧸", 80)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

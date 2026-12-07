@@ -85,8 +85,8 @@ type Config struct {
 const envPrefix = "YTDLPARR_"
 
 const (
-	defaultVideoTemplate = "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
-	defaultAudioTemplate = "%(uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+	defaultVideoTemplate = "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"
+	defaultAudioTemplate = "%(uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"
 )
 
 type setting struct {

@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,8 @@ import (
 )
 
 const (
-	defaultVideoTemplate = "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
-	defaultAudioTemplate = "%(uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+	defaultVideoTemplate = "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"
+	defaultAudioTemplate = "%(uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"
 	videoStem            = "Short Test Video 7 At 15 Seconds [almHxrDJeuE]"
 )
 
@@ -108,6 +109,8 @@ func TestDefaultVideoTemplateGroupsByChannel(t *testing.T) {
 		{"empty channel falls to the uploader", url.Values{"channel": {""}, "uploader": {"Up"}}, "Up"},
 		{"no channel falls to the uploader", url.Values{"uploader": {"Up"}}, "Up"},
 		{"neither", nil, "Unknown"},
+		{"long name cut to 80 bytes", url.Values{"channel": {strings.Repeat("é", 300)}}, strings.Repeat("é", 40)},
+		{"sanitised long name stays under 255 bytes", url.Values{"channel": {strings.Repeat("/", 300)}}, strings.Repeat("⧸", 80)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,6 +154,7 @@ func TestDefaultAudioTemplateGroupsByUploader(t *testing.T) {
 		{"dot", ".", "_"},
 		{"three dots", "...", "_"},
 		{"slash", "a/b", "a⧸b"},
+		{"long name cut to 80 bytes", strings.Repeat("ü", 300), strings.Repeat("ü", 40)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
