@@ -1,3 +1,4 @@
+import { faker } from "@faker-js/faker";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import {
@@ -19,7 +20,14 @@ import {
   getCreateJobMockHandler,
   getListJobsMockHandler,
 } from "./api/gen/jobs/jobs.msw.ts";
-import { FakeEventSource, job, problem, trackRequests } from "./test-fakes.ts";
+import { getReadyzMockHandler } from "./api/gen/probes/probes.msw.ts";
+import {
+  FakeEventSource,
+  job,
+  notReady,
+  problem,
+  trackRequests,
+} from "./test-fakes.ts";
 import { server } from "./test-server.ts";
 
 // Render counts per component, so the tests can check a progress event
@@ -120,9 +128,13 @@ beforeAll(async () => {
   await import("@/api/gen/zod/jobs/jobs.ts");
 });
 
+// info's yt-dlp is a day old on this clock.
+const today = new Date(2026, 11, 7, 12, 0);
+
 beforeEach(() => {
   vi.useFakeTimers();
-  server.use(getGetInfoMockHandler(info));
+  vi.setSystemTime(today);
+  server.use(getGetInfoMockHandler(info), getReadyzMockHandler("ok"));
 });
 
 afterEach(() => {
@@ -187,6 +199,48 @@ describe("App shell", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("banner")).not.toHaveTextContent("yt-dlp ");
   });
+
+  it("shows the server's health problems", async () => {
+    server.use(
+      notReady("[-]job-store failed: disk full\nreadyz check failed\n"),
+    );
+    render(<App />);
+    await tick(0);
+    expect(
+      screen.getByRole("status", { name: "Server health" }),
+    ).toHaveTextContent("The server can't save the download list.");
+  });
+});
+
+describe("yt-dlp age hint", () => {
+  const ageHint = /^yt-dlp is \d+ days old\./;
+
+  async function renderWithYtDlp(ytDlp: string) {
+    server.use(
+      getGetInfoMockHandler({ ...info, tools: { ...info.tools, ytDlp } }),
+    );
+    render(<App />);
+    await tick(0);
+  }
+
+  it("stays hidden while yt-dlp is 59 days old", async () => {
+    await renderWithYtDlp("2026.10.09");
+    expect(screen.queryByText(ageHint)).not.toBeInTheDocument();
+  });
+
+  it("shows at 60 days", async () => {
+    await renderWithYtDlp("2026.10.08");
+    expect(
+      screen.getByText(
+        "yt-dlp is 60 days old. If downloads fail, update the image.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("stays hidden when the version isn't a date", async () => {
+    await renderWithYtDlp(faker.system.semver());
+    expect(screen.queryByText(ageHint)).not.toBeInTheDocument();
+  });
 });
 
 // The form's own behaviour is tested in
@@ -207,7 +261,10 @@ describe("App", () => {
     await tick(0);
     await submit("https://example.com/watch?v=1");
 
-    expect(requests.methods()).toEqual(["GET", "POST"]);
+    // /api/info, the health banner's /readyz, then the job.
+    expect(requests.methods()).toEqual(["GET", "GET", "POST"]);
+    expect(requests.to("GET", "/api/info")).toHaveLength(1);
+    expect(requests.to("GET", "/readyz")).toHaveLength(1);
     const [post] = requests.to("POST", "/api/jobs");
     expect(post?.headers.get("Content-Type")).toBe("application/json");
     expect(await post?.json()).toMatchObject({

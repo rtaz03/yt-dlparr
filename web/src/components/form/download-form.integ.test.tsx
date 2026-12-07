@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import {
   afterEach,
@@ -1106,6 +1106,60 @@ describe("submitting", () => {
     expect(screen.queryByRole("switch", { name: "Save to server" })).toBeNull();
     await download(user);
     expect(lastRequest().options).not.toHaveProperty("saveToServer");
+  });
+
+  it("ignores a second submit that lands before the first re-renders", async () => {
+    const { user } = await renderForm();
+    await user.type(urlInput(), "https://example.com/watch?v=1");
+    const form = urlInput().closest("form");
+    if (!form) throw new Error("no form");
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(jobs.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts each of the server's field errors on its own field", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Subtitles/);
+    await user.click(screen.getByRole("switch", { name: /Embed subtitles/ }));
+    await openTab(user, /Embed/);
+    await user.keyboard("{Escape}");
+    jobs.submit.mockRejectedValueOnce(
+      problem({
+        subtitleLangs: langsError,
+        saveToServer: "No save folder for video.",
+      }),
+    );
+    await download(user);
+    expectFieldError(
+      screen.getByRole("textbox", { name: "Languages" }),
+      langsError,
+    );
+    expect(
+      screen.getByRole("switch", { name: "Save to server" }),
+    ).toHaveAccessibleDescription("No save folder for video.");
+    expect(urlInput()).not.toHaveAttribute("aria-invalid");
+    expect(
+      screen.getByRole("switch", { name: "Download to browser" }),
+    ).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("focuses the URL, the first invalid field, when later ones fail too", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Subtitles/);
+    await user.click(screen.getByRole("switch", { name: /Embed subtitles/ }));
+    const langs = screen.getByRole("textbox", { name: "Languages" });
+    await user.clear(langs);
+    await user.type(langs, "English");
+    await user.keyboard("{Escape}");
+    await download(user, "ftp://example.com/a.mp3");
+    expect(jobs.submit).not.toHaveBeenCalled();
+    expectFieldError(urlInput(), notHTTPError);
+    expect(document.activeElement).toBe(urlInput());
   });
 
   it("hides the switches with no save folders at all", async () => {

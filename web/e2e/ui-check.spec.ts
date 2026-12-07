@@ -372,6 +372,89 @@ test("form: no save folders", async ({ page }) => {
   });
 });
 
+// The health banner on a failing /readyz, as the server answers while the
+// save folders and the job store fail.
+async function failReadyz(page: Page) {
+  await page.route(/\/readyz(\?|$)/, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "text/plain",
+      headers: { "Retry-After": "5" },
+      body: [
+        "[+]startup ok",
+        "[+]shutdown ok",
+        "[-]folders failed: not writable: YTDLPARR_VIDEO_DIR",
+        "[-]job-store failed: disk full",
+        "readyz check failed",
+        "",
+      ].join("\n"),
+    }),
+  );
+}
+
+test("health banner", async ({ page }) => {
+  await failReadyz(page);
+  await check(page, "health-banner", async (p) => {
+    await expect(
+      p.getByRole("status", { name: "Server health" }),
+    ).toContainText("Downloads may fail.");
+    await settled(p);
+  });
+});
+
+// On wide, tall screens (where Advanced options open in a popover) the
+// banner floats and moves nothing; on the others it pushes the form down.
+for (const { width, height } of viewports) {
+  const roomy = width >= 640 && height >= 600;
+  const what = roomy ? "moves no main control" : "covers no main control";
+  test(`the health banner ${what} at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const controls = [
+      page.getByRole("textbox", { name: "Video URL" }),
+      page.getByRole("button", { name: "Download", exact: true }),
+    ];
+    await page.goto("/");
+    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    const before = await Promise.all(controls.map((c) => c.boundingBox()));
+    await failReadyz(page);
+    await page.reload();
+    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    const health = page.getByRole("status", { name: "Server health" });
+    await expect(health).toContainText("Downloads may fail.");
+    const after = await Promise.all(controls.map((c) => c.boundingBox()));
+    if (roomy) {
+      expect(after).toEqual(before);
+      return;
+    }
+    const banner = await health.boundingBox();
+    expect(banner).not.toBeNull();
+    for (const box of after) {
+      expect(box).not.toBeNull();
+      if (banner && box)
+        expect(box.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+    }
+  });
+}
+
+test("yt-dlp age hint", async ({ page }) => {
+  // A fixed day, so the shot reads the same every run; timers still run.
+  await page.clock.setFixedTime(new Date(2026, 11, 6, 12, 0));
+  await page.route("/api/info", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.tools.ytDlp = "2026.09.01";
+    await route.fulfill({ response, json });
+  });
+  await check(page, "ytdlp-old", async (p) => {
+    await expect(
+      p.getByText(
+        "yt-dlp is 96 days old. If downloads fail, update the image.",
+      ),
+    ).toBeVisible();
+    await settled(p);
+  });
+});
+
 // Where an element's text starts, so a label and its error can be compared
 // whatever their padding.
 function textLeft(locator: ReturnType<Page["getByText"]>) {
