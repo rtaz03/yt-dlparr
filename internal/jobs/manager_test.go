@@ -143,7 +143,7 @@ type fakePublisher struct {
 	calls atomic.Int32
 }
 
-func (p *fakePublisher) Publish(_ context.Context, staged, _, saveDir string) (string, error) {
+func (p *fakePublisher) Publish(_ context.Context, staged, _, saveDir string, _ func(int64, int64)) (string, error) {
 	p.calls.Add(1)
 	if p.err != nil {
 		return "", p.err

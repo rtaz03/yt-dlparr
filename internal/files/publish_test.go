@@ -60,7 +60,7 @@ func (l *linkFunc) link(oldname, newname string) error {
 
 func TestPublishLink(t *testing.T) {
 	f := newFixture(t, "Title.mp3")
-	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save)
+	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Title.mp3", rel)
 	dest := filepath.Join(f.save, "Title.mp3")
@@ -72,7 +72,7 @@ func TestPublishLink(t *testing.T) {
 
 func TestPublishTemplateSubfolders(t *testing.T) {
 	f := newFixture(t, filepath.Join("Artist", "Album", "Title.mp3"))
-	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save)
+	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	want := filepath.Join("Artist", "Album", "Title.mp3")
 	assert.Equal(t, want, rel)
@@ -84,7 +84,7 @@ func TestPublishTemplateSubfolders(t *testing.T) {
 func TestPublishSubfolderAlreadyExists(t *testing.T) {
 	f := newFixture(t, filepath.Join("Artist", "Title.mp3"))
 	writeFile(t, filepath.Join(f.save, "Artist", "Other.mp3"), "other")
-	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save)
+	rel, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join("Artist", "Title.mp3"), rel)
 }
@@ -123,7 +123,7 @@ func TestPublishSuffixes(t *testing.T) {
 				for _, e := range tt.existing {
 					writeFile(t, filepath.Join(f.save, e), "existing "+e)
 				}
-				rel, err := m.link(f).Publish(t.Context(), f.staged, f.staging, f.save)
+				rel, err := m.link(f).Publish(t.Context(), f.staged, f.staging, f.save, nil)
 				require.NoError(t, err)
 				assert.Equal(t, tt.want, rel)
 				assert.Equal(t, "staged content", readFile(t, filepath.Join(f.save, tt.want)))
@@ -157,7 +157,7 @@ func TestPublishSuffixCap(t *testing.T) {
 			if l := mk(f); l != nil {
 				p.Link = l.link
 			}
-			_, err := p.Publish(t.Context(), f.staged, f.staging, f.save)
+			_, err := p.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 			require.ErrorIs(t, err, files.ErrNoFreeName)
 			assert.False(t, exists(t, filepath.Join(f.save, "Title (1000).mp3")), "went past the (999) cap")
 			assert.True(t, exists(t, f.staged), "staged file removed after a failure")
@@ -169,7 +169,7 @@ func TestPublishSuffixCap(t *testing.T) {
 func TestPublishEXDEVCopies(t *testing.T) {
 	f := newFixture(t, filepath.Join("Artist", "Title.mp3"))
 	l := &linkFunc{staged: f.staged, fromStaged: syscall.EXDEV}
-	rel, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save)
+	rel, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	dest := filepath.Join(f.save, rel)
 	assert.Equal(t, "staged content", readFile(t, dest))
@@ -202,7 +202,7 @@ func TestPublishCopyStopsWhenCancelled(t *testing.T) {
 			l := &linkFunc{staged: f.staged, fromStaged: syscall.EXDEV}
 			ctx := &cancelAfter{left: left}
 			p := files.Publisher{Link: l.link, CopyChunk: 4}
-			_, err := p.Publish(ctx, f.staged, f.staging, f.save)
+			_, err := p.Publish(ctx, f.staged, f.staging, f.save, nil)
 			require.ErrorIs(t, err, context.Canceled)
 			assert.Equal(t, left+1, ctx.checks.Load(), "the copy checks the context before each chunk")
 			assert.True(t, exists(t, f.staged), "the staged file stays for a retry")
@@ -216,7 +216,7 @@ func TestPublishCopiesInChunks(t *testing.T) {
 	f := newFixture(t, "Title.mp3")
 	l := &linkFunc{staged: f.staged, fromStaged: syscall.EXDEV}
 	ctx := &cancelAfter{left: 100}
-	rel, err := files.Publisher{Link: l.link, CopyChunk: 4}.Publish(ctx, f.staged, f.staging, f.save)
+	rel, err := files.Publisher{Link: l.link, CopyChunk: 4}.Publish(ctx, f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "staged content", readFile(t, filepath.Join(f.save, rel)))
 	assert.Equal(t, int32(len("staged content")/4+1), ctx.checks.Load())
@@ -227,7 +227,7 @@ func TestPublishLinksRefused(t *testing.T) {
 		t.Run(errno.Error(), func(t *testing.T) {
 			f := newFixture(t, "Title.mp3")
 			l := &linkFunc{staged: f.staged, fromStaged: errno, fromTemp: errno}
-			rel, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save)
+			rel, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 			require.NoError(t, err)
 			dest := filepath.Join(f.save, rel)
 			assert.Equal(t, "staged content", readFile(t, dest))
@@ -252,7 +252,7 @@ func TestPublishFailuresCleanUp(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t, "Title.mp3")
 			l := &linkFunc{staged: f.staged, fromStaged: tt.fromStaged, fromTemp: tt.fromTemp}
-			_, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save)
+			_, err := files.Publisher{Link: l.link}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 			require.Error(t, err)
 			assert.True(t, exists(t, f.staged), "staged file removed after a failure")
 			assert.False(t, exists(t, filepath.Join(f.save, "Title.mp3")), "destination created after a failure")
@@ -306,7 +306,7 @@ func TestPublishContainment(t *testing.T) {
 			writeFile(t, filepath.Join(f.base, "secret"), "secret")
 			writeFile(t, filepath.Join(f.base, "elsewhere", "secret"), "secret")
 			staged, staging, save := tt.setup(t, f)
-			_, err := files.Publisher{}.Publish(t.Context(), staged, staging, save)
+			_, err := files.Publisher{}.Publish(t.Context(), staged, staging, save, nil)
 			require.Error(t, err)
 			assert.True(t, exists(t, filepath.Join(f.base, "secret")), "a file outside staging was moved")
 			assert.True(t, exists(t, filepath.Join(f.base, "elsewhere", "secret")), "a file outside staging was moved")
@@ -320,7 +320,7 @@ func TestPublishContainment(t *testing.T) {
 func TestPublishEscapesAreNotContained(t *testing.T) {
 	f := newFixture(t, "Title.mp3")
 	writeFile(t, filepath.Join(f.base, "secret"), "secret")
-	_, err := files.Publisher{}.Publish(t.Context(), filepath.Join(f.staging, "..", "..", "secret"), f.staging, f.save)
+	_, err := files.Publisher{}.Publish(t.Context(), filepath.Join(f.staging, "..", "..", "secret"), f.staging, f.save, nil)
 	require.ErrorIs(t, err, files.ErrNotContained)
 }
 
@@ -336,7 +336,7 @@ func TestPublishRemovesTheTempCopyBeforeSyncingTheFolder(t *testing.T) {
 				synced = append(synced, dir)
 				return nil
 			}
-			_, err := files.Publisher{Link: l.link, SyncDir: sync}.Publish(t.Context(), f.staged, f.staging, f.save)
+			_, err := files.Publisher{Link: l.link, SyncDir: sync}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 			require.NoError(t, err)
 			assert.Equal(t, []string{f.save}, synced)
 			assert.False(t, exists(t, f.staged), "staged file not removed")
@@ -371,7 +371,7 @@ func TestPublishRefusesTheCookiesFolder(t *testing.T) {
 			f := newFixture(t, tt.rel)
 			cookies := filepath.Join(f.base, "data", "cookies")
 			require.NoError(t, os.MkdirAll(filepath.Join(cookies, "inner"), 0o700))
-			_, err := files.Publisher{DataDir: filepath.Join(f.base, "data")}.Publish(t.Context(), f.staged, f.staging, tt.save(t, f))
+			_, err := files.Publisher{DataDir: filepath.Join(f.base, "data")}.Publish(t.Context(), f.staged, f.staging, tt.save(t, f), nil)
 			require.ErrorIs(t, err, files.ErrCookiesFolder)
 			assert.True(t, exists(t, f.staged), "staged file removed after a refusal")
 			entries, err := os.ReadDir(filepath.Join(cookies, "inner"))
@@ -421,7 +421,7 @@ func TestPublishCopiesTheFileItCheckedEvenIfSwappedForASymlink(t *testing.T) {
 		}
 		return os.Link(oldname, newname)
 	}
-	rel, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save)
+	rel, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "staged content", readFile(t, filepath.Join(f.save, rel)))
 }
@@ -439,7 +439,7 @@ func TestPublishRefusesALinkAfterTheFileWasSwapped(t *testing.T) {
 		}
 		return os.Link(oldname, newname)
 	}
-	_, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save)
+	_, err := files.Publisher{Link: link}.Publish(t.Context(), f.staged, f.staging, f.save, nil)
 	require.Error(t, err)
 	entries, err := os.ReadDir(f.save)
 	require.NoError(t, err)
@@ -460,7 +460,7 @@ func TestConcurrentPublishesOfOneNameNeverCollide(t *testing.T) {
 			staged := filepath.Join(staging, "Title.mp3")
 			writeFile(t, staged, fmt.Sprint(i))
 			wg.Go(func() {
-				rel, err := files.Publisher{}.Publish(t.Context(), staged, staging, save)
+				rel, err := files.Publisher{}.Publish(t.Context(), staged, staging, save, nil)
 				assert.NoError(t, err)
 				got[i] = rel
 			})
@@ -471,4 +471,33 @@ func TestConcurrentPublishesOfOneNameNeverCollide(t *testing.T) {
 			assert.Equal(t, fmt.Sprint(i), readFile(t, filepath.Join(save, rel)))
 		}
 	}
+}
+
+type copied struct {
+	mu    sync.Mutex
+	calls [][2]int64
+}
+
+func (c *copied) report(done, total int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls = append(c.calls, [2]int64{done, total})
+}
+
+func TestPublishReportsCopyProgress(t *testing.T) {
+	f := newFixture(t, "Title.mp3")
+	l := &linkFunc{staged: f.staged, fromStaged: syscall.EXDEV}
+	var c copied
+	_, err := files.Publisher{Link: l.link, CopyChunk: 4}.Publish(t.Context(), f.staged, f.staging, f.save, c.report)
+	require.NoError(t, err)
+	size := int64(len("staged content"))
+	assert.Equal(t, [][2]int64{{0, size}, {4, size}, {8, size}, {12, size}, {14, size}}, c.calls)
+}
+
+func TestPublishLinkReportsNoCopy(t *testing.T) {
+	f := newFixture(t, "Title.mp3")
+	var c copied
+	_, err := files.Publisher{}.Publish(t.Context(), f.staged, f.staging, f.save, c.report)
+	require.NoError(t, err)
+	assert.Empty(t, c.calls, "a hard link is instant")
 }

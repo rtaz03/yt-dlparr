@@ -108,13 +108,7 @@ func cloneProgress(p *ytdlp.Progress) *ytdlp.Progress {
 	if p == nil {
 		return nil
 	}
-	c := *p
-	c.Percent = clonePtr(p.Percent)
-	c.DownloadedBytes = clonePtr(p.DownloadedBytes)
-	c.TotalBytes = clonePtr(p.TotalBytes)
-	c.Speed = clonePtr(p.Speed)
-	c.ETA = clonePtr(p.ETA)
-	c.Retry = clonePtr(p.Retry)
+	c := p.Clone()
 	return &c
 }
 

@@ -49,6 +49,11 @@ export const listJobsResponseProgressOneRetryOneAttemptMin = 1;
 
 export const listJobsResponseProgressOneRetryOneMaxMin = 1;
 
+export const listJobsResponseProgressOneStepPercentMin = 0;
+export const listJobsResponseProgressOneStepPercentMax = 100;
+
+export const listJobsResponseProgressOneDoneBytesMin = 0;
+
 export const listJobsResponseErrorMin = 1;
 
 export const listJobsResponseFilesItemNameMin = 1;
@@ -112,7 +117,11 @@ export const ListJobsResponseItem = zod.object({
   "retry": zod.union([zod.object({
   "attempt": zod.int().min(listJobsResponseProgressOneRetryOneAttemptMin),
   "max": zod.int().min(listJobsResponseProgressOneRetryOneMaxMin)
-}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.'),
+  "step": zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other']),
+  "stepPercent": zod.number().min(listJobsResponseProgressOneStepPercentMin).max(listJobsResponseProgressOneStepPercentMax).nullable().describe('Null when the step can\'t be measured; an FFmpeg copy\'s estimate stops at 99 until it finishes.'),
+  "doneSteps": zod.array(zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other'])).describe('Finished steps in order; never `other` or `save`.'),
+  "doneBytes": zod.int().min(listJobsResponseProgressOneDoneBytesMin).describe('Bytes of the finished download steps.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(listJobsResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -227,6 +236,11 @@ export const createJobResponseProgressOneRetryOneAttemptMin = 1;
 
 export const createJobResponseProgressOneRetryOneMaxMin = 1;
 
+export const createJobResponseProgressOneStepPercentMin = 0;
+export const createJobResponseProgressOneStepPercentMax = 100;
+
+export const createJobResponseProgressOneDoneBytesMin = 0;
+
 export const createJobResponseErrorMin = 1;
 
 export const createJobResponseFilesItemNameMin = 1;
@@ -290,7 +304,11 @@ export const CreateJobResponse = zod.object({
   "retry": zod.union([zod.object({
   "attempt": zod.int().min(createJobResponseProgressOneRetryOneAttemptMin),
   "max": zod.int().min(createJobResponseProgressOneRetryOneMaxMin)
-}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.'),
+  "step": zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other']),
+  "stepPercent": zod.number().min(createJobResponseProgressOneStepPercentMin).max(createJobResponseProgressOneStepPercentMax).nullable().describe('Null when the step can\'t be measured; an FFmpeg copy\'s estimate stops at 99 until it finishes.'),
+  "doneSteps": zod.array(zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other'])).describe('Finished steps in order; never `other` or `save`.'),
+  "doneBytes": zod.int().min(createJobResponseProgressOneDoneBytesMin).describe('Bytes of the finished download steps.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(createJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -359,6 +377,11 @@ export const getJobResponseProgressOneRetryOneAttemptMin = 1;
 
 export const getJobResponseProgressOneRetryOneMaxMin = 1;
 
+export const getJobResponseProgressOneStepPercentMin = 0;
+export const getJobResponseProgressOneStepPercentMax = 100;
+
+export const getJobResponseProgressOneDoneBytesMin = 0;
+
 export const getJobResponseErrorMin = 1;
 
 export const getJobResponseFilesItemNameMin = 1;
@@ -422,7 +445,11 @@ export const GetJobResponse = zod.object({
   "retry": zod.union([zod.object({
   "attempt": zod.int().min(getJobResponseProgressOneRetryOneAttemptMin),
   "max": zod.int().min(getJobResponseProgressOneRetryOneMaxMin)
-}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.'),
+  "step": zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other']),
+  "stepPercent": zod.number().min(getJobResponseProgressOneStepPercentMin).max(getJobResponseProgressOneStepPercentMax).nullable().describe('Null when the step can\'t be measured; an FFmpeg copy\'s estimate stops at 99 until it finishes.'),
+  "doneSteps": zod.array(zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other'])).describe('Finished steps in order; never `other` or `save`.'),
+  "doneBytes": zod.int().min(getJobResponseProgressOneDoneBytesMin).describe('Bytes of the finished download steps.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(getJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -501,6 +528,11 @@ export const cancelJobResponseProgressOneRetryOneAttemptMin = 1;
 
 export const cancelJobResponseProgressOneRetryOneMaxMin = 1;
 
+export const cancelJobResponseProgressOneStepPercentMin = 0;
+export const cancelJobResponseProgressOneStepPercentMax = 100;
+
+export const cancelJobResponseProgressOneDoneBytesMin = 0;
+
 export const cancelJobResponseErrorMin = 1;
 
 export const cancelJobResponseFilesItemNameMin = 1;
@@ -564,7 +596,11 @@ export const CancelJobResponse = zod.object({
   "retry": zod.union([zod.object({
   "attempt": zod.int().min(cancelJobResponseProgressOneRetryOneAttemptMin),
   "max": zod.int().min(cancelJobResponseProgressOneRetryOneMaxMin)
-}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.'),
+  "step": zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other']),
+  "stepPercent": zod.number().min(cancelJobResponseProgressOneStepPercentMin).max(cancelJobResponseProgressOneStepPercentMax).nullable().describe('Null when the step can\'t be measured; an FFmpeg copy\'s estimate stops at 99 until it finishes.'),
+  "doneSteps": zod.array(zod.enum(['download-video', 'download-audio', 'download', 'merge', 'extract-audio', 'embed-thumbnail', 'embed-metadata', 'sponsorblock', 'embed-subtitles', 'convert', 'save', 'other'])).describe('Finished steps in order; never `other` or `save`.'),
+  "doneBytes": zod.int().min(cancelJobResponseProgressOneDoneBytesMin).describe('Bytes of the finished download steps.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(cancelJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),

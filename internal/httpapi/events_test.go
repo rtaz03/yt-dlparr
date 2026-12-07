@@ -157,13 +157,17 @@ func TestStreamEventsFraming(t *testing.T) {
 		"files": []
 	}`, data)
 
-	p := ytdlp.Progress{JobID: jobID, Phase: "downloading", Percent: new(42.1), DownloadedBytes: new(int64(1048576)), Pass: 1}
+	p := ytdlp.Progress{
+		JobID: jobID, Phase: "downloading", Percent: new(42.1), DownloadedBytes: new(int64(1048576)), Pass: 1,
+		Step: ytdlp.StepDownloadAudio, StepPercent: new(42.1),
+	}
 	h.jobs.events <- jobs.Event{Kind: jobs.EventProgress, Progress: &p}
 	f = s.frame(t)
 	require.True(t, strings.HasPrefix(f, "event: progress\ndata: "), f)
 	assert.JSONEq(t, `{
 		"jobId": "`+jobID+`", "phase": "downloading", "percent": 42.1, "downloadedBytes": 1048576,
-		"totalBytes": null, "speed": null, "eta": null, "pass": 1, "retry": null
+		"totalBytes": null, "speed": null, "eta": null, "pass": 1, "retry": null,
+		"step": "download-audio", "stepPercent": 42.1, "doneSteps": [], "doneBytes": 0
 	}`, strings.TrimSuffix(strings.TrimPrefix(f, "event: progress\ndata: "), "\n\n"))
 
 	h.jobs.events <- jobs.Event{Kind: jobs.EventRemoved, RemovedID: jobID}

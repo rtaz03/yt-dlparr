@@ -60,6 +60,10 @@ const running = job({
     eta: 30,
     pass: 1,
     retry: null,
+    step: "download",
+    stepPercent: null,
+    doneSteps: [],
+    doneBytes: 0,
   },
 });
 const queued = job({

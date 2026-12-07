@@ -1,6 +1,9 @@
 package ytdlp
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 const PhaseDownloading = "downloading"
 
@@ -14,6 +17,10 @@ type Progress struct {
 	ETA             *int64   `json:"eta"`
 	Pass            int      `json:"pass"`
 	Retry           *Retry   `json:"retry"`
+	Step            Step     `json:"step"`
+	StepPercent     *float64 `json:"stepPercent"`
+	DoneSteps       []Step   `json:"doneSteps"`
+	DoneBytes       int64    `json:"doneBytes"`
 }
 
 type Retry struct {
@@ -21,25 +28,62 @@ type Retry struct {
 	Max     int `json:"max"`
 }
 
+func (p Progress) Clone() Progress {
+	p.Percent = clonePtr(p.Percent)
+	p.DownloadedBytes = clonePtr(p.DownloadedBytes)
+	p.TotalBytes = clonePtr(p.TotalBytes)
+	p.Speed = clonePtr(p.Speed)
+	p.ETA = clonePtr(p.ETA)
+	p.Retry = clonePtr(p.Retry)
+	p.StepPercent = clonePtr(p.StepPercent)
+	p.DoneSteps = append([]Step{}, p.DoneSteps...)
+	return p
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	c := *p
+	return &c
+}
+
 type ProgressTracker struct {
-	pass   int
-	format string
+	pass     int
+	format   string
+	cur      Progress
+	ppActive bool
+	finished map[int]bool
+	started  bool
+}
+
+func (t *ProgressTracker) init() {
+	if t.started {
+		return
+	}
+	t.started = true
+	t.pass = 1
+	t.cur = Progress{Phase: PhaseDownloading, Pass: 1, Step: StepDownload, DoneSteps: []Step{}}
+	t.finished = map[int]bool{}
+}
+
+func (t *ProgressTracker) snapshot() Progress {
+	t.cur.Phase = phaseOf(t.cur.Step)
+	return t.cur.Clone()
 }
 
 func (t *ProgressTracker) Start() Progress {
-	if t.pass == 0 {
-		t.pass = 1
-	}
-	return Progress{Phase: PhaseDownloading, Pass: t.pass}
+	t.init()
+	return t.snapshot()
 }
 
 func (t *ProgressTracker) Update(e ProgressEvent) Progress {
-	if t.pass == 0 {
-		t.pass = 1
-	}
+	t.init()
+	newPass := false
 	if e.Format != "" {
 		if t.format != "" && e.Format != t.format {
 			t.pass++
+			newPass = true
 		}
 		t.format = e.Format
 	}
@@ -60,14 +104,88 @@ func (t *ProgressTracker) Update(e ProgressEvent) Progress {
 		percent = pct(float64(*e.Frag) / float64(*e.Frags))
 	}
 
-	return Progress{
-		Phase:           PhaseDownloading,
-		Percent:         percent,
-		DownloadedBytes: round(e.Downloaded),
-		TotalBytes:      round(total),
-		Speed:           round(e.Speed),
-		ETA:             round(e.ETA),
-		Pass:            t.pass,
+	t.cur.Percent = percent
+	t.cur.DownloadedBytes = round(e.Downloaded)
+	t.cur.TotalBytes = round(total)
+	t.cur.Speed = round(e.Speed)
+	t.cur.ETA = round(e.ETA)
+	t.cur.Pass = t.pass
+	t.cur.Retry = nil
+
+	step := downloadStep(e.VCodec, e.ACodec)
+	if newPass || !t.ppActive {
+		t.ppActive = false
+		t.cur.Step = step
+		t.cur.StepPercent = clonePtr(percent)
+	}
+	if e.Status == "finished" && !t.finished[t.pass] {
+		t.finished[t.pass] = true
+		t.markDone(step)
+		if n := round(e.Downloaded); n != nil && *n > 0 {
+			t.cur.DoneBytes += *n
+		} else if total != nil {
+			t.cur.DoneBytes += *round(total)
+		}
+	}
+	return t.snapshot()
+}
+
+func (t *ProgressTracker) Retry(r RetryEvent) Progress {
+	t.init()
+	t.cur.Retry = &Retry{Attempt: r.Attempt, Max: r.Max}
+	return t.snapshot()
+}
+
+func (t *ProgressTracker) Postprocess(e PostprocessEvent) (Progress, bool) {
+	t.init()
+	step, shown := PostprocessStep(e.Postprocessor)
+	if !shown {
+		return t.snapshot(), false
+	}
+	switch e.Status {
+	case "started":
+		t.ppActive = true
+		t.cur.Step = step
+		t.cur.StepPercent = nil
+		t.cur.Retry = nil
+		return t.snapshot(), true
+	case "finished":
+		if t.cur.Step == step {
+			t.ppActive = false
+			t.cur.StepPercent = new(100.0)
+		}
+		if step != StepOther {
+			t.markDone(step)
+		}
+		return t.snapshot(), true
+	}
+	return t.snapshot(), false
+}
+
+func (t *ProgressTracker) Estimate(s Step, percent float64) (Progress, bool) {
+	t.init()
+	if !t.ppActive || t.cur.Step != s {
+		return Progress{}, false
+	}
+	t.cur.StepPercent = &percent
+	return t.snapshot(), true
+}
+
+func (t *ProgressTracker) Save(done, total int64) Progress {
+	t.init()
+	t.ppActive = false
+	t.cur.Step = StepSave
+	t.cur.Retry = nil
+	t.cur.StepPercent = nil
+	if total > 0 {
+		t.cur.StepPercent = pct(float64(done) / float64(total))
+	}
+	return t.snapshot()
+}
+
+func (t *ProgressTracker) markDone(s Step) {
+	if !slices.Contains(t.cur.DoneSteps, s) {
+		t.cur.DoneSteps = append(t.cur.DoneSteps, s)
 	}
 }
 

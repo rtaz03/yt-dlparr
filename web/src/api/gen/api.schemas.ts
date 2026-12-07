@@ -202,6 +202,24 @@ export interface ProgressRetry {
   max: number;
 }
 
+export type ProgressStep = typeof ProgressStep[keyof typeof ProgressStep];
+
+
+export const ProgressStep = {
+  'download-video': 'download-video',
+  'download-audio': 'download-audio',
+  download: 'download',
+  merge: 'merge',
+  'extract-audio': 'extract-audio',
+  'embed-thumbnail': 'embed-thumbnail',
+  'embed-metadata': 'embed-metadata',
+  sponsorblock: 'sponsorblock',
+  'embed-subtitles': 'embed-subtitles',
+  convert: 'convert',
+  save: 'save',
+  other: 'other',
+} as const;
+
 /**
  * The `progress` event's data, and a running job's `progress`.
  */
@@ -244,6 +262,21 @@ export interface Progress {
   pass: number;
   /** yt-dlp's latest retry, cleared by the next progress line. */
   retry: ProgressRetry | null;
+  step: ProgressStep;
+  /**
+     * Null when the step can't be measured; an FFmpeg copy's estimate stops at 99 until it finishes.
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  stepPercent: number | null;
+  /** Finished steps in order; never `other` or `save`. */
+  doneSteps: ProgressStep[];
+  /**
+     * Bytes of the finished download steps.
+     * @minimum 0
+     */
+  doneBytes: number;
 }
 
 export type ErrorCode = typeof ErrorCode[keyof typeof ErrorCode];

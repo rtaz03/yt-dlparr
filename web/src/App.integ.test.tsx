@@ -354,6 +354,10 @@ describe("App renders", () => {
           eta: 5,
           pass: 1,
           retry: null,
+          step: "download",
+          stepPercent: null,
+          doneSteps: [],
+          doneBytes: 0,
         });
       });
     }
@@ -399,6 +403,10 @@ describe("App title", () => {
         eta: 5,
         pass: 1,
         retry: null,
+        step: "download",
+        stepPercent: null,
+        doneSteps: [],
+        doneBytes: 0,
       });
     });
     expect(document.title).toBe("(2) yt-dlparr");

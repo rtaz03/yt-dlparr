@@ -446,6 +446,10 @@ components:
           eta,
           pass,
           retry,
+          step,
+          stepPercent,
+          doneSteps,
+          doneBytes,
         ]
       properties:
         jobId: { type: string, format: uuid }
@@ -476,6 +480,39 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ProgressRetry"
             - type: "null"
+        step: { $ref: "#/components/schemas/ProgressStep" }
+        stepPercent:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Null when the step can't be measured; an FFmpeg copy's estimate stops at 99 until it finishes.
+        doneSteps:
+          type: array
+          items: { $ref: "#/components/schemas/ProgressStep" }
+          description: Finished steps in order; never `other` or `save`.
+        doneBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes of the finished download steps.
+    ProgressStep:
+      type: string
+      enum:
+        [
+          download-video,
+          download-audio,
+          download,
+          merge,
+          extract-audio,
+          embed-thumbnail,
+          embed-metadata,
+          sponsorblock,
+          embed-subtitles,
+          convert,
+          save,
+          other,
+        ]
     ProgressRetry:
       type: object
       required: [attempt, max]

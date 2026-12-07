@@ -143,6 +143,13 @@ func toProgress(p ytdlp.Progress) (api.Progress, error) {
 		DownloadedBytes: clone(p.DownloadedBytes),
 		TotalBytes:      clone(p.TotalBytes),
 		Pass:            p.Pass,
+		Step:            api.ProgressStep(p.Step),
+		StepPercent:     clone(p.StepPercent),
+		DoneSteps:       make([]api.ProgressStep, 0, len(p.DoneSteps)),
+		DoneBytes:       p.DoneBytes,
+	}
+	for _, s := range p.DoneSteps {
+		out.DoneSteps = append(out.DoneSteps, api.ProgressStep(s))
 	}
 	if p.Speed != nil {
 		out.Speed = new(float64(*p.Speed))

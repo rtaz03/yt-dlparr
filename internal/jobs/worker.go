@@ -79,10 +79,13 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 		stop = m.d.AfterFunc(m.d.JobTimeout, func() { m.timeout(e) })
 	}
 	stall := startStallTimer(m.d.AfterFunc, m.d.StallTimeout, func() { m.stalled(e) })
+	sizes := m.newSizeEstimator(id, dir)
 	res := runYtdlp(ytdlp.BuildArgv(cfg, rec.Options, rec.URL), func(ev ytdlp.Event) {
 		stall.observe(ev)
+		sizes.observe(ev)
 		m.onEvent(id, ev)
 	})
+	sizes.stop()
 	stall.end()
 	stop()
 	m.removeCookies(id, useCookies)
@@ -173,7 +176,7 @@ func (m *Manager) collect(id string, rec Record, dir, staged string) (File, Erro
 	if !m.enterSaving(id) {
 		return File{}, "", "", true
 	}
-	saved, err := m.d.Publisher.Publish(m.ctx, staged, dir, m.saveDir(rec.Kind))
+	saved, err := m.d.Publisher.Publish(m.ctx, staged, dir, m.saveDir(rec.Kind), func(copied, total int64) { m.saved(id, copied, total) })
 	if err != nil && m.ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logKeyJob, id), slog.Any(logKeyErr, err))
 		return File{}, ErrorCodeInterrupted, errSaveShutdown, false
@@ -194,7 +197,7 @@ func (m *Manager) enterSaving(id string) bool {
 		m.release()
 		return false
 	}
-	m.setPhaseLocked(e, PhaseSaving)
+	m.showProgressLocked(e, e.tracker.Save(0, 0))
 	m.unlock(m.ctx)
 	return true
 }
@@ -208,50 +211,54 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 	}
 	switch ev := ev.(type) {
 	case ytdlp.ProgressEvent:
-		prevPass := 1
-		if e.progress != nil {
-			prevPass = e.progress.Pass
-		}
-		p := e.tracker.Update(ev)
-		p.JobID = id
-		phase := PhaseDownloading
-		if e.rec.Phase != nil && *e.rec.Phase == PhasePostprocessing && p.Pass == prevPass {
-			phase = PhasePostprocessing
-		}
-		p.Phase = string(phase)
-		e.progress = &p
-		m.setPhaseLocked(e, phase)
-		m.publishProgressLocked(e)
+		m.showProgressLocked(e, e.tracker.Update(ev))
 	case ytdlp.RetryEvent:
-		if e.progress == nil {
-			p := e.tracker.Start()
-			p.JobID = id
-			p.Phase = string(PhaseDownloading)
-			if e.rec.Phase != nil {
-				p.Phase = string(*e.rec.Phase)
-			}
-			e.progress = &p
-		}
-		e.progress.Retry = &ytdlp.Retry{Attempt: ev.Attempt, Max: ev.Max}
-		m.publishProgressLocked(e)
+		m.showProgressLocked(e, e.tracker.Retry(ev))
 	case ytdlp.Meta:
 		if e.rec.Meta.IsZero() && !ev.IsZero() {
 			e.rec.Meta = ev.Clone()
 			m.putLocked(e)
 		}
 	case ytdlp.PostprocessEvent:
-		m.setPhaseLocked(e, PhasePostprocessing)
-		if e.progress != nil {
-			e.progress.Phase = string(PhasePostprocessing)
+		if p, changed := e.tracker.Postprocess(ev); changed {
+			m.showProgressLocked(e, p)
 		}
 	}
 }
 
-func (m *Manager) publishProgressLocked(e *entry) {
-	if now := m.d.Now(); e.lastProgress.IsZero() || now.Sub(e.lastProgress) >= m.d.ProgressThrottle {
-		e.lastProgress = now
-		m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
+func (m *Manager) estimate(id string, step ytdlp.Step, percent float64) {
+	m.mu.Lock()
+	defer m.unlock(m.ctx)
+	e := m.jobs[id]
+	if e == nil || e.rec.State != StateRunning {
+		return
 	}
+	if p, ok := e.tracker.Estimate(step, percent); ok {
+		m.showProgressLocked(e, p)
+	}
+}
+
+func (m *Manager) saved(id string, copied, total int64) {
+	m.mu.Lock()
+	defer m.unlock(m.ctx)
+	e := m.jobs[id]
+	if e == nil || e.rec.State != StateRunning {
+		return
+	}
+	m.showProgressLocked(e, e.tracker.Save(copied, total))
+}
+
+func (m *Manager) showProgressLocked(e *entry, p ytdlp.Progress) {
+	p.JobID = e.rec.ID
+	stepChanged := e.progress == nil || e.progress.Step != p.Step
+	e.progress = &p
+	m.setPhaseLocked(e, Phase(p.Phase))
+	now := m.d.Now()
+	if !stepChanged && !e.lastProgress.IsZero() && now.Sub(e.lastProgress) < m.d.ProgressThrottle {
+		return
+	}
+	e.lastProgress = now
+	m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
 }
 
 func (m *Manager) setPhaseLocked(e *entry, p Phase) {

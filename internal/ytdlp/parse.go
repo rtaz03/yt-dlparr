@@ -26,6 +26,8 @@ type ProgressEvent struct {
 	Frag       *int
 	Frags      *int
 	Format     string
+	VCodec     string
+	ACodec     string
 }
 
 type PostprocessEvent struct {
@@ -82,6 +84,8 @@ func parseProgress(payload string) (Event, bool) {
 		Frag       *float64 `json:"frag"`
 		Frags      *float64 `json:"frags"`
 		Format     *string  `json:"format"`
+		VCodec     *string  `json:"vcodec"`
+		ACodec     *string  `json:"acodec"`
 	}
 	if !isObject(payload) || json.Unmarshal([]byte(payload), &raw) != nil {
 		return nil, false
@@ -96,6 +100,8 @@ func parseProgress(payload string) (Event, bool) {
 		Frag:       toInt(raw.Frag),
 		Frags:      toInt(raw.Frags),
 		Format:     deref(raw.Format),
+		VCodec:     deref(raw.VCodec),
+		ACodec:     deref(raw.ACodec),
 	}, true
 }
 

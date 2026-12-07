@@ -220,3 +220,44 @@ func TestSizeLimitSkipThroughASOCKSProxyKeepsItsMessage(t *testing.T) {
 	assert.Equal(t, jobs.StateFailed, j.State)
 	assert.Equal(t, "Nothing was downloaded. The file is probably larger than the server's limit (50M).", j.Error)
 }
+
+func TestMergeProgressIsEstimatedFromTheGrowingFile(t *testing.T) {
+	const sample = 20 * time.Millisecond
+	l := newLifecycle(t, func(d *jobs.Deps) {
+		d.SizeSample = sample
+		d.Tick = func(dur time.Duration) (<-chan time.Time, func()) {
+			if dur != sample {
+				return nil, func() {}
+			}
+			tk := time.NewTicker(dur)
+			return tk.C, tk.Stop
+		}
+	})
+	events, unsubscribe := l.m.Subscribe()
+	defer unsubscribe()
+
+	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow-merge", ytdlp.Options{}, "")
+	require.NoError(t, err)
+
+	var estimates []float64
+	var last ytdlp.Progress
+	for ev := range events {
+		if ev.Kind == jobs.EventProgress && ev.Progress.JobID == created.ID {
+			last = *ev.Progress
+			if last.Step == ytdlp.StepMerge && last.StepPercent != nil && *last.StepPercent < 100 {
+				estimates = append(estimates, *last.StepPercent)
+			}
+		}
+		if ev.Kind == jobs.EventJob && ev.Job.ID == created.ID && ev.Job.State.Terminal() {
+			require.Equal(t, jobs.StateCompleted, ev.Job.State, "error: %s", ev.Job.Error)
+			break
+		}
+	}
+	require.NotEmpty(t, estimates, "the merge showed an estimate while its output grew")
+	for _, p := range estimates {
+		assert.Greater(t, p, 0.0)
+		assert.LessOrEqual(t, p, 99.0)
+	}
+	assert.IsNonDecreasing(t, estimates)
+	assert.Equal(t, []ytdlp.Step{ytdlp.StepDownloadVideo, ytdlp.StepDownloadAudio, ytdlp.StepMerge}, last.DoneSteps)
+}

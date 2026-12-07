@@ -19,7 +19,7 @@ func TestParseLine(t *testing.T) {
 	}{
 		{
 			name: "progress with every field",
-			line: `YTDLPARR_P {"status":"downloading","downloaded":1024,"total":4096,"estimate":4100.5,"speed":512.25,"eta":6,"frag":2,"frags":9,"format":"251"}`,
+			line: `YTDLPARR_P {"status":"downloading","downloaded":1024,"total":4096,"estimate":4100.5,"speed":512.25,"eta":6,"frag":2,"frags":9,"format":"251","vcodec":"none","acodec":"opus"}`,
 			want: ProgressEvent{
 				Status:     "downloading",
 				Downloaded: new(1024.0),
@@ -30,6 +30,8 @@ func TestParseLine(t *testing.T) {
 				Frag:       new(2),
 				Frags:      new(9),
 				Format:     "251",
+				VCodec:     "none",
+				ACodec:     "opus",
 			},
 			ok: true,
 		},

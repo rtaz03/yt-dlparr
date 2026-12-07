@@ -25,6 +25,10 @@ const (
 	maxGap    = 200 * time.Millisecond
 	ppSilence = 2 * time.Second
 
+	mergeChunks     = 10
+	mergeChunkBytes = 50 << 10
+	mergeChunkGap   = 150 * time.Millisecond
+
 	hangChildArg    = "--fake-hang-child"
 	hangPIDsFile    = "fake-hang.pids"
 	hangSigtermFile = "fake-hang.sigterm"
@@ -104,6 +108,8 @@ func ytdlp(args []string) int {
 		return orphan(o)
 	case "slow-pp":
 		return slowPostprocess(o)
+	case "slow-merge":
+		return slowMerge(o)
 	case "cookies-warning":
 		return cookiesWarning(o)
 	case "cookies-check":
@@ -351,6 +357,54 @@ func slowPostprocess(o options) int {
 	time.Sleep(ppSilence)
 	fmt.Fprintln(os.Stderr, `YTDLPARR_PP {"status":"finished","pp":"ExtractAudio"}`)
 	b, err := json.Marshal(filepath.Join(o.paths, "Slow Postprocessing [slowpp].mp3"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
+		return 2
+	}
+	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o.output)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	fmt.Println(line)
+	return 101
+}
+
+func slowMerge(o options) int {
+	base := filepath.Join(o.paths, "Slow Merge [slowmerge]")
+	video, audio, temp := base+".f299.mp4", base+".f140.m4a", base+".temp.mp4"
+	for name, size := range map[string]int{video: 8 * mergeChunkBytes, audio: 2 * mergeChunkBytes} {
+		if err := os.WriteFile(name, make([]byte, size), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+			return 1
+		}
+	}
+	fmt.Printf("YTDLPARR_P {\"status\":\"finished\",\"downloaded\":%d,\"total\":%d,\"estimate\":null,\"speed\":null,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"299\",\"vcodec\":\"avc1.64002A\",\"acodec\":\"none\"}\n", 8*mergeChunkBytes, 8*mergeChunkBytes)
+	fmt.Printf("YTDLPARR_P {\"status\":\"finished\",\"downloaded\":%d,\"total\":%d,\"estimate\":null,\"speed\":null,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"140\",\"vcodec\":\"none\",\"acodec\":\"mp4a.40.2\"}\n", 2*mergeChunkBytes, 2*mergeChunkBytes)
+	fmt.Println(`YTDLPARR_PP {"status":"started","pp":"Merger"}`)
+	fmt.Printf("[Merger] Merging formats into %q\n", base+".mp4")
+	out, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	for range mergeChunks {
+		time.Sleep(mergeChunkGap)
+		if _, err := out.Write(make([]byte, mergeChunkBytes)); err != nil {
+			_ = out.Close()
+			fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+			return 1
+		}
+	}
+	if err := out.Close(); err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
+		return 1
+	}
+	for _, name := range []string{video, audio, temp} {
+		_ = os.Remove(name)
+	}
+	fmt.Println(`YTDLPARR_PP {"status":"finished","pp":"Merger"}`)
+	b, err := json.Marshal(base + ".mp4")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 		return 2

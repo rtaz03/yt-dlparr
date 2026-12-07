@@ -102,6 +102,8 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 			JobID: jobID, Phase: "downloading", Percent: new(42.1), DownloadedBytes: new(int64(1)),
 			TotalBytes: new(int64(2)), Speed: new(int64(3)), ETA: new(int64(4)), Pass: 1,
 			Retry: &ytdlp.Retry{Attempt: 2, Max: 3},
+			Step:  ytdlp.StepMerge, StepPercent: new(37.5),
+			DoneSteps: []ytdlp.Step{ytdlp.StepDownloadVideo, ytdlp.StepDownloadAudio}, DoneBytes: 7000,
 		},
 	}
 	got, err := toJob(j)
@@ -112,6 +114,8 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 	assert.InDelta(t, 3.0, *got.Progress.Speed, 0)
 	assert.Equal(t, 4, *got.Progress.Eta)
 	assert.Equal(t, &api.ProgressRetry{Attempt: 2, Max: 3}, got.Progress.Retry)
+	assert.Equal(t, api.Merge, got.Progress.Step)
+	assert.Equal(t, []api.ProgressStep{api.DownloadVideo, api.DownloadAudio}, got.Progress.DoneSteps)
 	assert.Equal(t, &api.JobMeta{
 		Title: new("Title"), Uploader: new("Artist"), DurationSeconds: new(754), Site: new("YouTube"),
 		PlaylistTitle: new("Mix"), PlaylistCount: new(12),

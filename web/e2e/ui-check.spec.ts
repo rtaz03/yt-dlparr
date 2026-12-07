@@ -116,6 +116,10 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       eta: 30,
       pass: 1,
       retry: null,
+      step: "download",
+      stepPercent: null,
+      doneSteps: [],
+      doneBytes: 0,
     },
   },
   done: {
@@ -146,6 +150,10 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       eta: 50,
       pass: 1,
       retry: null,
+      step: "download",
+      stepPercent: null,
+      doneSteps: [],
+      doneBytes: 0,
     },
     meta: {
       title:

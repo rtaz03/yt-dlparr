@@ -176,6 +176,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 		MaxFilesize:       cfg.MaxFilesize,
 		Network:           network(cfg),
 		ProgressThrottle:  t.ProgressThrottle,
+		SizeSample:        t.SizeSample,
 		ExpiryInterval:    t.ExpiryInterval,
 		CrashAttempts:     t.CrashAttempts,
 		Now:               time.Now,

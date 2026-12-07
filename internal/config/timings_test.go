@@ -39,6 +39,7 @@ func TestDefaultTimings(t *testing.T) {
 		RetryAfter:          5 * time.Second,
 		EventsRetry:         3 * time.Second,
 		ProgressThrottle:    500 * time.Millisecond,
+		SizeSample:          time.Second,
 		ExpiryInterval:      time.Minute,
 		FolderCheck:         30 * time.Second,
 		Healthcheck:         3 * time.Second,

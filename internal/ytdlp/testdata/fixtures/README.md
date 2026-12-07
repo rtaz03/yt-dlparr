@@ -43,5 +43,6 @@ These scenarios are code in `fakeytdlp/main.go`, not fixtures:
 | `hang` | Ignores SIGTERM and spawns a child that records SIGTERM in the staging folder |
 | `orphan` | Exits 0 while a child holds stdout |
 | `slow-pp` | One finished progress line, then a post-processor that prints nothing for 2 seconds between `started` and `finished`, then one MP3, exit 101 (for the stall timeout's pause) |
+| `slow-merge` | Writes a 400 KiB video and a 100 KiB audio input, prints both downloads as finished and the merge as started, grows `Slow Merge [slowmerge].temp.mp4` by 50 KiB every 150 ms to 500 KiB, then finishes the merge and prints one MP4, exit 101 (for the merge's size estimate) |
 | `cookies-check` | Fails (exit 1) unless `--cookies` names an existing file; otherwise appends a line to it, as yt-dlp writes the jar back, and replays `video` (or `audio` with `-x`). It never prints the file's contents |
 | `cookies-warning` | Prints yt-dlp's `WARNING: skipping cookie file entry` line, with the entry itself, for each cookie in `--cookies`, then one untagged line and exit 1 with no `ERROR:` line |

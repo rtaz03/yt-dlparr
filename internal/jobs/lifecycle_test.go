@@ -156,17 +156,17 @@ type gatedPublisher struct {
 	release chan struct{}
 }
 
-func (p *gatedPublisher) Publish(ctx context.Context, staged, dir, saveDir string) (string, error) {
+func (p *gatedPublisher) Publish(ctx context.Context, staged, dir, saveDir string, progress func(int64, int64)) (string, error) {
 	p.entered <- struct{}{}
 	<-p.release
-	return p.fakePublisher.Publish(ctx, staged, dir, saveDir)
+	return p.fakePublisher.Publish(ctx, staged, dir, saveDir, progress)
 }
 
 type copyingPublisher struct {
 	entered chan struct{}
 }
 
-func (p *copyingPublisher) Publish(ctx context.Context, _, _, _ string) (string, error) {
+func (p *copyingPublisher) Publish(ctx context.Context, _, _, _ string, _ func(int64, int64)) (string, error) {
 	close(p.entered)
 	<-ctx.Done()
 	return "", fmt.Errorf("publish: %w", ctx.Err())
@@ -546,8 +546,8 @@ func TestEventsFollowTheJob(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"queued", "running/downloading", "progress", "progress", "progress",
-		"running/postprocessing", "running/saving", "completed",
-	}, got)
+		"running/postprocessing", "progress", "progress", "running/saving", "progress", "completed",
+	}, got, "progress goes on through post-processing and saving")
 }
 
 func TestProgressEventsAreThrottled(t *testing.T) {

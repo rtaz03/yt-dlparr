@@ -52,7 +52,7 @@ func TestProgressFields(t *testing.T) {
 	})
 	b, err := json.Marshal(got)
 	require.NoError(t, err)
-	want := `{"jobId":"","phase":"downloading","percent":42.1,"downloadedBytes":1048576,"totalBytes":2490368,"speed":524288,"eta":3,"pass":1,"retry":null}`
+	want := `{"jobId":"","phase":"downloading","percent":42.1,"downloadedBytes":1048576,"totalBytes":2490368,"speed":524288,"eta":3,"pass":1,"retry":null,"step":"download","stepPercent":42.1,"doneSteps":[],"doneBytes":0}`
 	require.Equal(t, want, string(b))
 }
 
@@ -61,7 +61,7 @@ func TestProgressNullFields(t *testing.T) {
 	got := tr.Update(ProgressEvent{Status: "downloading"})
 	b, err := json.Marshal(got)
 	require.NoError(t, err)
-	want := `{"jobId":"","phase":"downloading","percent":null,"downloadedBytes":null,"totalBytes":null,"speed":null,"eta":null,"pass":1,"retry":null}`
+	want := `{"jobId":"","phase":"downloading","percent":null,"downloadedBytes":null,"totalBytes":null,"speed":null,"eta":null,"pass":1,"retry":null,"step":"download","stepPercent":null,"doneSteps":[],"doneBytes":0}`
 	require.Equal(t, want, string(b))
 }
 

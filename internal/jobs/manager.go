@@ -45,12 +45,13 @@ func (e *ValidationError) Error() string {
 }
 
 type Deps struct {
-	Runner    Runner
-	Stager    Stager
-	Publisher Publisher
-	Store     Store
-	Cookies   CookieJar
-	FreeSpace func(path string) (uint64, error)
+	Runner       Runner
+	Stager       Stager
+	Publisher    Publisher
+	Store        Store
+	Cookies      CookieJar
+	FreeSpace    func(path string) (uint64, error)
+	StagingSizes func(dir string) (map[string]int64, error)
 
 	DataDir                      string
 	StagingDir                   string
@@ -68,6 +69,7 @@ type Deps struct {
 	MaxFilesize                  string
 	Network                      ytdlp.Network
 	ProgressThrottle             time.Duration
+	SizeSample                   time.Duration
 	ExpiryInterval               time.Duration
 	CrashAttempts                int
 
@@ -131,6 +133,9 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 	}
 	if d.AfterFunc == nil {
 		d.AfterFunc = func(dur time.Duration, f func()) func() bool { return time.AfterFunc(dur, f).Stop }
+	}
+	if d.StagingSizes == nil {
+		d.StagingSizes = files.Sizes
 	}
 	if d.Tick == nil {
 		d.Tick = func(dur time.Duration) (<-chan time.Time, func()) {

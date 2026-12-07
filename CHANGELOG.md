@@ -15,6 +15,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - `YTDLPARR_STAGING_DIR` (default `<data dir>/staging`) moves the folder yt-dlp downloads into. Put it on the same mount as the save folders, such as `/media/.yt-dlparr-staging` with one `/media` mount, and saving becomes an instant hard link instead of a copy; the deploy guide and the example `compose.yaml` show the layout. At startup the log warns, naming the setting, when a save would copy. The startup sweep now removes only job folders from the staging folder.
 - `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
 - Each download card shows the video's title, site, channel and length (and the playlist it came from) as soon as yt-dlp reads the page, and keeps them in the browser's history. Jobs carry them as `meta` in the API.
+- Progress goes on after the download: events carry the current `step` (downloading video or audio, merging, extracting audio, embedding the thumbnail, metadata or subtitles, SponsorBlock, converting, saving) with its own `stepPercent`, plus the finished steps and bytes. Merging and the other FFmpeg copies estimate their progress from the growing output file; a copy to the save folder reports real bytes.
 - Progress events carry yt-dlp's latest retry of a dropped or stalled connection as `retry` (`{"attempt": 2, "max": 10}`). yt-dlp's own messages now reach the log at `debug`, never a job's error text.
 - A favicon and app icons, a web manifest so the page can be installed as an app, and link-preview tags with a preview image. Some link-preview services skip the image, because a self-hosted page can only give its path.
 
@@ -34,6 +35,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Changed
 
+- A download no longer shows "Converting" from its start: filling in the upload date runs before the download and left the job in post-processing.
 - With a SOCKS proxy, live streams fail with "Live streams can't go through a SOCKS proxy." instead of being fetched by FFmpeg around the proxy, from the server's own address.
 - Saved files carry their upload date as `YYYY-MM-DD`, which Jellyfin reads as the release date (it took yt-dlp's `20240131` for a year), and audio without an album takes the channel's name as its album, so music libraries group it.
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.

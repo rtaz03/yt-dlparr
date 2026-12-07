@@ -35,7 +35,7 @@ type Publisher struct {
 	CopyChunk int64
 }
 
-func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir string) (string, error) {
+func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir string, progress func(copied, total int64)) (string, error) {
 	if p.CopyChunk <= 0 {
 		p.CopyChunk = defaultCopyChunk
 	}
@@ -93,7 +93,7 @@ func (p Publisher) Publish(ctx context.Context, staged, stagingDir, saveDir stri
 		case errors.Is(err, syscall.EEXIST):
 			continue
 		case errors.Is(err, syscall.EXDEV) || linkRefused(err):
-			final, err := p.viaTemp(ctx, in, src, destDir, name)
+			final, err := p.viaTemp(ctx, in, opened.Size(), progress, src, destDir, name)
 			if err != nil {
 				return "", fmt.Errorf("publish: %w", err)
 			}
@@ -141,8 +141,8 @@ func unchanged(path string, opened os.FileInfo) error {
 	return nil
 }
 
-func (p Publisher) viaTemp(ctx context.Context, in io.Reader, src, destDir, name string) (string, error) {
-	tmp, err := copyToTemp(ctx, in, destDir, name, p.CopyChunk)
+func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src, destDir, name string) (string, error) {
+	tmp, err := copyToTemp(ctx, in, destDir, name, chunked{size: p.CopyChunk, total: size, progress: progress})
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +188,19 @@ func (p Publisher) viaTemp(ctx context.Context, in io.Reader, src, destDir, name
 	return "", ErrNoFreeName
 }
 
-func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk int64) (path string, err error) {
+type chunked struct {
+	size     int64
+	total    int64
+	progress func(copied, total int64)
+}
+
+func (c chunked) report(copied int64) {
+	if c.progress != nil {
+		c.progress(copied, c.total)
+	}
+}
+
+func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk chunked) (path string, err error) {
 	out, err := os.CreateTemp(destDir, "."+truncate(name, maxTempPrefix)+".*"+tempSuffix)
 	if err != nil {
 		return "", err
@@ -215,12 +227,18 @@ func copyToTemp(ctx context.Context, in io.Reader, destDir, name string, chunk i
 	return out.Name(), nil
 }
 
-func copyChunks(ctx context.Context, out io.Writer, in io.Reader, chunk int64) error {
+func copyChunks(ctx context.Context, out io.Writer, in io.Reader, chunk chunked) error {
+	var copied int64
+	chunk.report(copied)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		_, err := io.CopyN(out, in, chunk)
+		n, err := io.CopyN(out, in, chunk.size)
+		copied += n
+		if n > 0 {
+			chunk.report(copied)
+		}
 		if errors.Is(err, io.EOF) {
 			return nil
 		}

@@ -33,6 +33,7 @@ const (
 	DefaultRetryAfter          = 5 * time.Second
 	DefaultEventsRetry         = 3 * time.Second
 	DefaultProgressThrottle    = 500 * time.Millisecond
+	DefaultSizeSample          = time.Second
 	DefaultExpiryInterval      = time.Minute
 	DefaultFolderCheck         = 30 * time.Second
 	DefaultHealthcheck         = 3 * time.Second
@@ -66,6 +67,7 @@ type Timings struct {
 	RetryAfter          time.Duration
 	EventsRetry         time.Duration
 	ProgressThrottle    time.Duration
+	SizeSample          time.Duration
 	ExpiryInterval      time.Duration
 	FolderCheck         time.Duration
 	Healthcheck         time.Duration
@@ -95,6 +97,7 @@ func DefaultTimings() Timings {
 		RetryAfter:          DefaultRetryAfter,
 		EventsRetry:         DefaultEventsRetry,
 		ProgressThrottle:    DefaultProgressThrottle,
+		SizeSample:          DefaultSizeSample,
 		ExpiryInterval:      DefaultExpiryInterval,
 		FolderCheck:         DefaultFolderCheck,
 		Healthcheck:         DefaultHealthcheck,

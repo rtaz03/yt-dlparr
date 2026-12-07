@@ -144,6 +144,54 @@ func (e JobState) Valid() bool {
 	}
 }
 
+// Defines values for ProgressStep.
+const (
+	Convert        ProgressStep = "convert"
+	Download       ProgressStep = "download"
+	DownloadAudio  ProgressStep = "download-audio"
+	DownloadVideo  ProgressStep = "download-video"
+	EmbedMetadata  ProgressStep = "embed-metadata"
+	EmbedSubtitles ProgressStep = "embed-subtitles"
+	EmbedThumbnail ProgressStep = "embed-thumbnail"
+	ExtractAudio   ProgressStep = "extract-audio"
+	Merge          ProgressStep = "merge"
+	Other          ProgressStep = "other"
+	Save           ProgressStep = "save"
+	Sponsorblock   ProgressStep = "sponsorblock"
+)
+
+// Valid indicates whether the value is a known member of the ProgressStep enum.
+func (e ProgressStep) Valid() bool {
+	switch e {
+	case Convert:
+		return true
+	case Download:
+		return true
+	case DownloadAudio:
+		return true
+	case DownloadVideo:
+		return true
+	case EmbedMetadata:
+		return true
+	case EmbedSubtitles:
+		return true
+	case EmbedThumbnail:
+		return true
+	case ExtractAudio:
+		return true
+	case Merge:
+		return true
+	case Other:
+		return true
+	case Save:
+		return true
+	case Sponsorblock:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SponsorblockCategory.
 const (
 	Filler        SponsorblockCategory = "filler"
@@ -412,7 +460,12 @@ type Problem struct {
 
 // Progress The `progress` event's data, and a running job's `progress`.
 type Progress struct {
-	DownloadedBytes *int64 `json:"downloadedBytes"`
+	// DoneBytes Bytes of the finished download steps.
+	DoneBytes int64 `json:"doneBytes"`
+
+	// DoneSteps Finished steps in order; never `other` or `save`.
+	DoneSteps       []ProgressStep `json:"doneSteps"`
+	DownloadedBytes *int64         `json:"downloadedBytes"`
 
 	// Eta Seconds.
 	Eta   *int               `json:"eta"`
@@ -429,8 +482,12 @@ type Progress struct {
 	Retry *ProgressRetry `json:"retry"`
 
 	// Speed Bytes per second.
-	Speed      *float64 `json:"speed"`
-	TotalBytes *int64   `json:"totalBytes"`
+	Speed *float64     `json:"speed"`
+	Step  ProgressStep `json:"step"`
+
+	// StepPercent Null when the step can't be measured; an FFmpeg copy's estimate stops at 99 until it finishes.
+	StepPercent *float64 `json:"stepPercent"`
+	TotalBytes  *int64   `json:"totalBytes"`
 }
 
 // ProgressRetry defines model for ProgressRetry.
@@ -438,6 +495,9 @@ type ProgressRetry struct {
 	Attempt int `json:"attempt"`
 	Max     int `json:"max"`
 }
+
+// ProgressStep defines model for ProgressStep.
+type ProgressStep string
 
 // SaveFolders Null when the folder is not configured.
 type SaveFolders struct {
