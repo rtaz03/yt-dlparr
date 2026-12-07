@@ -73,6 +73,12 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "The Debian images in one PR: distroless and its :debug helper, and the trixie-slim the added .debs, FFmpeg's checks and the source bundle come from",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["gcr.io/distroless/cc-debian13", "debian"],
+      "groupName": "Debian base images"
+    },
+    {
       "description": "npm minor and patch updates in one PR",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],

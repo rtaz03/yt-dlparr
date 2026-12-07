@@ -4,6 +4,7 @@
 # scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the SBOM
 # completion in scripts/sbom.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
+# status.d reader docker/debian-packages.sh, the
 # arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
 # docker/ffmpeg/verify-signature.sh, the capability diff in
 # docker/ffmpeg/check.sh, the generated-code drift check in
@@ -59,6 +60,7 @@ depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
 depguard_pkg=internal/zz_depguard_plant_$$
 promise_plant=web/src/zz-floating-promise-$$.ts
 shell_plant=docker/ffmpeg/zz-shellcheck-plant-$$.sh
+docker_shell_plant=docker/zz-shellcheck-plant-$$.sh
 tmp=
 # Restores only what was saved, and releases the lock last, so no waiting run
 # snapshots a planted edit; every step runs even if one fails.
@@ -69,7 +71,7 @@ cleanup() {
     [[ -f "$tmp/go.mod" ]] && { cp "$tmp/go.mod" go.mod || true; }
     rm -rf "$tmp" || true
   fi
-  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" "$shell_plant" || true
+  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" "$shell_plant" "$docker_shell_plant" || true
   rm -rf "$depguard_pkg" || true
   rm -f internal/pathsafe/zz_depguard_plant_$$.go internal/files/zz_depguard_plant_$$.go || true
   tt_unlock "$lock"
@@ -356,6 +358,28 @@ expect_fail_with "mutate exits 2 on an unknown flag, naming it" "unknown argumen
 expect 0 "mutate_below flags an efficacy under the threshold" mutate_below 74.99 75
 expect 1 "mutate_below accepts an efficacy at the threshold" mutate_below 75.00 75
 expect 1 "mutate_below accepts an efficacy over the threshold" mutate_below 100.00 99.5
+
+# docker/debian-packages.sh, which reads the image's dpkg status.d records for
+# SOURCES and debian-sources.sh (fixture folders recorded from the image)
+deb_fix=scripts/testdata/debian
+expect_eq "debian-packages lists each package with its source and source version, binNMUs stripped" \
+  "$(cat "$deb_fix/listing.txt")" "$(docker/debian-packages.sh "$deb_fix/base" "$deb_fix/added")"
+expect_eq "debian-packages --sources writes SOURCES' Debian lines, one per source, with snapshot URLs" \
+  "$(cat "$deb_fix/sources.txt")" "$(docker/debian-packages.sh --sources "$deb_fix/added" "$deb_fix/base")"
+expect_eq "debian-packages exits 2 without a status.d folder" 2 "$(exit_status docker/debian-packages.sh)"
+expect_eq "debian-packages exits 2 on a missing folder" 2 "$(exit_status docker/debian-packages.sh "$tmp/no-such-status.d")"
+mkdir -p "$tmp/empty-status.d"
+expect_fail_with "debian-packages fails on a folder without packages" "no packages" \
+  docker/debian-packages.sh "$tmp/empty-status.d"
+expect 0 "debian-packages --help succeeds" docker/debian-packages.sh --help
+expect 0 "the image writes SOURCES with debian-packages" \
+  grep -q 'debian-packages.sh --sources' docker/Dockerfile
+expect 1 "the image build no longer asks dpkg-query" grep -q 'dpkg-query' docker/Dockerfile
+expect 0 "the build context lets debian-packages in" grep -qx '!docker/debian-packages.sh' docker/Dockerfile.dockerignore
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\nx=a\necho "$x" | sed s/a/b/\n' >"$docker_shell_plant"
+expect_fail_with "shellcheck covers docker/'s scripts" "SC2001" scripts/lint.sh shell
+rm -f "$docker_shell_plant"
 
 # debian-sources.sh package selection (sourced; no Docker, fixture doc folders)
 # shellcheck source=scripts/debian-sources.sh

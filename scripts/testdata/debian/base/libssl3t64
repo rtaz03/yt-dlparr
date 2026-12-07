@@ -1,0 +1,4 @@
+Package: libssl3t64
+Source: openssl
+Version: 3.5.10-1~deb13u1
+Architecture: arm64

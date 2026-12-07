@@ -1,0 +1,4 @@
+Package: liblzma5
+Source: xz-utils
+Version: 5.8.1-1+deb13u2
+Architecture: arm64
