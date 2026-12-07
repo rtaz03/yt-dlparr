@@ -222,6 +222,12 @@ RUN case "$TARGETARCH" in \
  && "${triplet}-strip" -o /out/ffprobe ffprobe \
  && install -m 0644 COPYING.LGPLv2.1 LICENSE.md /out/
 
+# FFmpeg's static check, on the build host: readelf (binutils, which the
+# cross toolchain brings) finds PIE, BIND_NOW and a non-executable stack.
+FROM ffmpeg AS ffmpeg-hardened
+COPY --link docker/ffmpeg/check.sh /check/
+RUN /check/check.sh --hardening /out/ffmpeg /out/ffprobe
+
 # The runtime's base: distroless cc, which carries glibc, libgcc, libstdc++,
 # OpenSSL, zlib, CA certificates and tzdata, each recorded in
 # /var/lib/dpkg/status.d, and no shell or package manager. Its :debug variant
@@ -235,7 +241,7 @@ FROM gcr.io/distroless/cc-debian13:debug@sha256:2e282ba15d7fb2facb5ab3cc97af5a5a
 # libxml2 and its liblzma). Each is unpacked into /rootfs with its control
 # record in status.d, as distroless records its own, so scanners, SBOMs and
 # SOURCES see it; of its docs only the copyright file stays, and tini's
-# unused static build goes. /debs keeps the .debs for ffmpeg-checked.
+# unused static build goes.
 # FFmpeg reads OpenSSL's default CA file, which the base has only at its
 # SSL_CERT_FILE, an environment variable yt-dlp's subprocesses never see, so
 # cert.pem points there. setuid and setgid bits are stripped: the app runs as
@@ -268,30 +274,49 @@ RUN mkdir -p /rootfs/var/lib/dpkg/status.d \
  && ln -s /etc/ssl/certs/ca-certificates.crt /rootfs/usr/lib/ssl/cert.pem \
  && install -d -o 1000 -g 1000 -m 0755 /rootfs/data
 
-# FFmpeg must pass its checks on the target before the runtime takes it: the
-# component list matches capabilities.txt exactly, the commands yt-dlp runs
-# for our options work on the fixtures, and readelf (binutils, in this stage
-# only) finds PIE, BIND_NOW and a non-executable stack. The checks link the
-# .debs the runtime ships, plus trixie's OpenSSL and zlib, which distroless
-# also takes from trixie.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg-checked
+# Debian's statically linked bash for the target, to run check.sh in
+# ffmpeg-checked, which has only busybox; being static, it brings no library
+# the runtime lacks.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS check-shell
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-COPY --link --from=runtime-debs /debs/ /debs/
-RUN apt-get update \
- && apt-get install -y --no-install-recommends binutils libssl3t64 /debs/*.deb \
- && rm -rf /var/lib/apt/lists/*
-COPY --link --from=ffmpeg /out/ffmpeg /out/ffprobe /usr/local/bin/
+ARG TARGETARCH
+WORKDIR /debs
+RUN chown _apt /debs \
+ && dpkg --add-architecture "$TARGETARCH" \
+ && apt-get update \
+ && apt-get download "bash-static:${TARGETARCH}" \
+ && rm -rf /var/lib/apt/lists/* \
+ && dpkg-deb --extract bash-static_*.deb /extract \
+ && mkdir /out \
+ && install -m 0755 /extract/usr/bin/bash-static /out/bash
+
+# FFmpeg must pass its checks on the target before the runtime takes it: the
+# component list matches capabilities.txt exactly, and the commands yt-dlp
+# runs for our options work on the fixtures. The stage is the runtime's own
+# base and added .debs, so FFmpeg loads exactly the libraries that ship, and
+# one the image lacks fails the build. distroless's busybox and the static
+# bash run the script and are not in the runtime.
+FROM distroless AS ffmpeg-checked
+COPY --link --from=runtime-debs /rootfs/ /
+COPY --link --from=distroless-debug /busybox/ /busybox/
+COPY --link --from=check-shell /out/bash /busybox/bash
+COPY --link --from=ffmpeg-hardened /out/ffmpeg /out/ffprobe /usr/local/bin/
 COPY --link docker/ffmpeg/check.sh docker/ffmpeg/capabilities.txt /check/
 COPY --link docker/ffmpeg/fixtures/ /check/fixtures/
-RUN /check/check.sh --hardening /usr/local/bin/ffmpeg /usr/local/bin/ffprobe \
- && /check/check.sh /check/capabilities.txt /check/fixtures \
- && mkdir /out \
- && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/
+ENV PATH=/usr/local/bin:/usr/bin:/busybox
+SHELL ["/busybox/bash", "-euo", "pipefail", "-c"]
+RUN bash /check/check.sh /check/capabilities.txt /check/fixtures \
+ && mkdir /out /report \
+ && cp /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /out/ \
+ && ffmpeg -hide_banner -buildconf >/report/buildconf
 
 # SOURCES: where to get the source of everything in the image. The Debian
-# lines come from the status.d records of distroless and of the added .debs,
-# FFmpeg's configure line from the checked build.
-FROM ffmpeg-checked AS sources
+# lines come from the status.d records of distroless and of the added .debs
+# (a package in both fails, as the runtime's copy would replace the base's
+# record), FFmpeg's configure line from the checked build.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS sources
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+COPY --link --from=ffmpeg-checked /report/buildconf /status/ffmpeg-buildconf
 COPY --link --from=distroless /var/lib/dpkg/status.d/ /status/base/
 COPY --link --from=runtime-debs /rootfs/var/lib/dpkg/status.d/ /status/added/
 COPY --link docker/debian-packages.sh /usr/local/bin/
@@ -309,7 +334,7 @@ RUN mkdir /sources \
       echo "deno ${DENO_VERSION} https://github.com/denoland/deno/tree/v${DENO_VERSION}"; \
       echo "ffmpeg ${FFMPEG_VERSION} https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"; \
       echo "  signature https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz.asc"; \
-      echo "  built with: ./configure $(ffmpeg -hide_banner -buildconf | sed -n 's/^ *//; /^--/p' | paste -sd ' ' -)"; \
+      echo "  built with: ./configure $(sed -n 's/^ *//; /^--/p' /status/ffmpeg-buildconf | paste -sd ' ' -)"; \
       echo; \
       echo "Debian source packages (name, version, snapshot.debian.org):"; \
       debian-packages.sh --sources /status/base /status/added; \

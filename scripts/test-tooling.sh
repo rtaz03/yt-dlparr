@@ -5,7 +5,8 @@
 # completion in scripts/sbom.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
 # status.d reader docker/debian-packages.sh, the stage lookup in
-# scripts/dockerfile-image.sh, the
+# scripts/dockerfile-image.sh, the published stage's contract and FFmpeg's
+# check stages in docker/Dockerfile, the
 # arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
 # docker/ffmpeg/verify-signature.sh, the capability diff in
 # docker/ffmpeg/check.sh, the generated-code drift check in
@@ -411,6 +412,19 @@ expect_eq "df_runtime_problems names every broken rule of a bad Dockerfile" \
 sed 's/^FROM distroless AS app$/FROM distroless-debug AS app/' docker/Dockerfile >"$tmp/Dockerfile.debug-base"
 expect 0 "df_runtime_problems refuses distroless's :debug image as the runtime's base" \
   grep -q '^runtime starts from gcr.io/distroless/cc-debian13:debug@' <(df_runtime_problems "$tmp/Dockerfile.debug-base")
+
+# FFmpeg's checks: the static ones (readelf) on the build host, the runtime
+# ones on the distroless base with the added .debs, so FFmpeg loads exactly
+# the libraries that ship, and the runtime copies FFmpeg only once both pass.
+expect 0 "FFmpeg's runtime checks run on the distroless base" grep -qx 'FROM distroless AS ffmpeg-checked' docker/Dockerfile
+expect 0 "the runtime checks see the added .debs as the runtime does" \
+  grep -qx 'COPY --link --from=runtime-debs /rootfs/ /' <(awk '/^FROM distroless AS ffmpeg-checked$/,/^RUN /' docker/Dockerfile)
+expect 0 "the runtime checks take FFmpeg from the hardening check" \
+  grep -q -- '--from=ffmpeg-hardened /out/ffmpeg /out/ffprobe' <(awk '/^FROM distroless AS ffmpeg-checked$/,/^RUN /' docker/Dockerfile)
+expect 0 "the hardening check takes FFmpeg from its build" grep -qx 'FROM ffmpeg AS ffmpeg-hardened' docker/Dockerfile
+expect_eq "the app copies ffmpeg and ffprobe from ffmpeg-checked alone" \
+  "COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/" \
+  "$(awk '/^FROM distroless AS app$/,/^FROM app AS debug$/' docker/Dockerfile | grep -E -- '--from=ffmpeg[a-z-]* /out/( |$|ff)')"
 
 # mutate.sh argument handling (sourced; no mutation run)
 # shellcheck source=scripts/mutate.sh
