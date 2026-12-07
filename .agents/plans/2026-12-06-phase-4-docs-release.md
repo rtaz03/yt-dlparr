@@ -29,7 +29,7 @@ From the researcher on 2026-12-06. This is information, not legal advice.
 | yt-dlp licence files | `LICENSE`, `THIRD_PARTY_LICENSES.txt` at tag 2026.12.06 (commit `8e2116f51251506f0f041f089695a375b528ed4b`), SHA-256 checked | `Dockerfile` |
 | Deno licence | `LICENSE.md` at v2.9.8, SHA-256 checked | `Dockerfile` |
 
-Licences as shipped: Debian ffmpeg 7.1.6 is **GPL-2.0-or-later** (`--enable-gpl`, links x264 and x265); `yt-dlp_linux*` is **GPLv3+** as a combined work; Deno and tini MIT; Debian keeps every package's `/usr/share/doc/*/copyright` in the slim image; our Go dependencies are BSD-3-Clause, Apache-2.0 and MIT; the web bundle is MIT, ISC and Apache-2.0, with the Geist fonts under OFL-1.1.
+Licences as shipped: Debian ffmpeg 7.1.6 is **GPL-2.0-or-later** (`--enable-gpl`, links x264 and x265); `yt-dlp_linux*` is **GPLv3+** as a combined work; Deno and tini MIT; Debian keeps every package's `/usr/share/doc/*/copyright` in the slim image; our Go dependencies are BSD-3-Clause, Apache-2.0 and MIT; the web bundle is MIT, ISC, Apache-2.0 and 0BSD (tslib), with the Geist fonts under OFL-1.1.
 
 ## Owner decisions
 
@@ -71,7 +71,7 @@ T1, T2, T3 and T4 run in parallel on disjoint files.
 
 **Files**: `.github/workflows/image.yaml` (a `release` job after `publish` on tags), `scripts/debian-sources.sh`, `CHANGELOG.md`, `scripts/test-tooling.sh` (tests for `debian-sources.sh`'s package selection).
 
-**API**: `debian-sources.sh <image>` runs in a throwaway container from the runtime base with `deb-src` enabled, selects packages whose `/usr/share/doc/<pkg>/copyright` names a GPL licence, runs `apt-get source --download-only` for each at its exact version, and writes the tarball; the `release` job (`contents: write`, `environment: release`) creates a draft release with `CHANGELOG.md`'s entry as the body and attaches the source and notices tarballs. `CHANGELOG.md` `0.1.0` lists what v1 does.
+**API**: `debian-sources.sh <image>` runs in a throwaway container from the runtime base with `deb-src` enabled, selects packages whose `/usr/share/doc/<pkg>/copyright` names a GPL licence, runs `apt-get source --download-only` for each at its exact version, and writes the tarball; the `release` job (`contents: write`; no environment of its own: it needs `publish`, which already waited for the `release` approval, so a tag needs one approval) creates a draft release with `CHANGELOG.md`'s entry as the body and attaches the source and notices tarballs. `CHANGELOG.md` `0.1.0` lists what v1 does.
 
 **Tests first**: tooling tests for package selection from fixture copyright files; actionlint; a local run of `debian-sources.sh yt-dlparr:local` (network allowed) reporting the tarball size.
 

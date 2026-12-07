@@ -459,8 +459,10 @@ E2E runs take a free port each, name their server folder (`yt-dlparr-e2e-<port>`
 ## Documentation
 
 - `README.md`: pitch, screenshot, security warning (no auth, reverse proxy, cookies, `YTDLPARR_ALLOWED_HOSTS`) on the first screen, quickstart with `compose.yaml`, env var table, legal note (users are responsible for site terms, as with yt-dlp), "Built on" acknowledgements with each project's licence, the GPL notice for the image's components, and the 0BSD licence.
-- `docs/how-to/deploy.md`: Docker Compose on a NAS, folder permissions, updating by pulling a newer image.
-- `docs/explanation/job-flow.md`: Mermaid `sequenceDiagram` from POST through publish and browser download.
+- The README also documents updating (`docker compose pull`), the licence notices in the image's `/usr/share/licenses/yt-dlparr/`, and the release's source and notices tarballs. A convention test checks that the first column of its settings table matches the env vars `config.Usage` prints, in that order (alphabetical by flag).
+- `docs/how-to/deploy.md`: Docker Compose on a NAS, folder ownership (uid 1000; Synology and Unraid notes), reverse proxy with auth and `YTDLPARR_ALLOWED_HOSTS`, updating by pulling a newer image, backups.
+- `docs/explanation/job-flow.md`: Mermaid `sequenceDiagram` from POST through queue, yt-dlp, publish, SSE and browser download, and a `stateDiagram-v2` of job states and phases.
+- Notices: the image carries `/usr/share/licenses/yt-dlparr/` (our `LICENSE`, Go notices from `scripts/notices.sh` with go-licenses plus Go's own licence, web notices from rollup-plugin-license during `vite build`, yt-dlp's `LICENSE` from the release's `yt-dlp.tar.gz` and its `THIRD_PARTY_LICENSES.txt` from the per-architecture `yt-dlp_linux*.zip`, both pinned from the release's `SHA2-256SUMS`, and Deno's `LICENSE.md` fetched by tag with a checksum, and `SOURCES` with exact Debian source versions). The UI header links the web notices at `/third-party-notices.txt`. Nothing generated is committed. Renovate updates the yt-dlp licence checksums with the binaries (one match string per checksum). No Deno release asset contains `LICENSE.md`, so a Deno bump that changes it fails the build until the reviewer reads the `LICENSE.md` diff between the two tags and pins the new SHA-256.
 
 Docs follow [Diátaxis](https://diataxis.fr/).
 
@@ -518,7 +520,7 @@ Each phase starts with a plan from `write-phase-plan` and ends with `end-of-phas
 - **YouTube bot checks and JS challenges.** Mitigation: Deno in the image, cookies, a JS-dependent smoke source.
 - **Wrong assumptions about yt-dlp output.** Mitigation: the Argv verify list and recorded fixtures.
 - **Disk use.** Mitigation: free-space floor, queue cap, optional max file size, TTL expiry.
-- **Legal.** Downloading may breach site terms (users are responsible, per the README); FFmpeg and the PyInstaller-bundled `yt-dlp_linux` (GPLv3+ as shipped) bring GPL notice duties. Phase 4 confirms whether Debian's `ffmpeg` build is GPL and writes the notices the image and README must carry.
+- **Legal.** Downloading may breach site terms (users are responsible, per the README); Debian's `ffmpeg` is built with `--enable-gpl` (GPL-2.0-or-later) and the PyInstaller-bundled `yt-dlp_linux` is GPLv3+ as shipped, so the image carries notices (see Documentation) and each tag's draft release attaches `yt-dlparr-<version>-debian-sources.tar.gz` (about 600 MB): the source, at exact versions, of every image package whose copyright file names a GPL, LGPL or AGPL licence or that has no copyright file, for both platforms, so no written offer is needed. Four packages that name GPL only for files not shipped are excluded, each with its reason in `scripts/debian-sources.sh`. The script takes `<image>@<platform>` pairs, falls back to snapshot.debian.org (checked by SHA-1) when a version has left the archive, and `scripts/release-draft.sh` makes re-runs refresh the draft and never touch a published release. yt-dlp's source is the pinned tag (GPLv3 §6(d)). Known gap: Deno ships only its `LICENSE.md`, without a list of the V8, ICU and Rust crates it embeds. This is the project's reading, not legal advice.
 
 ## Open questions
 

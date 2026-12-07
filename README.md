@@ -1,8 +1,8 @@
 # yt-dlparr
 
-A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a URL, pick options, get the file, and optionally publish it into save folders for Plex, Jellyfin or Navidrome.
+A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a URL, pick a few options, and get the file in your browser, in a save folder for Plex, Jellyfin or Navidrome, or both.
 
-Status: Phase 3 (Docker image, compose example and CI). Build it locally with `just image`; it is not yet published to `ghcr.io/rtaz03/yt-dlparr`.
+![The yt-dlparr form, with the Downloads panel open beside it showing one video downloading at 62%](docs/images/screenshot.png)
 
 > [!WARNING]
 > **Security: read before you run it.**
@@ -10,55 +10,63 @@ Status: Phase 3 (Docker image, compose example and CI). Build it locally with `j
 > - **No authentication.** Anyone who can reach the port can start downloads and fill the disk up to the free-space floor. Beyond your LAN, put a reverse proxy with authentication and HTTPS in front.
 > - **Firewalls don't cover it.** Docker's published ports bypass ufw and firewalld rules. To keep it off the network, publish on `127.0.0.1` behind the proxy.
 > - **Set `YTDLPARR_ALLOWED_HOSTS`.** Requests with any other `Host` are refused, which blocks DNS rebinding. When it is empty, any host is accepted.
-> - **Cookies.** Sign-in cookies are kept in your browser and sent with every job that uses them, so beyond your LAN use HTTPS through the reverse proxy. The server keeps them only while the job runs. In the browser they are stored in IndexedDB for this site; remove them in the Sign-in tab on a shared computer.
+> - **Cookies.** Sign-in cookies are kept in your browser and sent with every job that uses them, so beyond your LAN use HTTPS through the reverse proxy. The server keeps them only while the job runs. In the browser they are stored in IndexedDB for this site, so any script on this site could read them; remove them in the Sign-in tab on a shared computer.
 > - **SSRF.** yt-dlp will fetch any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serve back what it gets. Private address ranges are not blocked.
+> - **SponsorBlock.** When you use it, the video's ID is sent to the SponsorBlock API.
 
 ## Quickstart
 
-Coming in Phase 4.
-
-## Configuration
-
-Coming in Phase 4.
-
-## Development
-
-Prerequisites:
-
-- Go 1.27
-- Node 24
-- just
-- golangci-lint v2.15
-- shellcheck
-
-gitleaks, actionlint, govulncheck and the code generators run from the Go tools modules in `tools/`, and Biome, commitlint and markdownlint from `tools/package.json`, so nothing else needs a global install.
-
-Install dependencies and the git hooks, then lint, test and build everything:
+You need Docker with Compose. The container runs as user 1000:1000, so the folders it writes to must belong to that user.
 
 ```sh
-just setup
-just check
+mkdir yt-dlparr && cd yt-dlparr
+curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/compose.yaml
+mkdir -p data media/video media/audio
+sudo chown -R 1000:1000 data media
+docker compose up -d
 ```
 
-Format JSON, YAML, the web app and Go in place with `just fmt`.
+Open <http://localhost:8080> and paste a URL. Saved files appear in `media/video` and `media/audio`; edit the volumes in `compose.yaml` to point them at your library.
 
-Tests come in three layers, per the design's Testing section; none of them runs the real yt-dlp:
+On Docker Desktop (macOS and Windows) skip the `chown`: Desktop maps file ownership for you.
 
-- `just test-unit`: tooling tests, Go unit tests and the web's `*.test.ts`. The pre-commit hook runs it after `just lint`.
-- `just test-integ`: Go tests in `integration/` folders, which run the fake yt-dlp or serve HTTP, and the web's `*.integ.test.tsx` component tests.
-- `just test-e2e`: Playwright (Chromium, installed by `just setup`) drives the built binary, with the fake yt-dlp first on `PATH`, through `scripts/e2e-server.sh`.
+For a NAS, a reverse proxy, and folder permissions, see [Deploy yt-dlparr on a NAS or home server](docs/how-to/deploy.md). For what happens to a job from the moment you press Download, see [How a download moves through yt-dlparr](docs/explanation/job-flow.md).
 
-`just test` runs the first two; `just check` runs all three after lint and build.
+## Settings
 
-Run the Go server on the fake yt-dlp, with the Vite dev server in front of it, then open <http://localhost:5173> and paste `https://fixtures.invalid/audio` (or `/failure`). `YTDLPARR_DEV_REAL=1 just dev` uses the `yt-dlp`, `ffmpeg` and `deno` on your `PATH` instead:
+Set these as environment variables in `compose.yaml`. Each one is also a flag: drop `YTDLPARR_`, lowercase it and use `-` for `_` (`--video-dir`). `yt-dlparr --help` prints the same list.
+
+| Env var | Default | Meaning |
+| --- | --- | --- |
+| `YTDLPARR_ALLOWED_HOSTS` | empty | Comma-separated `Host` values, with or without a port, the server answers; empty accepts any. |
+| `YTDLPARR_AUDIO_DIR` | unset | Save folder for audio; unset disables saving audio. |
+| `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for audio, relative to the save folder. |
+| `YTDLPARR_DATA_DIR` | `/data` | Job list, staging folders and the yt-dlp and Deno caches. Mount it so jobs survive restarts. |
+| `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
+| `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. |
+| `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |
+| `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
+| `YTDLPARR_MIN_FREE_SPACE` | `1GiB` | New jobs are refused when the data folder or the save folder has less free space; `0` turns the check off. |
+| `YTDLPARR_PORT` | `8080` | HTTP port, on all interfaces. |
+| `YTDLPARR_RESTRICT_FILENAMES` | `false` | Keep file names to ASCII with no spaces. |
+| `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
+| `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |
+| `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
+
+The server checks every setting at startup and exits, naming the setting, if one is wrong or a folder isn't writable.
+
+## Updating
 
 ```sh
-just dev
+docker compose pull
+docker compose up -d
 ```
+
+Jobs and caches live in `data`, so they survive the update. Each image pins one yt-dlp release; when sites change, update to a newer image.
 
 ## Legal
 
-Users are responsible for complying with the terms of the sites they download from, as with yt-dlp.
+You are responsible for following the terms of the sites you download from, as with yt-dlp.
 
 ## Built on
 
@@ -66,14 +74,32 @@ yt-dlparr is a thin front end. The real work is done by these projects, each und
 
 | Project | What it does here | Licence |
 | --- | --- | --- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads and post-processes every file; yt-dlparr runs it as a subprocess | [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE). The standalone `yt-dlp_linux` binaries in the image bundle GPLv3+ code, so that binary as shipped is [GPLv3+](https://www.gnu.org/licenses/gpl-3.0.html); see yt-dlp's [third-party licences](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
-| [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [LGPL-2.1-or-later, with optional GPL parts](https://ffmpeg.org/legal.html); the image uses Debian's build |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads and post-processes every file; yt-dlparr runs it as a subprocess | yt-dlp's source is under the [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE). The image ships the standalone `yt-dlp_linux` (or `_aarch64`) binary, which bundles GPLv3+ code, so that binary is [GPLv3+](https://www.gnu.org/licenses/gpl-3.0.html) as shipped; see yt-dlp's [third-party licences](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
+| [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [GPL-2.0-or-later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) as built by Debian (`--enable-gpl`, with x264 and x265) |
 | [Deno](https://deno.com/) | JavaScript runtime yt-dlp uses for YouTube's challenges | [MIT](https://github.com/denoland/deno/blob/main/LICENSE.md) |
 | [tini](https://github.com/krallin/tini) | PID 1 in the container | [MIT](https://github.com/krallin/tini/blob/master/LICENSE) |
-| [Go](https://go.dev/) | The server | [BSD-3-Clause](https://go.dev/LICENSE) |
-| [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/) and [Radix](https://www.radix-ui.com/) | The web UI | MIT |
+| [Go](https://go.dev/) and the server's modules | The server | [BSD-3-Clause](https://go.dev/LICENSE), Apache-2.0 and MIT |
+| [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), [Radix](https://www.radix-ui.com/) and the [Geist](https://vercel.com/font) fonts | The web UI | MIT, ISC, Apache-2.0 and 0BSD; the fonts under OFL-1.1 |
 
-yt-dlparr's own licence covers only its own code. The Docker image also contains the programs above, and each stays under its own licence; GPL components keep their GPL obligations.
+### Licence notices and source code
+
+yt-dlparr's own licence covers only its own code. The Docker image also contains the programs above, each under its own licence, and the GPL components keep their GPL terms.
+
+- **In the image**, `/usr/share/licenses/yt-dlparr/` holds yt-dlparr's licence, the notices for the Go server's modules (`THIRD_PARTY_NOTICES.go.txt`) and the web UI (`third-party-notices.web.txt`), yt-dlp's and Deno's licence files, and `SOURCES`, which lists every Debian package's exact source version and the yt-dlp and Deno releases. Debian's own notices are in `/usr/share/doc/*/copyright`. To read one: `docker run --rm --entrypoint cat ghcr.io/rtaz03/yt-dlparr /usr/share/licenses/yt-dlparr/SOURCES`.
+- **In the UI**, the Licences link in the header opens the web UI's notices.
+- **With each GitHub release**, `yt-dlparr-<version>-debian-sources.tar.gz` holds the complete source of the image's GPL-family (GPL, LGPL, AGPL) Debian packages, including FFmpeg, and `yt-dlparr-<version>-notices.tar.gz` holds the notices above. yt-dlp's and Deno's source is at the release tags `SOURCES` names.
+
+## Development
+
+See [AGENTS.md](AGENTS.md) for the commands, conventions and process, and the [design](.agents/plans/2026-12-06-yt-dlparr-design.md) for the contracts. You need Go 1.27, Node 24, just, golangci-lint v2.15 and shellcheck; every other tool runs from `tools/`. In short:
+
+```sh
+just setup   # tools, dependencies and git hooks
+just dev     # the server on a fake yt-dlp, with the Vite dev server
+just check   # lint, build and every test layer
+```
+
+Tests never run the real yt-dlp. `just image` builds the Docker image locally as `yt-dlparr:local`.
 
 ## Licence
 
