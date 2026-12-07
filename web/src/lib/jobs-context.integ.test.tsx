@@ -223,6 +223,31 @@ describe("JobsProvider", () => {
     expect(downloadB).not.toHaveBeenCalled();
   });
 
+  it("downloads only the main file of a job with a sidecar", async () => {
+    const created = job({
+      id: "job-1",
+      state: "queued",
+      options: { downloadToBrowser: true },
+    });
+    server.use(getListJobsMockHandler([]), getCreateJobMockHandler(created));
+    const download = vi.fn();
+    const { es, api } = mount({ startDownload: download });
+    await openStream(es);
+    await act(async () => {
+      await api().submit({ url: created.url });
+    });
+    await emit(es, "job", {
+      ...created,
+      state: "completed",
+      files: [
+        { id: "n1", name: "a.nfo", size: 1, savedPath: null, role: "nfo" },
+        { id: "m1", name: "a.mkv", size: 1, savedPath: null, role: "main" },
+      ],
+    });
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(download).toHaveBeenCalledWith("/api/jobs/job-1/files/m1");
+  });
+
   it("doesn't download when the job was only saved to the server", async () => {
     const created = job({
       state: "queued",

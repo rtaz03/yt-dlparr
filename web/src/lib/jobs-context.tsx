@@ -157,7 +157,7 @@ export function JobsProvider({
       return;
     }
     createdHere.current.delete(job.id);
-    const file = job.files[0];
+    const file = job.files.find((f) => f.role === "main");
     if (
       job.state === "completed" &&
       file &&

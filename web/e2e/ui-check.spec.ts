@@ -206,6 +206,29 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       },
     ],
   },
+  "done-two-files": {
+    kind: "video",
+    options: { videoQuality: "1080", videoContainer: "mkv" },
+    state: "completed",
+    finishedAt: "2026-12-06T10:04:00Z",
+    files: [
+      {
+        id: "00000000-0000-4000-8000-000000000002",
+        name: "Big Buck Bunny [aqz-KE-bpKQ].mkv",
+        size: 312_000_000,
+        savedPath: null,
+        role: "main",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000003",
+        name: "Big Buck Bunny [aqz-KE-bpKQ].nfo",
+        size: 1_400,
+        savedPath: null,
+        role: "nfo",
+      },
+    ],
+    meta: { title: "Big Buck Bunny", uploader: "Blender", site: "YouTube" },
+  },
   "downloading-meta": {
     url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
     kind: "video",
@@ -301,6 +324,15 @@ for (const [state, patch] of Object.entries(panelJobs)) {
     });
   });
 }
+
+test("Downloads panel: done card with its files listed", async ({ page }) => {
+  await mockJobs(page, [{ ...baseJob, ...panelJobs["done-two-files"] }]);
+  await check(page, "panel-done-two-files-open", async (p) => {
+    await openPanel(p);
+    await p.getByText("Files (2)").click();
+    await expect(p.getByText("Metadata for Jellyfin")).toBeVisible();
+  });
+});
 
 test("Downloads panel: expired card", async ({ page }) => {
   await mockJobs(page, []);

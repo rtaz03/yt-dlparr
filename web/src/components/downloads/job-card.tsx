@@ -1,4 +1,4 @@
-import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import { Progress as ProgressPrimitive } from "radix-ui";
 import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
@@ -147,6 +147,64 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
   );
 }
 
+type JobFile = Job["files"][number];
+
+const mainFirst = (files: JobFile[]) => [
+  ...files.filter((f) => f.role === "main"),
+  ...files.filter((f) => f.role !== "main"),
+];
+
+function roleLabel(file: JobFile, kind: Job["kind"]): string {
+  if (file.role === "nfo") return "Metadata for Jellyfin";
+  return kind === "audio" ? "Audio" : "Video";
+}
+
+function startFile(url: string, name: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+function FileList({ job }: { job: Job }) {
+  const files = mainFirst(job.files);
+  return (
+    <details className="group text-xs">
+      <summary className="flex h-11 w-fit cursor-pointer items-center rounded-full px-1 text-[13px] text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:h-8">
+        <ChevronRightIcon
+          className="mr-1 size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+        Files ({files.length})
+      </summary>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {files.map((f) => (
+          <li
+            key={f.id}
+            className="flex flex-wrap items-center justify-between gap-x-3"
+          >
+            <span className="text-muted-foreground">
+              {roleLabel(f, job.kind)} · {formatBytes(f.size)}
+            </span>
+            <a
+              href={fileUrl(job.id, f.id)}
+              download={f.name}
+              className="inline-flex min-h-11 min-w-0 items-center rounded-sm font-mono text-soft-foreground underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-8"
+            >
+              {f.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground">
+        Keep the files together with the same names so Jellyfin can pair them.
+      </p>
+    </details>
+  );
+}
+
 function ProgressBar({ progress }: { progress: Progress }) {
   const download = isDownloadStep(progress.step);
   const value = download ? progress.percent : progress.stepPercent;
@@ -267,7 +325,7 @@ export const JobCard = memo(function JobCard({
   }
 
   if (job.state === "completed") {
-    const file = job.files[0];
+    const file = job.files.find((f) => f.role === "main") ?? job.files[0];
     return (
       <CardShell
         title={title}
@@ -289,8 +347,21 @@ export const JobCard = memo(function JobCard({
               Download
             </a>
           )}
+          {job.files.length > 1 && (
+            <Action
+              onClick={() => {
+                for (const f of mainFirst(job.files)) {
+                  startFile(fileUrl(job.id, f.id), f.name);
+                }
+              }}
+            >
+              <DownloadIcon className="size-3.5" aria-hidden="true" />
+              Download all
+            </Action>
+          )}
           <Action onClick={() => onRemove(job.id)}>Remove</Action>
         </div>
+        {job.files.length > 1 && <FileList job={job} />}
       </CardShell>
     );
   }
