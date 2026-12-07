@@ -10,20 +10,38 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The tests below plant edits in tracked files and restore them on exit, so two
 # runs in one working tree must not overlap: the second would save the first's
-# planted edit as the original. A lock folder inside .git serialises them.
-lock="$(git rev-parse --git-path test-tooling.lock)"
-waited=0
-until mkdir "$lock" 2>/dev/null; do
-  if ((waited >= 600)); then
-    echo "test-tooling: another run has held $lock for 10 minutes; remove it if no run is active" >&2
-    exit 1
-  fi
-  ((waited == 0)) && echo "test-tooling: waiting for another run in this tree" >&2
-  sleep 1
-  waited=$((waited + 1))
-done
+# planted edit as the original. A lock folder inside .git serialises them; it
+# holds the owner's PID, so a lock left by a killed run is taken over.
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-tooling.XXXXXX")"
+# tt_lock <folder> <max wait in seconds>: takes the lock or returns 1.
+tt_lock() {
+  local dir="$1" max="$2" waited=0 holder
+  until mkdir "$dir" 2>/dev/null; do
+    holder="$(cat "$dir/pid" 2>/dev/null || true)"
+    # A lock with no PID is either being written (a moment) or predates PIDs.
+    if { [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; } || { [[ -z "$holder" ]] && ((waited >= 5)); }; then
+      echo "test-tooling: taking over a lock left by PID ${holder:-unknown}" >&2
+      rm -f "$dir/pid"
+      rmdir "$dir" 2>/dev/null || true
+      continue
+    fi
+    if ((waited >= max)); then
+      echo "test-tooling: PID $holder has held $dir for ${max}s; remove it if no run is active" >&2
+      return 1
+    fi
+    ((waited == 0)) && echo "test-tooling: waiting for another run in this tree" >&2
+    sleep 1
+    waited=$((waited + 1))
+  done
+  echo "$$" >"$dir/pid"
+}
+
+# tt_unlock <folder>
+tt_unlock() {
+  rm -f "$1/pid"
+  rmdir "$1"
+}
+
 # check-private only scans files git can see, so this one lives in the repo
 # (untracked, not ignored).
 plant="test-tooling-plant.$$.txt"
@@ -31,21 +49,31 @@ link="test-tooling-link.$$"
 # Generated files the drift check edits, restored from $tmp/gen on exit.
 drift_go=internal/httpapi/api/policy.gen.go
 drift_ts=web/src/api/gen/api.schemas.ts
+depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
+promise_plant=web/src/zz-floating-promise-$$.ts
+tmp=
+# Restores only what was saved, and releases the lock last, so no waiting run
+# snapshots a planted edit; every step runs even if one fails.
+cleanup() {
+  if [[ -n "$tmp" ]]; then
+    [[ -f "$tmp/gen/policy.gen.go" ]] && { cp "$tmp/gen/policy.gen.go" "$drift_go" || true; }
+    [[ -f "$tmp/gen/api.schemas.ts" ]] && { cp "$tmp/gen/api.schemas.ts" "$drift_ts" || true; }
+    [[ -f "$tmp/go.mod" ]] && { cp "$tmp/go.mod" go.mod || true; }
+    rm -rf "$tmp" || true
+  fi
+  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant" || true
+  tt_unlock "$lock"
+}
+
+lock="$(git rev-parse --git-path test-tooling.lock)"
+tt_lock "$lock" 600 || exit 1
+trap cleanup EXIT
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-tooling.XXXXXX")"
 mkdir -p "$tmp/gen"
 cp "$drift_go" "$tmp/gen/policy.gen.go"
 cp "$drift_ts" "$tmp/gen/api.schemas.ts"
 cp go.mod "$tmp/go.mod"
-depguard_plant=internal/ytdlp/zz_depguard_plant_$$.go
-promise_plant=web/src/zz-floating-promise-$$.ts
-cleanup() {
-  cp "$tmp/gen/policy.gen.go" "$drift_go"
-  cp "$tmp/gen/api.schemas.ts" "$drift_ts"
-  cp "$tmp/go.mod" go.mod
-  rm -rf "$tmp"
-  rm -f "$plant" "$link" "$depguard_plant" "$promise_plant"
-  rmdir "$lock"
-}
-trap cleanup EXIT
 
 failures=0
 pass() { echo "PASS: $*"; }
@@ -219,6 +247,53 @@ expect 0 "smoke_owner_mode_ok accepts 1000:1000 and 644" smoke_owner_mode_ok "10
 expect 1 "smoke_owner_mode_ok rejects another owner" smoke_owner_mode_ok "0:0 644"
 expect 1 "smoke_owner_mode_ok rejects another mode" smoke_owner_mode_ok "1000:1000 600"
 expect 1 "smoke_owner_mode_ok rejects empty output" smoke_owner_mode_ok ""
+
+expect_eq "smoke waits while the container starts" wait "$(smoke_health_verdict 'running starting')"
+expect_eq "smoke waits while the container has no health yet" wait "$(smoke_health_verdict 'running ')"
+expect_eq "smoke accepts a healthy container" ok "$(smoke_health_verdict 'running healthy')"
+expect_eq "smoke fails at once on an unhealthy container" fail "$(smoke_health_verdict 'running unhealthy')"
+expect_eq "smoke fails at once on an exited container" fail "$(smoke_health_verdict 'exited unhealthy')"
+expect_eq "smoke fails at once on a missing container" fail "$(smoke_health_verdict '')"
+
+expect_eq "smoke's temp folder defaults to TMPDIR" /var/t "$(SMOKE_TMPDIR='' TMPDIR=/var/t smoke_tmp_root)"
+expect_eq "smoke's temp folder defaults to /tmp without TMPDIR" /tmp "$(SMOKE_TMPDIR='' TMPDIR='' smoke_tmp_root)"
+expect_eq "SMOKE_TMPDIR overrides smoke's temp folder" /srv/smoke "$(SMOKE_TMPDIR=/srv/smoke TMPDIR=/var/t smoke_tmp_root)"
+
+# smoke_curl_args <args...>: prints the argv smoke_curl passes to curl.
+smoke_curl_args() {
+  curl() { echo "$*"; }
+  smoke_curl "$@"
+  unset -f curl
+}
+expect_eq "smoke_curl bounds every request" "--max-time 10 --connect-timeout 5 -sS http://x" "$(smoke_curl_args -sS http://x)"
+expect 1 "smoke.sh calls curl only through smoke_curl" grep -nE '(^|[^_[:alnum:]])curl[[:space:]]+-' scripts/smoke.sh
+expect_eq "every docker run in smoke.sh has --pull never" "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run --pull never' scripts/smoke.sh)"
+
+# image.sh argument handling (fails before it reaches Docker)
+# exit_status <command...>: prints the command's exit status.
+exit_status() {
+  local status=0
+  "$@" >/dev/null 2>&1 || status=$?
+  echo "$status"
+}
+expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
+expect_eq "image --tag without a value exits 2" 2 "$(exit_status scripts/image.sh --tag)"
+expect_eq "image exits 2 on an unknown argument" 2 "$(exit_status scripts/image.sh --nope)"
+
+# the run lock (on folders in $tmp, not the lock this run holds)
+sh -c 'exit 0' &
+dead=$!
+wait "$dead" || true
+mkdir "$tmp/stale.lock"
+echo "$dead" >"$tmp/stale.lock/pid"
+expect 0 "the lock is taken over when its PID is gone" tt_lock "$tmp/stale.lock" 0
+expect_eq "the taken-over lock holds this run's PID" "$$" "$(cat "$tmp/stale.lock/pid" 2>/dev/null)"
+mkdir "$tmp/old.lock"
+expect 0 "a lock without a PID is taken over after a few seconds" tt_lock "$tmp/old.lock" 10
+mkdir "$tmp/live.lock"
+echo "$$" >"$tmp/live.lock/pid"
+expect 1 "a lock whose PID is alive is not taken over" tt_lock "$tmp/live.lock" 1
+expect_eq "the live lock keeps its holder" "$$" "$(cat "$tmp/live.lock/pid" 2>/dev/null)"
 
 # pre-commit: a staged spec change without its regenerated code, in a
 # throwaway index so the developer's staging area is untouched
