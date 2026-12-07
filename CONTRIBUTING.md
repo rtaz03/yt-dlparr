@@ -53,7 +53,7 @@ Write the test first and watch it fail, then write the code. Tests never run the
 | Integration | Crosses a package boundary, runs the fake yt-dlp, or serves HTTP | `integration/` folders, web `*.integ.test.tsx` | `just test-integ` |
 | End to end | The built binary as a process, and Playwright journeys in Chromium | `e2e/`, `web/e2e/` | `just test-e2e` |
 
-Go tests use testify. Conventions are checked by tests in `internal/conventions` and by linters, each with a `testdata/` fixture it must catch.
+Go tests use testify, and goleak checks the concurrent packages for leaked goroutines in `TestMain`. Conventions are checked by tests in `internal/conventions` and by linters, each with a `testdata/` fixture it must catch.
 
 Before you push, run:
 

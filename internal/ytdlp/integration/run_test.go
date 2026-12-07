@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp"
 	"github.com/rtaz03/yt-dlparr/internal/ytdlp/ytdlptest"
@@ -25,8 +25,12 @@ const maxLineBytes = 64 << 10
 
 var fakeDir string
 
+type runFunc func() int
+
+func (f runFunc) Run() int { return f() }
+
 func TestMain(m *testing.M) {
-	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
+	goleak.VerifyTestMain(runFunc(func() int { return ytdlptest.Main(context.Background(), m, &fakeDir) }))
 }
 
 func fakeBin() string { return filepath.Join(fakeDir, "yt-dlp") }
@@ -288,7 +292,6 @@ func requireGone(t *testing.T, staging, pidsFile string) {
 
 func TestRunKillsStragglersAfterExit(t *testing.T) {
 	const grace = 2 * time.Second
-	before := runtime.NumGoroutine()
 	staging := t.TempDir()
 	start := time.Now()
 	res := ytdlp.Runner{Binary: fakeBin(), KillGrace: grace}.Run(t.Context(),
@@ -299,10 +302,6 @@ func TestRunKillsStragglersAfterExit(t *testing.T) {
 	require.Equal(t, 0, res.ExitCode)
 	require.Less(t, elapsed, grace, "the group is killed on exit, so the child releases stdout at once")
 	requireGone(t, staging, "fake-orphan.pids")
-
-	const conditionGoroutine = 1
-	require.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+conditionGoroutine },
-		2*time.Second, 10*time.Millisecond, "goroutine leak")
 }
 
 func TestRunCancelledBeforeStart(t *testing.T) {
@@ -357,17 +356,4 @@ func TestRunRingBuffer(t *testing.T) {
 	script := `echo 'ERROR: old'; i=0; while [ $i -lt 200 ]; do echo "line $i"; i=$((i+1)); done; echo 'ERROR: new'; exit 1`
 	res := ytdlp.Runner{Binary: sh}.Run(t.Context(), []string{"-c", script}, nil)
 	require.Equal(t, "ERROR: new", res.ErrorText)
-}
-
-func TestRunNoGoroutineLeak(t *testing.T) {
-	before := runtime.NumGoroutine()
-	for _, s := range []string{"audio", "failure", "second-file"} {
-		runFake(t.Context(), t, s)
-	}
-	const conditionGoroutine = 1
-	if !assert.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+conditionGoroutine }, 2*time.Second, 10*time.Millisecond) {
-		buf := make([]byte, 1<<16)
-		n := runtime.Stack(buf, true)
-		require.Failf(t, "goroutine leak", "goroutines %d > %d\n%s", runtime.NumGoroutine(), before, strings.TrimSpace(string(buf[:n])))
-	}
 }

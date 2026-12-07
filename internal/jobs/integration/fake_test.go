@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 
 	"github.com/rtaz03/yt-dlparr/internal/files"
 	"github.com/rtaz03/yt-dlparr/internal/jobs"
@@ -24,8 +25,12 @@ const audioTemplate = "%(title)s [%(id)s].%(ext)s"
 
 var fakeDir string
 
+type runFunc func() int
+
+func (f runFunc) Run() int { return f() }
+
 func TestMain(m *testing.M) {
-	os.Exit(ytdlptest.Main(context.Background(), m, &fakeDir))
+	goleak.VerifyTestMain(runFunc(func() int { return ytdlptest.Main(context.Background(), m, &fakeDir) }))
 }
 
 func sequentialIDs() func() string {

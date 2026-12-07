@@ -1,0 +1,3 @@
+package plant
+
+import _ "go.uber.org/goleak"

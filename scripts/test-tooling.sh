@@ -250,6 +250,9 @@ rm -rf "$depguard_pkg"
 lint_case testutil-in-production.go.txt "$depguard_pkg/plant.go" test-helpers-are-test-only \
   "production code importing internal/testutil fails depguard"
 rm -rf "$depguard_pkg"
+lint_case goleak-in-production.go.txt "$depguard_pkg/plant.go" "goleak is imported only from tests" \
+  "production code importing goleak fails depguard"
+rm -rf "$depguard_pkg"
 lint_case exec-outside-e2e.go.txt "$depguard_pkg/plant.go" "and the e2e tests run processes" \
   "running a process outside e2e/, internal/ytdlp and internal/config fails forbidigo"
 rm -rf "$depguard_pkg"

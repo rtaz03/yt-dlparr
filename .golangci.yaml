@@ -150,6 +150,8 @@ linters:
               desc: the fake yt-dlp is imported only from tests
             - pkg: github.com/rtaz03/yt-dlparr/internal/testutil
               desc: testutil is imported only from tests
+            - pkg: go.uber.org/goleak
+              desc: goleak is imported only from tests
         generators-stay-in-tools:
           files:
             - $all
