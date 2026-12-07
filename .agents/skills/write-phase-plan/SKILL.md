@@ -13,9 +13,10 @@ Every phase in the design's [Phasing](../../plans/2026-12-06-yt-dlparr-design.md
 2. Record `BASE`: `git rev-parse HEAD` (or "none" before the first commit).
 3. Ask the `researcher` agent to verify every version the phase pins and every yt-dlp flag or behaviour it depends on, at the pinned `YTDLP_VERSION`. Copy its findings into Pinned versions with the date.
 4. List questions the design leaves open as Owner decisions, each with a recommendation.
-5. Split the work into tasks on disjoint files so implementers can run in parallel. Put every name they share (commands, types, endpoints, files) in Shared interfaces.
-6. Write the plan to `.agents/plans/<date>-phase-<n>-<slug>.md` with the template below. Keep it at most 4,000 words; link to design sections instead of copying them.
-7. Show the plan to the owner and wait for approval before any implementer starts. Apply the owner's answers to the plan, and to the design if a decision changes.
+5. Give every Done-when item an owning task, including docs; an item no task lists is not done.
+6. Split the work into tasks on disjoint files so implementers can run in parallel. Put every name they share (commands, types, endpoints, files) in Shared interfaces.
+7. Write the plan to `.agents/plans/<date>-phase-<n>-<slug>.md` with the template below. Keep it at most 4,000 words; link to design sections instead of copying them.
+8. Show the plan to the owner and wait for approval before any implementer starts. Apply the owner's answers to the plan, and to the design if a decision changes.
 
 ## Template
 
