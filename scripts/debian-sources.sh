@@ -6,7 +6,9 @@
 # and docker cp (the distroless image has no shell or dpkg), reads the
 # packages with docker/debian-packages.sh, and keeps the source packages whose
 # copyright names a GPL, LGPL or AGPL licence, or that have no copyright file
-# (kept to be safe). Then, in a throwaway root container on the trixie-slim
+# (kept to be safe). The copied docs come from the image, so an absolute
+# symlink in them, or a copyright file that resolves outside the copy, fails
+# the run rather than reading a file on this host. Then, in a throwaway root container on the trixie-slim
 # digest docker/Dockerfile pins (stage runtime-debs) with
 # deb-src enabled, it runs apt-get source --download-only for each at its
 # exact version, falling back to snapshot.debian.org once Debian has
@@ -82,18 +84,39 @@ ds_names_gpl() {
 #   openssl  Apache-2.0; GPL only for a bundled Perl build module.
 DS_EXCLUDED=" openssl "
 
+# ds_check_doc <doc folder>: fails, naming each, on an absolute symlink in a
+# copied doc tree.
+ds_check_doc() {
+  local link status=0
+  while IFS= read -r -d '' link; do
+    if [[ "$(readlink "$link")" == /* ]]; then
+      echo "debian-sources: absolute symlink $link in the image's docs" >&2
+      status=1
+    fi
+  done < <(find "$1" -type l -print0)
+  return "$status"
+}
+
 # ds_select <doc folder>: reads "<package>\t<source>\t<source version>" lines
 # on stdin and prints "<source>=<version>" for each GPL-family source not in
 # DS_EXCLUDED, once, sorted. Warns on stderr about packages without a
-# copyright file.
+# copyright file, and fails on one that resolves outside <doc folder>.
 ds_select() {
-  local docs="$1" pkg src ver
+  local docs="$1" root pkg src ver real
+  root="$(realpath "$docs")" || return 1
   while IFS=$'\t' read -r pkg src ver; do
     [[ -n "$pkg" && "$DS_EXCLUDED" != *" $src "* ]] || continue
     if [[ ! -f "$docs/$pkg/copyright" ]]; then
       echo "debian-sources: $pkg has no copyright file; keeping its source" >&2
       echo "${src}=${ver}"
-    elif ds_names_gpl "$docs/$pkg/copyright"; then
+      continue
+    fi
+    real="$(realpath "$docs/$pkg/copyright")"
+    if [[ "$real" != "$root"/* ]]; then
+      echo "debian-sources: $docs/$pkg/copyright resolves outside the copied docs, to $real" >&2
+      return 1
+    fi
+    if ds_names_gpl "$real"; then
       echo "${src}=${ver}"
     fi
   done | LC_ALL=C sort -u
@@ -184,6 +207,7 @@ ds_main() {
   for image in "${DS_IMAGES[@]}"; do
     mkdir -p "$tmp/image$i"
     ds_copy "$image" "${DS_PLATFORMS[$i]}" "$tmp/image$i"
+    ds_check_doc "$tmp/image$i/doc"
     ds_listing "$tmp/image$i/status.d" | ds_select "$tmp/image$i/doc" >>"$tmp/selected"
     i=$((i + 1))
   done

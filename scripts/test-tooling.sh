@@ -532,6 +532,26 @@ expect_eq "ds_select keeps a source whose exclusion left with the package" "llvm
   "$(printf 'libllvm19\tllvm-toolchain-19\t1:19.1.7-3\n' | ds_select "$docs")"
 expect_eq "ds_select prints nothing for an empty listing" "" "$(ds_select "$docs" </dev/null)"
 
+# A copied doc tree is the image's, so its links must stay inside the copy.
+expect 0 "ds_check_doc accepts relative links inside the copied docs" ds_check_doc "$docs"
+mkdir -p "$tmp/absdoc/libabs"
+ln -s /usr/share/common-licenses/GPL-2 "$tmp/absdoc/libabs/copyright"
+expect_fail_with "ds_check_doc refuses an absolute symlink in the copied docs" \
+  "absolute symlink .*libabs/copyright" ds_check_doc "$tmp/absdoc"
+mkdir -p "$tmp/outside" "$docs/libescape"
+printf 'Files: *\nLicense: GPL-2+\n' >"$tmp/outside/copyright"
+ln -s ../../outside/copyright "$docs/libescape/copyright"
+# ds_select_one <doc folder> <listing line>: ds_select on one package.
+ds_select_one() { printf '%s\n' "$2" | ds_select "$1"; }
+expect_fail_with "ds_select refuses a copyright file that resolves outside the copied docs" \
+  "libescape/copyright resolves outside" ds_select_one "$docs" $'libescape\tescape\t1.0-1'
+expect_eq "ds_select follows a relative link inside the copied docs" "ffmpeg=7:7.1.6-0+deb13u1" \
+  "$(ds_select_one "$docs" $'libavlink\tffmpeg\t7:7.1.6-0+deb13u1')"
+rm "$docs/libescape/copyright"
+# shellcheck disable=SC2016
+expect 0 "debian-sources checks each copied doc tree before reading it" \
+  grep -q 'ds_check_doc "$tmp/image$i/doc"' scripts/debian-sources.sh
+
 # ds_args <args...>: prints "<output> <images...> | <platforms...>" from
 # ds_parse_args, or "error <status>".
 ds_args() {
