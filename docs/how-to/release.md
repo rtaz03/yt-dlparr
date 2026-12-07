@@ -48,7 +48,7 @@ It downloads the tarball and its signature, checks the signature against FFmpeg'
 
 ### Debian base images
 
-Renovate bumps the digests of `gcr.io/distroless/cc-debian13` (the runtime's base), its `:debug` variant (which `just smoke` runs as a helper, since the image has no shell) and `debian:trixie-slim` (where the build takes tini, LAME, Opus and libxml2 from, and where the source bundle is fetched) together, in one PR. These bring Debian's security fixes into the image, so merge them once `check` is green. Renovate can't see when a distroless digest was published, so it holds that PR on the Dependency Dashboard until you tick it there; that keeps the 3-day wait from being skipped. The image's `SOURCES` and the release's source bundle follow the new versions on their own.
+Renovate bumps the digests of `gcr.io/distroless/cc-debian13` (the runtime's base), its `:debug` variant (which `just smoke` runs as a helper, since the image has no shell) and `debian:trixie-slim` (where the build takes tini, LAME, Opus, libxml2 and liblzma from, and where the source bundle is fetched) together, in one PR. These bring Debian's security fixes into the image, so merge them once `check` is green. Renovate can't see when a distroless digest was published, so it holds that PR on the Dependency Dashboard until you tick it there; that keeps the 3-day wait from being skipped. The image's `SOURCES` and the release's source bundle follow the new versions on their own.
 
 ## 2. Update the changelog
 
@@ -66,6 +66,8 @@ Keep its `Added`, `Changed`, `Fixed` and `Security` sections, written for people
 [Unreleased]: https://github.com/rtaz03/yt-dlparr/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/rtaz03/yt-dlparr/compare/v0.1.0...v0.2.0
 ```
+
+The first release has no earlier tag to compare with, so its link points at the tag itself, `[0.1.0]: https://github.com/rtaz03/yt-dlparr/releases/tag/v0.1.0`, and `[Unreleased]` compares from `v0.1.0`.
 
 The release job copies this section into the release notes and fails if the version has no entry. Commit it as `docs(docs): release 0.2.0` and merge it to `main`.
 
