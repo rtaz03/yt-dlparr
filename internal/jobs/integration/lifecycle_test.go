@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,17 +119,41 @@ func TestTimeoutSlowDownload(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(l.stagingDir, j.ID))
 }
 
-func realTimers(stall time.Duration) func(*jobs.Deps) {
+type stallTimers struct {
+	mu  sync.Mutex
+	fns []func()
+}
+
+func (s *stallTimers) afterFunc(_ time.Duration, fn func()) func() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fns = append(s.fns, fn)
+	return func() bool { return true }
+}
+
+func (s *stallTimers) fireAll() {
+	s.mu.Lock()
+	fns := slices.Clone(s.fns)
+	s.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
+
+func withStallTimers(s *stallTimers) func(*jobs.Deps) {
 	return func(d *jobs.Deps) {
-		d.AfterFunc = nil
-		d.StallTimeout = stall
+		d.AfterFunc = s.afterFunc
+		d.StallTimeout = time.Hour
 	}
 }
 
 func TestStallKillsASilentDownload(t *testing.T) {
-	l := newLifecycle(t, realTimers(500*time.Millisecond))
+	timers := &stallTimers{}
+	l := newLifecycle(t, withStallTimers(timers))
 	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/hang", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
+	l.wait(t, created.ID, downloading)
+	timers.fireAll()
 	j := l.wait(t, created.ID, terminal)
 
 	assert.Equal(t, jobs.StateFailed, j.State)
@@ -137,9 +163,13 @@ func TestStallKillsASilentDownload(t *testing.T) {
 }
 
 func TestStallWaitsForSilentPostprocessing(t *testing.T) {
-	l := newLifecycle(t, realTimers(time.Second))
+	timers := &stallTimers{}
+	l := newLifecycle(t, withStallTimers(timers))
 	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow-pp", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
+	extracting, _ := ytdlp.PostprocessStep("ExtractAudio")
+	l.wait(t, created.ID, func(j jobs.Job) bool { return j.Progress != nil && j.Progress.Step == extracting })
+	timers.fireAll()
 	j := l.wait(t, created.ID, terminal)
 
 	assert.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
