@@ -1,10 +1,17 @@
 import { cn } from "cn";
-import { type ReactNode, useId } from "react";
+import { InfoIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 // Building blocks shared by the form and the Advanced options: the pill
-// styles from the mockup, the yt-dlp flag hint, and a switch row whose whole
-// label toggles it and which explains itself when disabled or invalid.
+// styles from the mockup, an info tooltip that explains a control in plain
+// words, and a switch row whose whole label toggles it and which explains
+// itself when disabled or invalid.
 
 /** A pill: 44 px tall on touch layouts, 36 px from md up. */
 export const pill =
@@ -20,16 +27,44 @@ export const pillOn =
 export const selectPill =
   "h-11! rounded-full! border-input bg-surface! px-3 text-foreground md:h-9!";
 
-/** The yt-dlp flag behind a control, as a small hint. */
-export function FlagHint({ children }: { children: ReactNode }) {
+export type InfoTipProps = {
+  /** The control's label: the button reads "About <label>". */
+  label: string;
+  text: string;
+};
+
+/**
+ * An info button whose tooltip opens on hover, focus and tap (Radix closes
+ * a tooltip on pointer down, so a click opens it again).
+ */
+export function InfoTip({ label, text }: InfoTipProps) {
+  const [open, setOpen] = useState(false);
   return (
-    <code className="font-mono text-xs text-muted-foreground">{children}</code>
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`About ${label}`}
+          onClick={(e) => {
+            e.preventDefault();
+            setOpen(true);
+          }}
+          className="-my-2.5 inline-flex size-11 flex-none items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:my-0 md:size-6"
+        >
+          <InfoIcon className="size-4" aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64 text-xs leading-snug">
+        {text}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 export type SwitchFieldProps = {
   label: string;
-  flag?: string;
+  /** A plain-words explanation, in an info tooltip and the description. */
+  info?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   /** Disables the switch (shown off) and says why. */
@@ -40,7 +75,7 @@ export type SwitchFieldProps = {
 
 export function SwitchField({
   label,
-  flag,
+  info,
   checked,
   onCheckedChange,
   disabledReason,
@@ -49,8 +84,12 @@ export function SwitchField({
 }: SwitchFieldProps) {
   const id = useId();
   const descId = useId();
+  const infoId = useId();
   const disabled = disabledReason !== undefined;
   const description = error ?? disabledReason;
+  const describedBy = [description && descId, info && infoId]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className={cn("flex flex-col gap-1", className)}>
       <div className="flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -60,7 +99,7 @@ export function SwitchField({
           onCheckedChange={onCheckedChange}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
-          aria-describedby={description ? descId : undefined}
+          aria-describedby={describedBy || undefined}
         />
         <label
           htmlFor={id}
@@ -71,7 +110,14 @@ export function SwitchField({
         >
           {label}
         </label>
-        {flag && <FlagHint>{flag}</FlagHint>}
+        {info && (
+          <>
+            <InfoTip label={label} text={info} />
+            <span id={infoId} hidden>
+              {info}
+            </span>
+          </>
+        )}
       </div>
       {description && (
         <p

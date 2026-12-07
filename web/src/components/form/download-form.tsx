@@ -16,10 +16,10 @@ import type {
 import { CreateJobBody } from "@/api/gen/zod/jobs/jobs.ts";
 import { Button } from "@/components/ui/button";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -27,6 +27,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   loadCookies,
@@ -42,6 +49,7 @@ import {
   hasSaveFolder,
   type SaveFolders,
 } from "@/lib/options.ts";
+import { useMediaQuery } from "@/lib/use-media-query.ts";
 import {
   AdvancedOptions,
   type AdvancedTab,
@@ -59,8 +67,10 @@ import {
 // The download form (design brief: Form and Advanced options): the URL pill
 // with the Download button inside it, Type pills, Quality and Format
 // selects, the delivery switches when the kind has a save folder, and the
-// Advanced options. It submits through useJobs(); the Downloads panel shows
-// the job from there on.
+// Advanced options, in a popover (a bottom Sheet on phones) so opening them
+// never moves the URL field. The popover stays below its button, scrolling
+// inside, so it never covers the URL field either. It submits through useJobs(); the Downloads
+// panel shows the job from there on.
 
 export type DownloadFormProps = {
   /** From /api/info; undefined until it answers. */
@@ -127,7 +137,9 @@ const inlineFields = new Set([
   "cookies",
 ]);
 
-// Fields whose error takes focus, so it is read with the field.
+// Fields whose error takes focus, so it is read with the field. Any other
+// Advanced options field's error takes focus too, but also gets the
+// form-level message.
 const focusedFields = new Set(["url", "subtitleLangs"]);
 
 const fieldTabs: Record<string, AdvancedTab> = {
@@ -173,22 +185,35 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Something went wrong.";
 }
 
-type FocusRequest = { field: "url" | "subtitleLangs"; n: number };
+type FocusRequest = { field: "url" | "advanced"; n: number };
+
+const popoverQuery = "(min-width: 640px)";
+
+/** Focuses the first invalid control inside the Advanced options. */
+function focusFirstInvalid(root: HTMLElement) {
+  const invalid = root.querySelector<HTMLElement>(
+    '[aria-invalid="true"], [data-invalid]',
+  );
+  const target = invalid?.matches("fieldset")
+    ? invalid.querySelector<HTMLElement>("button, input")
+    : invalid;
+  target?.focus();
+}
 
 export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const { submit, signInRequest } = useJobs();
   const inputId = useId();
   const urlErrorId = useId();
   const rowHintId = useId();
-  const advancedId = useId();
+  const wide = useMediaQuery(popoverQuery, true);
   const urlRef = useRef<HTMLInputElement>(null);
-  const langsEl = useRef<HTMLInputElement | null>(null);
-  const focusLangsOnMount = useRef(false);
-  const langsRef = useCallback((el: HTMLInputElement | null) => {
-    langsEl.current = el;
-    if (el && focusLangsOnMount.current) {
-      focusLangsOnMount.current = false;
-      el.focus();
+  const advancedEl = useRef<HTMLDivElement | null>(null);
+  const focusAdvancedOnMount = useRef(false);
+  const advancedRef = useCallback((el: HTMLDivElement | null) => {
+    advancedEl.current = el;
+    if (el && focusAdvancedOnMount.current) {
+      focusAdvancedOnMount.current = false;
+      focusFirstInvalid(el);
     }
   }, []);
   const [url, setUrl] = useState("");
@@ -223,12 +248,12 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   }, [signInRequest]);
 
   // Focus moves once the error has rendered, so the field is read with it.
-  // The Languages field may mount a render later, when its tab opens.
+  // The Advanced options may mount a render later, as their portal opens.
   useEffect(() => {
     if (focus === undefined) return;
     if (focus.field === "url") urlRef.current?.focus();
-    else if (langsEl.current) langsEl.current.focus();
-    else focusLangsOnMount.current = true;
+    else if (advancedEl.current) focusFirstInvalid(advancedEl.current);
+    else focusAdvancedOnMount.current = true;
   }, [focus]);
 
   const tabs = visibleTabs(state);
@@ -242,18 +267,15 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   function showErrors(fields: Record<string, string>) {
     setErrors(fields);
     const names = Object.keys(fields);
-    const tabbed = visibleTabs(state).find((t) =>
-      names.some((n) => fieldTabs[n] === t),
-    );
+    // A URL error comes first: focus stays on the URL, the popover closed.
+    const tabbed = fields.url
+      ? undefined
+      : visibleTabs(state).find((t) => names.some((n) => fieldTabs[n] === t));
     if (tabbed) {
       setAdvancedOpen(true);
       setTab(tabbed);
     }
-    const target = fields.url
-      ? "url"
-      : fields.subtitleLangs && tabbed === "subtitles"
-        ? "subtitleLangs"
-        : undefined;
+    const target = fields.url ? "url" : tabbed ? "advanced" : undefined;
     if (target) setFocus((f) => ({ field: target, n: (f?.n ?? 0) + 1 }));
   }
 
@@ -312,6 +334,30 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
       ? "MP4 above 1080p holds VP9 or AV1, which some players transcode. Choose MKV for the best stream."
       : undefined;
   const deliveryError = errors.downloadToBrowser ?? errors.saveToServer;
+  const advancedTrigger = (
+    <button
+      type="button"
+      className="group flex h-11 items-center gap-1.5 rounded-full px-3 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:h-9"
+    >
+      Advanced options
+      <ChevronDownIcon
+        className="size-4 transition-transform group-data-[state=open]:rotate-180"
+        aria-hidden="true"
+      />
+    </button>
+  );
+  const advancedOptions = (
+    <AdvancedOptions
+      state={state}
+      onChange={change}
+      tab={shownTab}
+      onTabChange={setTab}
+      errors={errors}
+      cookies={cookies}
+      onCookiesSaved={setCookies}
+      onCookiesRemoved={onCookiesRemoved}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -470,41 +516,39 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
           </div>
         )}
 
-        <Collapsible
-          open={advancedOpen}
-          onOpenChange={setAdvancedOpen}
-          className="flex w-full flex-col items-center gap-3"
-        >
-          <CollapsibleTrigger
-            aria-controls={advancedId}
-            className="group flex h-11 items-center gap-1.5 rounded-full px-3 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:h-9"
-          >
-            Advanced options
-            <ChevronDownIcon
-              className="size-4 transition-transform group-data-[state=open]:rotate-180"
-              aria-hidden="true"
-            />
-          </CollapsibleTrigger>
-          <CollapsibleContent asChild>
-            <section
-              id={advancedId}
+        {wide ? (
+          <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <PopoverTrigger asChild>{advancedTrigger}</PopoverTrigger>
+            <PopoverContent
+              ref={advancedRef}
+              data-advanced="popover"
               aria-label="Advanced options"
-              className="w-full overflow-hidden rounded-[20px] border border-divider bg-surface/85"
+              side="bottom"
+              sideOffset={8}
+              avoidCollisions={false}
+              collisionPadding={16}
+              className="max-h-(--radix-popover-content-available-height) w-[min(680px,calc(100vw-2rem))] gap-0 overflow-y-auto overscroll-contain rounded-[20px] border border-divider bg-surface p-0 shadow-[0_16px_48px_rgba(0,0,0,.55)] ring-0"
             >
-              <AdvancedOptions
-                state={state}
-                onChange={change}
-                tab={shownTab}
-                onTabChange={setTab}
-                errors={errors}
-                cookies={cookies}
-                onCookiesSaved={setCookies}
-                onCookiesRemoved={onCookiesRemoved}
-                langsRef={langsRef}
-              />
-            </section>
-          </CollapsibleContent>
-        </Collapsible>
+              {advancedOptions}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <Sheet open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <SheetTrigger asChild>{advancedTrigger}</SheetTrigger>
+            <SheetContent
+              ref={advancedRef}
+              side="bottom"
+              data-advanced="sheet"
+              aria-describedby={undefined}
+              className="max-h-[85svh] gap-0 overflow-y-auto overscroll-contain rounded-t-[20px] border-divider bg-surface"
+            >
+              <SheetHeader className="pr-14 pb-0">
+                <SheetTitle>Advanced options</SheetTitle>
+              </SheetHeader>
+              {advancedOptions}
+            </SheetContent>
+          </Sheet>
+        )}
       </form>
       <div role="status" aria-live="polite" className="text-center">
         {formError && <p className="text-destructive">{formError}</p>}

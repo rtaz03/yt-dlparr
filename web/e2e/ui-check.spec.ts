@@ -229,6 +229,74 @@ for (const [name, tab] of advancedTabs) {
   });
 }
 
+// Advanced options float over the page (a popover, or a bottom Sheet on
+// phones), so opening them moves none of the main controls. The popover
+// stays below its button even on a short window, so it covers none either.
+for (const viewport of [...viewports, { width: 1280, height: 720 }]) {
+  test(`opening Advanced moves no main control at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    // The phone Sheet is modal: it hides the page from assistive tech.
+    const includeHidden = true;
+    const controls = [
+      page.getByRole("textbox", { name: "Video URL", includeHidden }),
+      page.getByRole("button", {
+        name: "Download",
+        exact: true,
+        includeHidden,
+      }),
+      page.getByRole("radio", { name: "Audio only", includeHidden }),
+      page.getByRole("button", { name: "Advanced options", includeHidden }),
+    ];
+    const before = await Promise.all(controls.map((c) => c.boundingBox()));
+    for (const tab of [/^Subtitles/, /^SponsorBlock/]) {
+      await openAdvancedTab(page, tab);
+      await settled(page);
+      const after = await Promise.all(controls.map((c) => c.boundingBox()));
+      expect(after).toEqual(before);
+      if (viewport.width >= 640) {
+        const panel = await page.getByRole("dialog").boundingBox();
+        const button = before[3];
+        expect(panel?.y).toBeGreaterThanOrEqual(
+          (button?.y ?? 0) + (button?.height ?? 0),
+        );
+      }
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
+  });
+}
+
+test("form: Advanced reopened on an invalid field", async ({ page }) => {
+  await check(page, "form-advanced-reopened-error", async (p) => {
+    await openAdvancedTab(p, /^Subtitles/);
+    await p
+      .getByRole("switch", { name: "Embed subtitles in the video" })
+      .click();
+    await p.getByLabel("Languages").fill("English");
+    await p.keyboard.press("Escape");
+    await expect(p.getByRole("dialog")).toBeHidden();
+    await p.getByLabel("Video URL").fill("https://fixtures.invalid/video");
+    await p.getByLabel("Video URL").press("Enter");
+    const langs = p.getByRole("dialog").getByLabel("Languages");
+    await expect(langs).toBeFocused();
+    await expect(langs).toHaveAttribute("aria-invalid", "true");
+    await settled(p);
+  });
+});
+
+test("form: info tooltip opened from the keyboard", async ({ page }) => {
+  await check(page, "form-info-tooltip", async (p) => {
+    await openAdvancedTab(p, /^Embed/);
+    await p.getByRole("button", { name: "About Thumbnail" }).focus();
+    await expect(p.getByRole("tooltip")).toContainText("cover art");
+    await settled(p);
+  });
+});
+
 const cookiesTxt = [
   "# Netscape HTTP Cookie File",
   ".youtube.com\tTRUE\t/\tTRUE\t1798761600\tSID\tvalue",

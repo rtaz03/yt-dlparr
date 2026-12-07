@@ -284,7 +284,9 @@ describe("Advanced options", () => {
   it("hides Subtitles for audio-only jobs", async () => {
     const { user } = await renderForm();
     await openAdvanced(user);
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("radio", { name: "Audio only" }));
+    await openAdvanced(user);
     expect(screen.queryByRole("tab", { name: /Subtitles/ })).toBeNull();
     expect(screen.getByRole("tab", { name: /Embed/ })).toHaveAttribute(
       "aria-selected",
@@ -303,7 +305,6 @@ describe("Advanced options", () => {
     expect(screen.getByRole("tab", { name: /Subtitles/ })).toHaveTextContent(
       "On",
     );
-    expect(screen.getByText("--embed-subs")).toBeVisible();
     await download(user);
     expect(lastRequest().options).toMatchObject({
       subtitles: true,
@@ -363,7 +364,9 @@ describe("Advanced options", () => {
       const thumb = screen.getByRole("switch", { name: /Thumbnail/ });
       expect(thumb).toBeDisabled();
       expect(thumb).not.toBeChecked();
-      expect(thumb).toHaveAccessibleDescription(reason);
+      expect(thumb).toHaveAccessibleDescription(
+        expect.stringMatching(new RegExp(`^${reason}`)),
+      );
       await download(user);
       expect(lastRequest().options?.embedThumbnail).toBe(false);
     },
@@ -413,6 +416,7 @@ describe("Advanced options", () => {
       sponsorblockCategories: ["selfpromo", "intro"],
     });
 
+    await openAdvanced(user);
     await user.click(screen.getByRole("radio", { name: "Mark as chapters" }));
     expect(screen.getByRole("tab", { name: /SponsorBlock/ })).toHaveTextContent(
       "Mark",
@@ -442,6 +446,165 @@ describe("Advanced options", () => {
   });
 });
 
+function setPhone(phone: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: !phone,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+function advancedButton() {
+  return screen.getByRole("button", { name: "Advanced options" });
+}
+
+function advancedDialog() {
+  return screen.getByRole("dialog", { name: "Advanced options" });
+}
+
+describe.each([
+  ["a popover on wide screens", false],
+  ["a bottom sheet on phones", true],
+])("Advanced options as %s", (_, phone) => {
+  beforeEach(() => setPhone(phone));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens as a dialog, moves focus into it and sets aria-expanded", async () => {
+    const { user } = await renderForm();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const button = advancedButton();
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const dialog = advancedDialog();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(dialog).toHaveAttribute(
+      "data-advanced",
+      phone ? "sheet" : "popover",
+    );
+  });
+
+  it("closes on Escape and returns focus to the button", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(advancedButton()).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(advancedButton());
+  });
+
+  it("keeps its values once closed and submits them", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Embed/);
+    await user.click(screen.getByRole("switch", { name: /Metadata/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await download(user);
+    expect(lastRequest().options?.embedMetadata).toBe(false);
+    await openAdvanced(user);
+    expect(screen.getByRole("tab", { name: /Embed/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("switch", { name: /Metadata/ })).not.toBeChecked();
+  });
+
+  it("reopens on submit and focuses the first invalid field", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Subtitles/);
+    await user.click(screen.getByRole("switch", { name: /Embed subtitles/ }));
+    const langs = screen.getByRole("textbox", { name: "Languages" });
+    await user.clear(langs);
+    await user.type(langs, "English");
+    await openTab(user, /Embed/);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.type(urlInput(), "https://example.com/watch?v=1");
+    await user.keyboard("{Enter}");
+    expect(jobs.submit).not.toHaveBeenCalled();
+    const shown = within(advancedDialog()).getByRole("textbox", {
+      name: "Languages",
+    });
+    expectFieldError(shown, langsError);
+    expect(document.activeElement).toBe(shown);
+  });
+
+  it("reopens on a server error and focuses the invalid group", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /SponsorBlock/);
+    await user.click(screen.getByRole("radio", { name: "Cut out" }));
+    await user.keyboard("{Escape}");
+    jobs.submit.mockRejectedValueOnce(
+      problem({ sponsorblockCategories: "Pick at least one category." }),
+    );
+    await download(user);
+    const segments = within(advancedDialog()).getByRole("group", {
+      name: "Segments",
+    });
+    expect(segments).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+describe("yt-dlp flags", () => {
+  it("shows no flag names on any tab", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    for (const tab of [/Subtitles/, /Embed/, /SponsorBlock/, /Sign-in/]) {
+      await openTab(user, tab);
+      if (tab.source === "SponsorBlock") {
+        await user.click(screen.getByRole("radio", { name: "Cut out" }));
+        expect(document.body.textContent).not.toMatch(/--[a-z]/);
+        await user.click(
+          screen.getByRole("radio", { name: "Mark as chapters" }),
+        );
+      }
+      expect(document.body.textContent).not.toMatch(/--[a-z]/);
+    }
+    await user.click(screen.getByRole("radio", { name: "Audio only" }));
+    expect(document.body.textContent).not.toMatch(/--[a-z]/);
+  });
+
+  it.each([
+    [/Subtitles/, "Embed subtitles in the video", /writes them into the video/],
+    [/Embed/, "Thumbnail", /cover art/],
+    [/Embed/, "Metadata", /title, uploader/],
+    [/Embed/, "Chapters", /chapter markers/],
+    [/Sign-in/, "Use cookies", /signed in/],
+  ])(
+    "explains %s %s in a tooltip that opens on focus",
+    async (tab, label, help) => {
+      const { user } = await renderForm();
+      await openAdvanced(user);
+      await openTab(user, tab);
+      const info = screen.getByRole("button", { name: `About ${label}` });
+      act(() => info.focus());
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(help);
+      expect(
+        screen.getByRole("switch", { name: label }),
+      ).toHaveAccessibleDescription(expect.stringMatching(help));
+    },
+  );
+
+  it("opens a tooltip on a tap", async () => {
+    const { user } = await renderForm();
+    await openAdvanced(user);
+    await openTab(user, /Embed/);
+    await user.pointer({
+      keys: "[TouchA]",
+      target: screen.getByRole("button", { name: "About Thumbnail" }),
+    });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/cover art/);
+  });
+});
+
 describe("Sign-in", () => {
   async function openSignIn(user: UserEvent) {
     await openAdvanced(user);
@@ -453,7 +616,9 @@ describe("Sign-in", () => {
     await openSignIn(user);
     const use = screen.getByRole("switch", { name: /Use cookies/ });
     expect(use).toBeDisabled();
-    expect(use).toHaveAccessibleDescription("Load a cookies.txt first.");
+    expect(use).toHaveAccessibleDescription(
+      expect.stringMatching(/^Load a cookies\.txt first\./),
+    );
     expect(
       screen.getByText(
         "With YouTube Premium cookies, choose MKV for the highest-bitrate streams.",
@@ -474,7 +639,9 @@ describe("Sign-in", () => {
       within(dialog).getByRole("button", { name: "Save cookies" }),
     );
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Load cookies" }),
+    ).not.toBeInTheDocument();
     const summary = screen.getByText(/3 cookies for/);
     expect(summary).toHaveTextContent("google.com, youtube.com");
     expect(document.body).not.toHaveTextContent("secret-value");
@@ -584,7 +751,8 @@ describe("Sign-in", () => {
     expect(lastRequest()).not.toHaveProperty("cookies");
     expect(lastRequest().options?.useCookies).toBe(false);
 
-    await user.click(use);
+    await openAdvanced(user);
+    await user.click(screen.getByRole("switch", { name: /Use cookies/ }));
     await download(user);
     expect(lastRequest().cookies).toBe(cookieText);
   });

@@ -1,4 +1,4 @@
-import { type Ref, useId, useState } from "react";
+import { useId, useState } from "react";
 import type {
   SponsorblockCategory,
   SponsorblockMode,
@@ -21,7 +21,7 @@ import {
   thumbnailSupported,
 } from "@/lib/options.ts";
 import { CookiesDialog } from "./cookies-dialog.tsx";
-import { FlagHint, pill, pillOff, pillOn, SwitchField } from "./fields.tsx";
+import { pill, pillOff, pillOn, SwitchField } from "./fields.tsx";
 
 // The Advanced options panel (design brief: Advanced options): Subtitles
 // (video only), Embed, SponsorBlock and Sign-in, one tab at a time, each
@@ -118,7 +118,6 @@ export type AdvancedOptionsProps = {
   cookies: SavedCookies | undefined;
   onCookiesSaved: (saved: SavedCookies) => void;
   onCookiesRemoved: () => void;
-  langsRef: Ref<HTMLInputElement>;
 };
 
 export function AdvancedOptions(props: AdvancedOptionsProps) {
@@ -169,12 +168,7 @@ export function AdvancedOptions(props: AdvancedOptionsProps) {
   );
 }
 
-function SubtitlesTab({
-  state,
-  onChange,
-  errors,
-  langsRef,
-}: AdvancedOptionsProps) {
+function SubtitlesTab({ state, onChange, errors }: AdvancedOptionsProps) {
   const langsId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -183,20 +177,16 @@ function SubtitlesTab({
     <>
       <SwitchField
         label="Embed subtitles in the video"
-        flag="--embed-subs"
+        info="Downloads the video's subtitles and writes them into the video, so players can turn them on."
         checked={state.subtitles}
         onCheckedChange={(subtitles) => onChange({ subtitles })}
         error={errors.subtitles}
       />
       <div className="flex max-w-72 flex-col gap-1">
-        <div className="flex items-baseline gap-2.5">
-          <label htmlFor={langsId} className="text-soft-foreground">
-            Languages
-          </label>
-          <FlagHint>--sub-langs</FlagHint>
-        </div>
+        <label htmlFor={langsId} className="text-soft-foreground">
+          Languages
+        </label>
         <Input
-          ref={langsRef}
           id={langsId}
           value={state.subtitleLangs}
           onChange={(e) => onChange({ subtitleLangs: e.target.value })}
@@ -232,7 +222,7 @@ function EmbedTab({ state, onChange, errors }: AdvancedOptionsProps) {
       </span>
       <SwitchField
         label="Thumbnail"
-        flag="--embed-thumbnail"
+        info="Adds the video's thumbnail to the file as cover art."
         checked={state.embedThumbnail}
         onCheckedChange={(embedThumbnail) => onChange({ embedThumbnail })}
         disabledReason={
@@ -244,14 +234,14 @@ function EmbedTab({ state, onChange, errors }: AdvancedOptionsProps) {
       />
       <SwitchField
         label="Metadata"
-        flag="--embed-metadata"
+        info="Writes the title, uploader, date and description into the file's tags."
         checked={state.embedMetadata}
         onCheckedChange={(embedMetadata) => onChange({ embedMetadata })}
         error={errors.embedMetadata}
       />
       <SwitchField
         label="Chapters"
-        flag={state.embedChapters ? "--embed-chapters" : "--no-embed-chapters"}
+        info="Adds the video's chapter markers to the file, so players can jump between sections."
         checked={state.embedChapters}
         onCheckedChange={(embedChapters) => onChange({ embedChapters })}
         error={errors.embedChapters}
@@ -264,12 +254,6 @@ function SponsorBlockTab({ state, onChange, errors }: AdvancedOptionsProps) {
   const errorId = useId();
   const mode = modes.find((m) => m.value === state.sponsorblockMode);
   const error = errors.sponsorblockCategories ?? errors.sponsorblockMode;
-  const flag =
-    state.sponsorblockMode === "cut"
-      ? "--sponsorblock-remove"
-      : state.sponsorblockMode === "mark"
-        ? "--sponsorblock-mark"
-        : undefined;
   function toggle(c: SponsorblockCategory, on: boolean) {
     const next = on
       ? [...state.sponsorblockCategories, c]
@@ -278,29 +262,26 @@ function SponsorBlockTab({ state, onChange, errors }: AdvancedOptionsProps) {
   }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <ToggleGroup
-          type="single"
-          aria-label="SponsorBlock"
-          value={state.sponsorblockMode}
-          onValueChange={(v) => {
-            if (v) onChange({ sponsorblockMode: v as SponsorblockMode });
-          }}
-          spacing={1.5}
-          className="flex-wrap"
-        >
-          {modes.map((m) => (
-            <ToggleGroupItem
-              key={m.value}
-              value={m.value}
-              className={`${pill} ${pillOff} ${pillOn} px-3.5 font-normal`}
-            >
-              {m.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        {flag && <FlagHint>{flag}</FlagHint>}
-      </div>
+      <ToggleGroup
+        type="single"
+        aria-label="SponsorBlock"
+        value={state.sponsorblockMode}
+        onValueChange={(v) => {
+          if (v) onChange({ sponsorblockMode: v as SponsorblockMode });
+        }}
+        spacing={1.5}
+        className="flex-wrap"
+      >
+        {modes.map((m) => (
+          <ToggleGroupItem
+            key={m.value}
+            value={m.value}
+            className={`${pill} ${pillOff} ${pillOn} px-3.5 font-normal`}
+          >
+            {m.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       <span className="text-xs text-muted-foreground">{mode?.help}</span>
       {state.sponsorblockMode !== "off" && (
         <fieldset
@@ -361,7 +342,7 @@ function SignInTab({
     <>
       <SwitchField
         label="Use cookies"
-        flag="--cookies"
+        info="Sends your saved cookies with this download, so the site sees you as signed in."
         checked={state.useCookies}
         onCheckedChange={(useCookies) => onChange({ useCookies })}
         disabledReason={cookies ? undefined : "Load a cookies.txt first."}
@@ -386,6 +367,7 @@ function SignInTab({
               variant="outline"
               className="h-11 rounded-full px-4 md:h-8"
               aria-describedby={describedBy}
+              data-invalid={cookiesError ? "" : undefined}
               onClick={() => setDialogOpen(true)}
             >
               Replace
@@ -406,6 +388,7 @@ function SignInTab({
           variant="outline"
           className="h-11 self-start rounded-full px-4 md:h-9"
           aria-describedby={describedBy}
+          data-invalid={cookiesError ? "" : undefined}
           onClick={() => setDialogOpen(true)}
         >
           Load cookies.txt

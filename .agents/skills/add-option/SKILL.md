@@ -18,6 +18,6 @@ One option, end to end. Paths are relative to the repository root. The design's 
 4. **Go type** in `internal/ytdlp`: add the field with its JSON name and default.
 5. **Argv mapping**: build the flag from the typed value only, never from raw input.
 6. **Validation**: enum or pattern, cross-field rules, error messages in plain language.
-7. **UI field** in `web/`: mirror the Go type field for field; plain label with the flag as a small hint; place it in the form or the right Advanced options tab per the [Design brief](../../plans/2026-12-06-yt-dlparr-design.md#design-brief).
+7. **UI field** in `web/`: mirror the Go type field for field; plain label, no yt-dlp flag in visible text, and an info tooltip in plain words where the label alone is unclear; place it in the form or the right Advanced options tab per the [Design brief](../../plans/2026-12-06-yt-dlparr-design.md#design-brief).
 8. **Check**: `just check`, then the `ui-check` skill for the new field's states.
 9. Report in the `implementer` format, including the design edit.
