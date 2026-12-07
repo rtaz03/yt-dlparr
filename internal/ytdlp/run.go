@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -227,7 +228,7 @@ func (r *ring) ordered() []string {
 	if !r.full {
 		return r.lines[:r.next]
 	}
-	return append(append([]string{}, r.lines[r.next:]...), r.lines[:r.next]...)
+	return slices.Concat(r.lines[r.next:], r.lines[:r.next])
 }
 
 func (r *ring) errorText() string {
