@@ -4,7 +4,8 @@
 # scripts/smoke.sh, scripts/notices.sh and scripts/release-draft.sh, the SBOM
 # completion in scripts/sbom.sh, the
 # package selection and snapshot fallback in scripts/debian-sources.sh, the
-# status.d reader docker/debian-packages.sh, the
+# status.d reader docker/debian-packages.sh, the stage lookup in
+# scripts/dockerfile-image.sh, the
 # arguments of scripts/pin-ffmpeg.sh, the shared FFmpeg signature check in
 # docker/ffmpeg/verify-signature.sh, the capability diff in
 # docker/ffmpeg/check.sh, the generated-code drift check in
@@ -330,6 +331,44 @@ expect_eq "smoke_curl bounds every request" "--max-time 10 --connect-timeout 5 -
 expect 1 "smoke.sh calls curl only through smoke_curl" grep -nE '(^|[^_[:alnum:]])curl[[:space:]]+-' scripts/smoke.sh
 expect_eq "every docker run in smoke.sh has --pull never" "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run --pull never' scripts/smoke.sh)"
 
+# The image has no shell: smoke reads files with docker cp and runs uid and
+# stat checks in a helper container on distroless's pinned :debug image.
+expect_eq "smoke's helper joins the container's PID and network namespaces as 1000:1000, read-only, with no capabilities" \
+  "--rm --pid container:box --network container:box --volumes-from box:ro --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges" \
+  "$(smoke_helper_args box | tr '\n' ' ' | sed 's/ $//')"
+expect 1 "smoke.sh runs no shell or file tool inside the image" \
+  grep -nE 'docker exec [^ ]+ (sh|bash|test|stat|cat|id|ls)( |$)' scripts/smoke.sh
+expect 0 "smoke_uids_ok accepts processes that all run as 1000:1000" smoke_uids_ok $'1000:1000\n1000:1000'
+expect 1 "smoke_uids_ok rejects a process running as root" smoke_uids_ok $'0:0\n1000:1000'
+expect 1 "smoke_uids_ok rejects empty output" smoke_uids_ok ""
+mkdir -p "$tmp/licences/yt-dlp" "$tmp/licences/deno" "$tmp/licences/ffmpeg"
+for licence in "${SMOKE_LICENCE_FILES[@]}"; do echo text >"$tmp/licences/$licence"; done
+expect_eq "smoke_licences_missing finds every licence file in a copied folder" "" "$(smoke_licences_missing "$tmp/licences")"
+: >"$tmp/licences/deno/LICENSE.md"
+rm "$tmp/licences/SOURCES"
+expect_eq "smoke_licences_missing names empty and missing licence files" "deno/LICENSE.md SOURCES" \
+  "$(smoke_licences_missing "$tmp/licences" | tr '\n' ' ' | sed 's/ $//')"
+
+# dockerfile-image.sh: the digest-pinned image a Dockerfile stage starts from
+stages=scripts/testdata/dockerfile/stages.txt
+expect_eq "dockerfile-image prints the image a stage starts from, whatever the keywords' case" \
+  "gcr.io/distroless/cc-debian13:debug@sha256:2e282ba15d7fb2facb5ab3cc97af5a5a61b3e1fdb79531e788c8294a19da1d4e" \
+  "$(scripts/dockerfile-image.sh helper "$stages")"
+expect_eq "dockerfile-image skips a stage's --platform flag" \
+  "debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0" \
+  "$(scripts/dockerfile-image.sh debs "$stages")"
+expect_fail_with "dockerfile-image refuses an image not pinned by digest" "not pinned by digest" \
+  scripts/dockerfile-image.sh unpinned "$stages"
+expect_fail_with "dockerfile-image refuses a stage built on another stage" "not pinned by digest" \
+  scripts/dockerfile-image.sh app "$stages"
+expect_fail_with "dockerfile-image fails on a stage the Dockerfile lacks" "no stage 'nosuch'" \
+  scripts/dockerfile-image.sh nosuch "$stages"
+expect_eq "dockerfile-image exits 2 without a stage" 2 "$(exit_status scripts/dockerfile-image.sh)"
+expect 0 "the Dockerfile pins smoke's helper, distroless's :debug image, by digest" \
+  grep -qE '^gcr\.io/distroless/cc-debian13:debug@sha256:[0-9a-f]{64}$' <(scripts/dockerfile-image.sh distroless-debug)
+expect 0 "the Dockerfile pins the trixie-slim debian-sources fetches in, by digest" \
+  grep -qE '^debian:trixie-slim@sha256:[0-9a-f]{64}$' <(scripts/dockerfile-image.sh runtime-debs)
+
 # mutate.sh argument handling (sourced; no mutation run)
 # shellcheck source=scripts/mutate.sh
 source scripts/mutate.sh
@@ -455,6 +494,12 @@ expect_eq "debian-sources rejects an unknown flag" "error 2" "$(ds_args --nope o
 expect 0 "debian-sources --help succeeds" scripts/debian-sources.sh --help
 expect_eq "every docker run in debian-sources.sh names the platform" \
   "$(grep -c 'docker run ' scripts/debian-sources.sh)" "$(grep -c 'docker run .*--platform "' scripts/debian-sources.sh)"
+expect_eq "every docker create in debian-sources.sh names the platform" \
+  "$(grep -c 'docker create ' scripts/debian-sources.sh)" "$(grep -c 'docker create .*--platform "' scripts/debian-sources.sh)"
+expect 1 "debian-sources runs nothing inside the image, which has no shell or dpkg-query" \
+  grep -nE '^[^#]*(dpkg-query|--entrypoint [^ ]+ "\$\{?(1|image|DS_IMAGES))' scripts/debian-sources.sh
+expect_eq "ds_listing reads a copied status.d folder" \
+  "$(grep -E '^(liblzma5|libmp3lame0|libxml2|tini)'$'\t' "$deb_fix/listing.txt")" "$(ds_listing "$deb_fix/added")"
 
 expect_eq "ds_snapshot_version escapes the epoch colon, plus and tilde" "7%3A7.1.6-0%2Bdeb13u1%7E1" \
   "$(ds_snapshot_version '7:7.1.6-0+deb13u1~1')"
@@ -577,6 +622,20 @@ expect 0 "sbom --help succeeds" scripts/sbom.sh --help
 expect_eq "image --platform without a value exits 2" 2 "$(exit_status scripts/image.sh --platform)"
 expect_eq "image --tag without a value exits 2" 2 "$(exit_status scripts/image.sh --tag)"
 expect_eq "image exits 2 on an unknown argument" 2 "$(exit_status scripts/image.sh --nope)"
+expect_eq "image --target without a value exits 2" 2 "$(exit_status scripts/image.sh --target)"
+expect_eq "image --target takes only runtime or debug" 2 "$(exit_status scripts/image.sh --target ffmpeg)"
+# image_build <args...>: prints the build command image.sh runs, from a fake docker.
+mkdir -p "$tmp/fakedocker"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nif [ "$2" != --check ]; then echo "$*"; fi\n' >"$tmp/fakedocker/docker"
+chmod +x "$tmp/fakedocker/docker"
+image_build() { PATH="$tmp/fakedocker:$PATH" scripts/image.sh "$@"; }
+expect 0 "image builds the published runtime target by default" grep -q -- '--target runtime ' <(image_build --platform linux/arm64)
+expect 0 "image tags the runtime yt-dlparr:local" grep -q -- '--tag yt-dlparr:local ' <(image_build --platform linux/arm64)
+expect 0 "image --target debug builds the debug target" grep -q -- '--target debug ' <(image_build --platform linux/arm64 --target debug)
+expect 0 "image --target debug tags yt-dlparr:debug, leaving yt-dlparr:local alone" \
+  grep -q -- '--tag yt-dlparr:debug ' <(image_build --platform linux/arm64 --target debug)
+expect 0 "image --tag overrides the debug tag" grep -q -- '--tag mine ' <(image_build --target debug --tag mine)
 expect 0 "the build's allowlist sits beside docker/Dockerfile, where BuildKit reads it" test -f docker/Dockerfile.dockerignore
 expect 1 "no root .dockerignore competes with the allowlist" test -e .dockerignore
 expect_eq "every image build in image.sh names docker/Dockerfile" \

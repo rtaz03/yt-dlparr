@@ -3,14 +3,20 @@
 # root, an exec /tmp, no capabilities, no new privileges, a 15 s stop timeout.
 # A read-only root needs /data mounted (the image declares no VOLUME), so the
 # run mounts a temporary data folder beside the temporary save folders.
-# Default: the container turns healthy, /livez and /readyz answer 200, and
-# every licence file the image promises is there and non-empty.
+# Default: the container turns healthy, /livez and /readyz answer 200, every
+# process in it runs as 1000:1000, and every licence file the image promises
+# is there and non-empty.
 # --full also downloads Wikimedia Commons and YouTube videos (all CC BY;
 # YouTube needs Deno) through the API, one per FFmpeg path the options use
 # (webm, mp4 with subtitles, mkv, mp3 with thumbnail, m4a, opus, a SponsorBlock
 # cut), and checks the saved files' owner and mode, the file endpoint and what
 # ffprobe finds in each. It needs the network and fails if YouTube bot-checks
 # the host.
+# The image has no shell: licence files come out with docker cp, and the uid
+# and file checks run in a helper container on distroless's :debug image (the
+# digest docker/Dockerfile pins; pulled if missing), which joins the
+# container's PID and network namespaces and its volumes, read-only, as
+# 1000:1000. ffprobe runs in the container with docker exec.
 # Needs docker, curl and jq. Prints one line per check; exits 1 on a failed
 # check, 2 on bad arguments. The image must already be local (--pull never).
 # Temporary folders go under SMOKE_TMPDIR, else TMPDIR, else /tmp; Docker must
@@ -97,6 +103,35 @@ SMOKE_LICENCE_FILES=(
   SOURCES
 )
 
+# smoke_helper_args <container>: the helper's docker run flags, one per line.
+smoke_helper_args() {
+  printf '%s\n' --rm --pid "container:$1" --network "container:$1" --volumes-from "$1:ro" \
+    --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges
+}
+
+# smoke_helper <busybox applet> <args...>: runs the applet in a helper beside
+# the smoke container.
+smoke_helper() {
+  local applet="$1" args=() arg
+  shift
+  while IFS= read -r arg; do args+=("$arg"); done < <(smoke_helper_args "$smoke_name")
+  docker run --pull never "${args[@]}" --entrypoint "/busybox/${applet}" "$SMOKE_HELPER" "$@"
+}
+
+# smoke_uids_ok <"uid:gid" lines>: succeeds if every process runs as 1000:1000.
+smoke_uids_ok() {
+  [[ -n "$1" ]] && ! grep -qvx '1000:1000' <<<"$1"
+}
+
+# smoke_licences_missing <folder>: prints each of SMOKE_LICENCE_FILES that is
+# missing or empty under <folder>, a copy of /usr/share/licenses/yt-dlparr.
+smoke_licences_missing() {
+  local file
+  for file in "${SMOKE_LICENCE_FILES[@]}"; do
+    [[ -s "$1/$file" ]] || echo "$file"
+  done
+}
+
 smoke_running() {
   [[ "$(docker inspect --format '{{.State.Running}}' "$smoke_name" 2>/dev/null)" == true ]]
 }
@@ -116,10 +151,10 @@ smoke_cleanup() {
   if [[ -n "${smoke_tmp:-}" && -d "$smoke_tmp" ]]; then
     # The container's files belong to uid 1000; on Linux only root may remove
     # them, and root needs only DAC_OVERRIDE to do it.
-    docker run --pull never --rm --user 0:0 --entrypoint rm \
+    docker run --pull never --rm --user 0:0 --entrypoint /busybox/rm \
       --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE \
       --security-opt no-new-privileges \
-      --volume "$smoke_tmp:/smoke" "$SMOKE_IMAGE" \
+      --volume "$smoke_tmp:/smoke" "$SMOKE_HELPER" \
       -rf /smoke/data /smoke/video /smoke/audio >/dev/null 2>&1 || true
     rm -rf "$smoke_tmp"
   fi
@@ -213,7 +248,7 @@ smoke_download() {
     return
   fi
 
-  owner_mode="$(docker exec "$smoke_name" stat -c '%u:%g %a' "/media/${folder}/${saved}" || true)"
+  owner_mode="$(smoke_helper stat -c '%u:%g %a' "/media/${folder}/${saved}" || true)"
   if smoke_owner_mode_ok "$owner_mode"; then
     smoke_ok "${label}: the saved file is owned by 1000:1000 with mode 0644"
   else
@@ -257,6 +292,14 @@ smoke_main() {
     fi
   done
 
+  if ! SMOKE_HELPER="$(scripts/dockerfile-image.sh distroless-debug)"; then
+    exit 1
+  fi
+  if ! docker image inspect "$SMOKE_HELPER" >/dev/null 2>&1 && ! docker pull -q "$SMOKE_HELPER" >/dev/null; then
+    echo "smoke: cannot pull the helper ${SMOKE_HELPER}" >&2
+    exit 1
+  fi
+
   local started=$SECONDS
   smoke_tmp="$(mktemp -d "$(smoke_tmp_root)/yt-dlparr-smoke.XXXXXX")"
   smoke_name="yt-dlparr-smoke-$$"
@@ -298,20 +341,28 @@ smoke_main() {
   port="$(head -n 1 <<<"$port")"
   smoke_base="http://127.0.0.1:${port##*:}"
 
-  local user
-  user="$(docker exec "$smoke_name" sh -c 'echo "$(id -u):$(id -g)"' || true)"
-  if [[ "$user" == 1000:1000 ]]; then smoke_ok "the server runs as 1000:1000"; else smoke_fail "the server runs as 1000:1000 (got '${user}')"; fi
+  local uids
+  # shellcheck disable=SC2016
+  uids="$(smoke_helper sh -c 'for p in /proc/[0-9]*; do stat -c "%u:%g" "$p"; done' 2>/dev/null | sort -u || true)"
+  if smoke_uids_ok "$uids"; then
+    smoke_ok "every process in the container runs as 1000:1000"
+  else
+    smoke_fail "every process in the container runs as 1000:1000 (got '$(tr '\n' ' ' <<<"$uids")')"
+  fi
   smoke_probe /livez
   smoke_probe /readyz
   smoke_host_check
-  local file
-  for file in "${SMOKE_LICENCE_FILES[@]}"; do
-    if docker exec "$smoke_name" test -s "/usr/share/licenses/yt-dlparr/${file}"; then
-      smoke_ok "the image ships ${file} in /usr/share/licenses/yt-dlparr"
-    else
-      smoke_fail "the image ships ${file} in /usr/share/licenses/yt-dlparr (missing or empty)"
-    fi
-  done
+  local missing
+  if docker cp -q "${smoke_name}:/usr/share/licenses/yt-dlparr" "${smoke_tmp}/licences"; then
+    missing="$(smoke_licences_missing "${smoke_tmp}/licences")"
+  else
+    missing="${SMOKE_LICENCE_FILES[*]}"
+  fi
+  if [[ -z "$missing" ]]; then
+    smoke_ok "the image ships its ${#SMOKE_LICENCE_FILES[@]} licence files in /usr/share/licenses/yt-dlparr"
+  else
+    smoke_fail "the image ships its licence files in /usr/share/licenses/yt-dlparr (missing or empty: $(tr '\n' ' ' <<<"$missing"))"
+  fi
 
   if ((SMOKE_FULL)); then
     local commons="https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv"

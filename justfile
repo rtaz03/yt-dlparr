@@ -46,7 +46,7 @@ test-e2e:
 check:
 	scripts/check.sh
 
-# Build the container image for linux/amd64 and linux/arm64 as yt-dlparr:local.
+# Build the container image for linux/amd64 and linux/arm64 as yt-dlparr:local (--target debug: a local busybox image).
 image *args:
 	scripts/image.sh {{args}}
 

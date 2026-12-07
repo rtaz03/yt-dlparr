@@ -2,22 +2,27 @@
 # Collects the corresponding source of the image's GPL-family Debian packages,
 # for the release (GPLv2 section 3(a): source accompanies the binaries).
 # For each image (one per platform, since the package set can differ), it
-# reads the installed packages and their /usr/share/doc/<pkg>/copyright files,
-# and keeps the source packages whose copyright names a GPL, LGPL or AGPL
-# licence, or that have no copyright file (kept to be safe). Then, in a
-# throwaway root container from the first image with deb-src enabled, it runs
-# apt-get source --download-only for each at its exact version, falling back
-# to snapshot.debian.org once Debian has superseded that version, and writes
-# the .dsc files and tarballs to <output>, a .tar.gz.
+# copies out the dpkg status.d records and /usr/share/doc with docker create
+# and docker cp (the distroless image has no shell or dpkg), reads the
+# packages with docker/debian-packages.sh, and keeps the source packages whose
+# copyright names a GPL, LGPL or AGPL licence, or that have no copyright file
+# (kept to be safe). Then, in a throwaway root container on the trixie-slim
+# digest docker/Dockerfile pins (stage runtime-debs) with
+# deb-src enabled, it runs apt-get source --download-only for each at its
+# exact version, falling back to snapshot.debian.org once Debian has
+# superseded that version, and writes the .dsc files and tarballs to
+# <output>, a .tar.gz.
 # FFmpeg is not a Debian package here: the image builds it from the pinned
 # release tarball, which the release attaches with its signature.
 # Each image is named with its platform, as <image>@<platform>: a local tag
 # from a multi-platform build can point at the whole index, and without
-# --platform docker would run the host's variant instead.
+# --platform docker would copy the host's variant instead.
 # Needs docker; the images must already be local (--pull never). Network is
 # needed for the downloads. Exits 1 on failure, 2 on bad arguments.
 # Usage: scripts/debian-sources.sh <output.tar.gz> <image>@<platform>...
 set -euo pipefail
+
+DS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ds_usage() {
   echo "usage: scripts/debian-sources.sh <output.tar.gz> <image>@<platform>..."
@@ -94,18 +99,20 @@ ds_select() {
   done | LC_ALL=C sort -u
 }
 
-# ds_listing <image> <platform>: the image's packages as ds_select reads them.
+# ds_listing <status.d folder>: the packages as ds_select reads them.
 ds_listing() {
-  docker run --rm --pull never --platform "$2" --user 0 --entrypoint dpkg-query "$1" \
-    -W -f '${Package}\t${source:Package}\t${source:Version}\n'
+  "$DS_REPO/docker/debian-packages.sh" "$1"
 }
 
-# ds_docs <image> <platform> <folder>: copies the image's copyright files into
-# <folder>.
-ds_docs() {
-  docker run --rm --pull never --platform "$2" --user 0 --entrypoint sh "$1" -c \
-    'cd /usr/share/doc && find -L . -maxdepth 2 -name copyright -print0 | xargs -0 tar -chf -' |
-    tar -xf - -C "$3"
+# ds_copy <image> <platform> <folder>: copies the image's status.d records
+# and docs into <folder>/status.d and <folder>/doc.
+ds_copy() {
+  local id status=0
+  id="$(docker create --pull never --platform "$2" "$1")" || return 1
+  docker cp -q "${id}:/var/lib/dpkg/status.d" "$3/status.d" || status=1
+  docker cp -q "${id}:/usr/share/doc" "$3/doc" || status=1
+  docker rm "$id" >/dev/null || true
+  return "$status"
 }
 
 # ds_snapshot_version <version>: the version as snapshot.debian.org's URLs
@@ -168,14 +175,16 @@ ds_main() {
     ds_usage
     exit 0
   fi
-  local started=$SECONDS tmp image i=0
+  local started=$SECONDS tmp image i=0 fetch_image
+  fetch_image="$("$DS_REPO/scripts/dockerfile-image.sh" runtime-debs)" || exit 1
+  docker pull -q --platform "${DS_PLATFORMS[0]}" "$fetch_image" >/dev/null
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/debian-sources.XXXXXX")"
   DS_TMP="$tmp"
   trap 'rm -rf "$DS_TMP"' EXIT
   for image in "${DS_IMAGES[@]}"; do
-    mkdir -p "$tmp/doc$i"
-    ds_docs "$image" "${DS_PLATFORMS[$i]}" "$tmp/doc$i"
-    ds_listing "$image" "${DS_PLATFORMS[$i]}" | ds_select "$tmp/doc$i" >>"$tmp/selected"
+    mkdir -p "$tmp/image$i"
+    ds_copy "$image" "${DS_PLATFORMS[$i]}" "$tmp/image$i"
+    ds_listing "$tmp/image$i/status.d" | ds_select "$tmp/image$i/doc" >>"$tmp/selected"
     i=$((i + 1))
   done
   local pkgs=() pkg
@@ -186,7 +195,7 @@ ds_main() {
   fi
   echo "debian-sources: ${#pkgs[@]} source packages: ${pkgs[*]}" >&2
   mkdir "$tmp/src"
-  docker run --rm --pull never --platform "${DS_PLATFORMS[0]}" --user 0 --entrypoint bash "${DS_IMAGES[0]}" \
+  docker run --rm --pull never --platform "${DS_PLATFORMS[0]}" --user 0 --entrypoint bash "$fetch_image" \
     -c "$ds_fetch_script" _ "${pkgs[@]}" | tar -xf - -C "$tmp/src"
   printf '%s\n' "${pkgs[@]}" >"$tmp/src/PACKAGES"
   tar -czf "$DS_OUTPUT" -C "$tmp/src" .
