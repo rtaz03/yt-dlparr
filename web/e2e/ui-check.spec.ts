@@ -4,22 +4,29 @@ import { expect, type Page, test } from "@playwright/test";
 
 // The ui-check skill's states: each is screenshotted at a phone, a landscape
 // phone and a desktop width into test-results/ui-check/<state>-<width>.png
-// and checked with axe
-// for WCAG 2.2 AA. Serious and critical violations fail the check. Add a
-// state by calling check() with the steps that reach it.
+// and checked with axe for WCAG 2.2 AA. Serious and critical violations fail
+// the check. Add a state by calling check() with the steps that reach it.
+// The landscape phone's shot is the viewport only: a full-page shot of a
+// short screen stretches the page and shows a layout no one sees.
 
 const outDir = path.join(import.meta.dirname, "..", "test-results", "ui-check");
-const viewports = [
-  { width: 390, height: 844 },
-  { width: 844, height: 390 },
-  { width: 1280, height: 900 },
+type Viewport = { width: number; height: number; fullPage: boolean };
+const viewports: Viewport[] = [
+  { width: 390, height: 844, fullPage: true },
+  { width: 844, height: 390, fullPage: false },
+  { width: 1280, height: 900, fullPage: true },
 ];
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 type Steps = (page: Page) => Promise<void>;
 
-async function check(page: Page, state: string, steps: Steps) {
-  for (const viewport of viewports) {
+async function check(
+  page: Page,
+  state: string,
+  steps: Steps,
+  sizes: Viewport[] = viewports,
+) {
+  for (const { fullPage, ...viewport } of sizes) {
     await page.setViewportSize(viewport);
     await page.goto("/");
     // The header's versions arrive from /api/info: wait so the shot is whole.
@@ -27,7 +34,7 @@ async function check(page: Page, state: string, steps: Steps) {
     await steps(page);
     await page.screenshot({
       path: path.join(outDir, `${state}-${viewport.width}.png`),
-      fullPage: true,
+      fullPage,
     });
     const { violations } = await new AxeBuilder({ page })
       .withTags(wcagTags)
@@ -199,7 +206,10 @@ test("Downloads panel: expired card", async ({ page }) => {
 // out, so its chips show. Each waits for colour transitions to end, so the
 // shot and axe see the final state.
 async function settled(page: Page) {
-  await page.waitForFunction("document.getAnimations().length === 0");
+  // A spinner turns forever; only animations that end are waited for.
+  await page.waitForFunction(
+    "document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity)",
+  );
 }
 
 async function openAdvancedTab(page: Page, tab: RegExp) {
@@ -235,8 +245,9 @@ for (const [name, tab] of advancedTabs) {
 // phones and short screens), so opening them moves none of the main
 // controls. The popover
 // stays below its button even on a short window, so it covers none either.
-for (const viewport of [...viewports, { width: 1280, height: 720 }]) {
-  test(`opening Advanced moves no main control at ${viewport.width}×${viewport.height}`, async ({
+for (const { width, height } of [...viewports, { width: 1280, height: 720 }]) {
+  const viewport = { width, height };
+  test(`opening Advanced moves no main control at ${width}×${height}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -388,6 +399,27 @@ test("form: validation error", async ({ page }) => {
   });
 });
 
+test("form: submitting", async ({ page }) => {
+  // The create request is held, so the button stays busy for the shot.
+  await page.route("/api/jobs", (route) =>
+    route.request().method() === "POST" ? undefined : route.fallback(),
+  );
+  await check(page, "form-submitting", async (p) => {
+    const button = p.getByRole("button", { name: "Download", exact: true });
+    const before = await button.boundingBox();
+    await p.getByLabel("Video URL").fill("https://fixtures.invalid/audio");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveCSS("opacity", "1");
+    await expect(button).toHaveCSS("cursor", "progress");
+    const during = await button.boundingBox();
+    expect(during?.width).toBe(before?.width);
+    await settled(p);
+  });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("form: empty submit lines the URL error up with its label", async ({
   page,
 }) => {
@@ -401,17 +433,22 @@ test("form: empty submit lines the URL error up with its label", async ({
   });
 });
 
+async function openAdvancedFromKeyboard(page: Page) {
+  const button = page.getByRole("button", { name: "Advanced options" });
+  // From the keyboard only: Radix's tab list skips its focus hand-off to
+  // the selected tab after a click on an already focused tab.
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: /^Subtitles/ })).toBeFocused();
+}
+
 test("Advanced popover: Tab order follows its button", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
   const button = page.getByRole("button", { name: "Advanced options" });
   const first = page.getByRole("tab", { name: /^Subtitles/ });
-  // From the keyboard only: Radix's tab list skips its focus hand-off to
-  // the selected tab after a click on an already focused tab.
-  await button.focus();
-  await page.keyboard.press("Enter");
-  await expect(first).toBeFocused();
+  await openAdvancedFromKeyboard(page);
   await page.keyboard.press("Shift+Tab");
   await expect(button).toBeFocused();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -419,8 +456,49 @@ test("Advanced popover: Tab order follows its button", async ({ page }) => {
   await expect(first).toBeFocused();
   await page.getByLabel("Languages").focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Nothing follows the form with the panel closed: Tab wraps to the page's
+  // first control.
+  await expect(page.getByRole("link", { name: "Licences" })).toBeFocused();
+});
+
+test("Advanced popover: Tab from its last control reaches the docked panel", async ({
+  page,
+}) => {
+  await mockJobs(page, []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+  await openPanel(page);
+  await openAdvancedFromKeyboard(page);
+  await page.getByLabel("Languages").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Close downloads" }),
+  ).toBeFocused();
+});
+
+test("Advanced popover beside the docked panel at 1024", async ({ page }) => {
+  await mockJobs(page, []);
+  await check(
+    page,
+    "form-advanced-with-panel",
+    async (p) => {
+      await openPanel(p);
+      await openAdvancedTab(p, /^SponsorBlock/);
+      await p.getByRole("radio", { name: "Cut out" }).click();
+      await settled(p);
+      const popover = await p.getByRole("dialog").boundingBox();
+      const panel = await p
+        .getByRole("complementary", { name: "Downloads" })
+        .boundingBox();
+      if (!popover || !panel) throw new Error("popover or panel not shown");
+      expect(popover.x + popover.width).toBeLessThanOrEqual(panel.x);
+      expect(popover.x).toBeGreaterThanOrEqual(0);
+    },
+    [{ width: 1024, height: 768, fullPage: false }],
+  );
 });
 
 test("keyboard focus shows a visible ring on the header's link and button", async ({

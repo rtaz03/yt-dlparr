@@ -28,6 +28,14 @@ describe("progressValueText", () => {
     ["minutes", { eta: 150 }, "62%, about 3 minutes left"],
     ["one minute", { eta: 60 }, "62%, about 1 minute left"],
     ["hours", { eta: 7200 }, "62%, about 2 hours left"],
+    ["no time left", { eta: 0 }, "62%, about 0 seconds left"],
+    ["the clamp in hours", { eta: 99 * 3600 }, "62%, about 99 hours left"],
+    ["past the clamp", { eta: 99 * 3600 + 1 }, "62%, more than 99 hours left"],
+    [
+      "the largest safe integer",
+      { eta: Number.MAX_SAFE_INTEGER },
+      "62%, more than 99 hours left",
+    ],
     ["no eta", { eta: null }, "62%"],
     ["no percent", { percent: null }, "Size unknown, about 30 seconds left"],
     ["nothing known", { percent: null, eta: null }, "Size unknown"],
@@ -39,6 +47,12 @@ describe("progressValueText", () => {
 describe("progressLine", () => {
   it("shows percent, speed and time left", () => {
     expect(progressLine(p)).toBe("62% · 8.4 MB/s · 30 s left");
+  });
+
+  it("clamps a long time left", () => {
+    expect(progressLine({ ...p, eta: Number.MAX_SAFE_INTEGER })).toBe(
+      "62% · 8.4 MB/s · 99+ h left",
+    );
   });
 
   it("leaves out what is unknown", () => {
@@ -64,6 +78,10 @@ describe("formatters", () => {
     [30, "30 s"],
     [150, "2 min 30 s"],
     [3900, "1 h 5 min"],
+    [0, "0 s"],
+    [99 * 3600, "99 h"],
+    [99 * 3600 + 1, "99+ h"],
+    [Number.MAX_SAFE_INTEGER, "99+ h"],
   ])("formats an eta of %d s as %s", (s, want) => {
     expect(formatEta(s)).toBe(want);
   });

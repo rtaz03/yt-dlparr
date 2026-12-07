@@ -111,14 +111,16 @@ function loadSchema(): Promise<RequestSchema> {
 // below its button would have almost no room.
 const popoverQuery = "(min-width: 640px) and (min-height: 600px)";
 
-/** The elements inside root that Tab stops at, in order. */
+/**
+ * The elements inside root that Tab stops at, in order, leaving out the
+ * invisible guards Radix puts at the page's edges to catch focus.
+ */
 function tabStops(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>("*")].filter(
     (el) =>
       el.tabIndex >= 0 &&
-      !el.matches(":disabled") &&
-      el.closest("[hidden]") === null &&
-      getComputedStyle(el).visibility !== "hidden",
+      !el.matches(":disabled, [data-radix-focus-guard]") &&
+      el.checkVisibility({ visibilityProperty: true }),
   );
 }
 
@@ -142,7 +144,6 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
   const urlRef = useRef<HTMLInputElement>(null);
   const advancedRef = useRef<HTMLDivElement>(null);
   const advancedButton = useRef<HTMLButtonElement>(null);
-  const afterAdvanced = useRef<HTMLSpanElement>(null);
   // Set while the Advanced options open to show an error: their opening
   // focuses the first invalid control instead of the first tab.
   const focusOnOpen = useRef(false);
@@ -199,30 +200,37 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
     if (advancedRef.current) focusFirstInvalid(advancedRef.current);
   }
 
-  // Radix's popover loops Tab inside itself. Tab past its last control goes
-  // on from the placeholder right after it instead, so the popover closes
-  // and focus moves to whatever follows on the page; Shift+Tab from its
-  // first control goes back to its button.
+  // Radix's popover loops Tab inside itself. Tab past its last control
+  // moves to the next control on the page after the popover instead (or
+  // wraps to the page's first, when nothing follows), so the popover
+  // closes; Shift+Tab from its first control goes back to its button.
   function tabOutOfPopover(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
-    const stops = tabStops(e.currentTarget);
+    const popover = e.currentTarget;
+    const stops = tabStops(popover);
     const edge = e.shiftKey ? stops[0] : stops.at(-1);
     if (edge === undefined || document.activeElement !== edge) return;
+    e.preventDefault();
     if (e.shiftKey) {
-      e.preventDefault();
       advancedButton.current?.focus();
-    } else {
-      afterAdvanced.current?.focus();
+      return;
     }
+    const page = tabStops(document.body).filter((el) => !popover.contains(el));
+    const next = page.find(
+      (el) =>
+        popover.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    (next ?? page[0])?.focus();
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     // The button is aria-disabled, not disabled, so it keeps focus while
     // busy; submits (click or Enter) are ignored here instead.
+    // It shows busy only once the local checks pass, so a refused submit
+    // doesn't flash the spinner.
     if (busy.current) return;
     busy.current = true;
-    setSubmitting(true);
     setErrors({});
     setFormError(null);
     const req = buildRequest(url, state, saveFolders, cookies?.text);
@@ -232,6 +240,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
         showErrors(invalid, routeErrors(invalid, state));
         return;
       }
+      setSubmitting(true);
       await submit(req);
       setUrl("");
     } catch (err) {
@@ -292,8 +301,10 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
     />
   );
 
+  // The form's column is a size container, so the popover can be as wide
+  // as the column (100cqw) and never reach under the docked panel.
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <form
         noValidate
         onSubmit={onSubmit}
@@ -332,7 +343,7 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
               type="submit"
               aria-disabled={submitting ? true : undefined}
               aria-busy={submitting ? true : undefined}
-              className="relative h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 aria-busy:cursor-progress aria-busy:hover:bg-action md:px-5"
+              className="relative h-11 flex-none rounded-full bg-action px-4 text-sm text-action-foreground hover:bg-action/90 aria-busy:hover:bg-action aria-busy:aria-disabled:cursor-progress aria-busy:aria-disabled:opacity-100 md:px-5"
             >
               {/* The label stays (transparent) under the spinner, so the
                   button keeps its width and its name. */}
@@ -468,27 +479,24 @@ export function DownloadForm({ saveFolders }: DownloadFormProps) {
         )}
 
         {wide ? (
-          <>
-            <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
-              <PopoverTrigger asChild>{advancedTrigger}</PopoverTrigger>
-              <PopoverContent
-                ref={advancedRef}
-                portalled={false}
-                onOpenAutoFocus={onAdvancedOpened}
-                onKeyDown={tabOutOfPopover}
-                data-advanced="popover"
-                aria-label="Advanced options"
-                side="bottom"
-                sideOffset={8}
-                avoidCollisions={false}
-                collisionPadding={16}
-                className="max-h-(--radix-popover-content-available-height) w-[min(680px,calc(100vw-2rem))] gap-0 overflow-y-auto overscroll-contain rounded-[20px] border border-divider bg-surface p-0 shadow-[0_16px_48px_rgba(0,0,0,.55)] ring-0"
-              >
-                {advancedOptions}
-              </PopoverContent>
-            </Popover>
-            <span ref={afterAdvanced} tabIndex={-1} className="sr-only" />
-          </>
+          <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <PopoverTrigger asChild>{advancedTrigger}</PopoverTrigger>
+            <PopoverContent
+              ref={advancedRef}
+              portalled={false}
+              onOpenAutoFocus={onAdvancedOpened}
+              onKeyDown={tabOutOfPopover}
+              data-advanced="popover"
+              aria-label="Advanced options"
+              side="bottom"
+              sideOffset={8}
+              avoidCollisions={false}
+              collisionPadding={16}
+              className="max-h-(--radix-popover-content-available-height) w-[min(680px,100cqw)] gap-0 overflow-y-auto overscroll-contain rounded-[20px] border border-divider bg-surface p-0 shadow-[0_16px_48px_rgba(0,0,0,.55)] ring-0"
+            >
+              {advancedOptions}
+            </PopoverContent>
+          </Popover>
         ) : (
           <Sheet open={advancedOpen} onOpenChange={setAdvancedOpen}>
             <SheetTrigger asChild>{advancedTrigger}</SheetTrigger>

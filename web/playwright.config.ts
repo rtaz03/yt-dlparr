@@ -54,7 +54,7 @@ export default defineConfig({
       testIgnore: /ui-check\.spec\.ts$/,
       use: { ...devices["Desktop Chrome"] },
     },
-    // The ui-check skill: screenshots at 390 and 1280 px into
+    // The ui-check skill: screenshots at 390, 844 and 1280 px into
     // test-results/ui-check/ and axe on every state (`--project ui-check`).
     {
       name: "ui-check",

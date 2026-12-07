@@ -132,10 +132,12 @@ export default defineConfig({
       // usehooks-ts imports lodash.debounce at its top level for its debounce
       // hooks, which the app doesn't use. lodash.debounce is CommonJS and
       // doesn't declare itself side-effect free, so without this its code
-      // stays in the bundle unused.
+      // stays in the bundle unused. A rule leaves every other module to its
+      // package's own sideEffects field.
       treeshake: {
-        moduleSideEffects: (id) =>
-          !id.includes("/node_modules/lodash.debounce/"),
+        moduleSideEffects: [
+          { test: /\/node_modules\/lodash\.debounce\//, sideEffects: false },
+        ],
       },
     },
   },

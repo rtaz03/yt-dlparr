@@ -57,7 +57,10 @@ export type JobsState = {
   activeCount: number;
 };
 
-/** The actions keep their identities for the provider's life. */
+/**
+ * The action functions keep their identities for the provider's life;
+ * signInRequest is a value, and the context changes only when it does.
+ */
 export type JobActions = {
   submit: (request: CreateJobRequest) => Promise<Job>;
   cancel: (id: string) => Promise<void>;
@@ -200,9 +203,10 @@ export function JobsProvider({
     let stopped = false;
     let lastRefetch = 0;
     // A snapshot can be older than events that arrive while it is on its
-    // way: for the jobs those events touched, the later state (by rank)
-    // wins, and jobs removed meanwhile stay removed. A snapshot answering
-    // after a later refetch's is dropped.
+    // way: for the jobs those events or this tab's requests touched, the
+    // later state (by rank) wins, a touched job the snapshot doesn't hold
+    // yet stays, and jobs removed meanwhile stay removed. A snapshot
+    // answering after a later refetch's is dropped.
     const refetch = async () => {
       const n = ++lastRefetch;
       const flight: InFlight = { touched: new Set(), removed: new Set() };
@@ -219,14 +223,21 @@ export function JobsProvider({
         )
         .sort(newestFirst);
       for (const j of list) observe(j);
-      setJobs((current) =>
-        list.map((j) => {
+      setJobs((current) => {
+        const merged = list.map((j) => {
           const shown = current.find((c) => c.id === j.id);
           return flight.touched.has(j.id) && shown?.state === j.state
             ? shown
             : j;
-        }),
-      );
+        });
+        const later = current.filter(
+          (c) =>
+            flight.touched.has(c.id) &&
+            !flight.removed.has(c.id) &&
+            !list.some((j) => j.id === c.id),
+        );
+        return later.length ? [...merged, ...later].sort(newestFirst) : merged;
+      });
       setListed(true);
     };
     const stop = connectEvents({
@@ -259,6 +270,7 @@ export function JobsProvider({
     toast(`Queued ${jobTitle(job.url, job.files)}.`);
     createdHere.current.add(job.id);
     seen.current.add(job.id);
+    inFlight.current?.touched.add(job.id);
     // The job's events may have overtaken this answer: replay the newest
     // from the state it was created in, so this tab records, announces
     // and downloads it.
@@ -273,6 +285,7 @@ export function JobsProvider({
     const res = await gen.cancelJob(encodeURIComponent(id));
     if (res.status !== 200) throw new ProblemError(res.status, res.data);
     const job = newer(res.data, latest.current.get(id));
+    inFlight.current?.touched.add(id);
     observe(job);
     setJobs((js) => applyEvent(js, { type: "job", job }));
   });

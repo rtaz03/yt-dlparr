@@ -47,15 +47,19 @@ describe("useLoadOnce", () => {
     expect(result.current[0]).toBeUndefined();
   });
 
-  it("ignores the answer after unmount", async () => {
+  it("renders nothing more when the answer comes after unmount", async () => {
     const d = deferred<string>();
-    const errors = vi.spyOn(console, "error");
-    const { result, unmount } = renderHook(() => useLoadOnce(() => d.promise));
+    let renders = 0;
+    const { result, unmount } = renderHook(() => {
+      renders++;
+      return useLoadOnce(() => d.promise);
+    });
+    const before = renders;
     unmount();
     await act(async () => {
       d.resolve("late");
     });
+    expect(renders).toBe(before);
     expect(result.current[0]).toBeUndefined();
-    expect(errors).not.toHaveBeenCalled();
   });
 });

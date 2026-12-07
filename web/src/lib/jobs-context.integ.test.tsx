@@ -490,6 +490,39 @@ describe("JobsProvider", () => {
       expect(text("jobs")).toContain("job-1:completed");
     });
 
+    it("keeps a job whose POST answers before the list does", async () => {
+      const created = job({ id: "new", state: "queued" });
+      const list = deferredList();
+      server.use(
+        getListJobsMockHandler(list.route),
+        getCreateJobMockHandler(created),
+      );
+      const { es, api } = mount();
+      await openStream(es);
+      await act(async () => {
+        await api().submit({ url: created.url });
+      });
+      expect(text("jobs")).toBe("new:queued");
+      await act(async () => {
+        list.answer([job({ id: "older", state: "completed" })]);
+      });
+      await waitFor(() => expect(text("jobs")).toContain("older:completed"));
+      expect(text("jobs")).toContain("new:queued");
+    });
+
+    it("keeps a job whose first event arrives before the list does", async () => {
+      const list = deferredList();
+      server.use(getListJobsMockHandler(list.route));
+      const { es } = mount();
+      await openStream(es);
+      await emit(es, "job", job({ id: "new", state: "running" }));
+      await act(async () => {
+        list.answer([job({ id: "older", state: "completed" })]);
+      });
+      await waitFor(() => expect(text("jobs")).toContain("older:completed"));
+      expect(text("jobs")).toContain("new:running");
+    });
+
     it("takes the list's state when it is newer than the page's", async () => {
       const list = deferredList();
       server.use(getListJobsMockHandler(list.route));

@@ -671,6 +671,24 @@ describe("Advanced options popover focus order", () => {
     ).toHaveFocus();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("wraps to the page's first control when nothing follows it", async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <button type="button">First on the page</button>
+        <DownloadForm saveFolders={bothFolders} />
+      </TooltipProvider>,
+    );
+    await act(async () => {});
+    await openAdvanced(user);
+    screen.getByRole("textbox", { name: "Languages" }).focus();
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "First on the page" }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("yt-dlp flags", () => {
@@ -946,6 +964,21 @@ describe("submitting", () => {
       expect(button).not.toHaveAttribute("aria-busy");
     },
   );
+
+  it("never marks the button busy for a submit it refuses locally", async () => {
+    const { user } = await renderForm();
+    const button = screen.getByRole("button", { name: "Download" });
+    const busy: (string | null)[] = [];
+    const watch = new MutationObserver(() =>
+      busy.push(button.getAttribute("aria-busy")),
+    );
+    watch.observe(button, { attributeFilter: ["aria-busy"] });
+    await download(user, "ftp://example.com/a.mp3");
+    await act(async () => {});
+    watch.disconnect();
+    expectFieldError(urlInput(), notHTTPError);
+    expect(busy).toEqual([]);
+  });
 
   it("keeps focus on the button and marks it busy while the job is created", async () => {
     let resolve: (j: Job) => void = () => {};

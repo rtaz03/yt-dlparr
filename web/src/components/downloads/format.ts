@@ -25,8 +25,17 @@ export function formatBytes(n: number): string {
   return `${shown} ${units[u]}`;
 }
 
-export function formatEta(seconds: number): string {
+/** The longest time left shown exactly; anything longer reads "99+ h". */
+const maxEtaSeconds = 99 * 3600;
+
+function etaSeconds(seconds: number): number | null {
   const s = Math.max(0, Math.round(seconds));
+  return s > maxEtaSeconds || !Number.isFinite(s) ? null : s;
+}
+
+export function formatEta(seconds: number): string {
+  const s = etaSeconds(seconds);
+  if (s === null) return "99+ h";
   if (s < 60) return `${s} s`;
   if (s < 3600) {
     const rest = s % 60;
@@ -38,9 +47,13 @@ export function formatEta(seconds: number): string {
 }
 
 function etaWords(seconds: number): string {
-  return formatDistanceStrict(0, Math.max(0, seconds) * 1000, {
+  const s = etaSeconds(seconds);
+  if (s === null) return "more than 99 hours left";
+  const words = formatDistanceStrict(0, s * 1000, {
     roundingMethod: "round",
+    unit: s < 60 ? "second" : s < 3600 ? "minute" : "hour",
   });
+  return `about ${words} left`;
 }
 
 function percentText(percent: number): string {
@@ -50,7 +63,7 @@ function percentText(percent: number): string {
 /** The progress bar's aria-valuetext: "62%, about 30 seconds left". */
 export function progressValueText(p: Progress): string {
   const head = p.percent === null ? "Size unknown" : percentText(p.percent);
-  return p.eta === null ? head : `${head}, about ${etaWords(p.eta)} left`;
+  return p.eta === null ? head : `${head}, ${etaWords(p.eta)}`;
 }
 
 /** The line under the bar: "62% · 8.4 MB/s · 30 s left". */

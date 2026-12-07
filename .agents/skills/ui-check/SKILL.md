@@ -1,6 +1,6 @@
 ---
 name: ui-check
-description: Runs the yt-dlparr app against fake yt-dlp scenarios, takes Playwright screenshots of the key UI states at 390 px and 1280 px, and runs an axe accessibility check. Use after any change under web/, before ui-reviewer runs, and put the screenshots in the implementer report.
+description: Runs the yt-dlparr app against fake yt-dlp scenarios, takes Playwright screenshots of the key UI states at 390, 844 and 1280 px, and runs an axe accessibility check. Use after any change under web/, before ui-reviewer runs, and put the screenshots in the implementer report.
 ---
 
 # UI check
@@ -15,9 +15,9 @@ cd web && npx playwright test --project ui-check
 
 Playwright starts the built binary through `scripts/e2e-server.sh`: it builds the UI, the binary and the fake yt-dlp, and serves from fresh temporary folders, so real yt-dlp never runs. `just test-e2e` (and so `just check`) runs the project too, beside the journeys.
 
-Each state is loaded at 390×844 and 1280×900. For each, the spec:
+Each state is loaded at 390×844, 844×390 and 1280×900 (a state may pick its own sizes, such as 1024×768 with the docked panel). For each, the spec:
 
-1. Saves a full-page screenshot to `web/test-results/ui-check/<state>-<width>.png` (ignored by git).
+1. Saves a screenshot (full page, but only the viewport at 844×390) to `web/test-results/ui-check/<state>-<width>.png` (ignored by git).
 2. Runs axe with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`, and fails on any serious or critical violation, listing each rule and its targets.
 
 ## Add states
