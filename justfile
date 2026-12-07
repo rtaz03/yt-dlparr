@@ -61,3 +61,7 @@ smoke *args:
 # Record the yt-dlp fixtures with the pinned yt-dlp (needs the network, ffmpeg and deno).
 record-fixtures:
 	scripts/record-fixtures.sh
+
+# Mutation-test Go packages with gremlins (slow, manual); --min-efficacy N fails below N%. Reports in .cache/mutate/.
+mutate *args:
+	scripts/mutate.sh {{args}}

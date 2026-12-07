@@ -319,6 +319,35 @@ expect_eq "smoke_curl bounds every request" "--max-time 10 --connect-timeout 5 -
 expect 1 "smoke.sh calls curl only through smoke_curl" grep -nE '(^|[^_[:alnum:]])curl[[:space:]]+-' scripts/smoke.sh
 expect_eq "every docker run in smoke.sh has --pull never" "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run --pull never' scripts/smoke.sh)"
 
+# mutate.sh argument handling (sourced; no mutation run)
+# shellcheck source=scripts/mutate.sh
+source scripts/mutate.sh
+
+# mutate_args <args...>: prints "<min efficacy> <packages>" from
+# mutate_parse_args, or "error <status>".
+mutate_args() {
+  local status=0
+  mutate_parse_args "$@" 2>/dev/null || status=$?
+  if ((status != 0)); then echo "error $status"; else echo "${MUTATE_MIN_EFFICACY:--} ${MUTATE_PKGS[*]}"; fi
+}
+expect_eq "mutate defaults to the logic packages and no threshold" \
+  "- internal/jobs internal/jobstore internal/ytdlp internal/files internal/pathsafe internal/config internal/httpapi" "$(mutate_args)"
+expect_eq "mutate takes packages as arguments" "- internal/files internal/config" "$(mutate_args internal/files ./internal/config/)"
+expect_eq "mutate takes --min-efficacy" "75.5 internal/jobs" "$(mutate_args --min-efficacy 75.5 internal/jobs)"
+expect_eq "mutate takes --min-efficacy=N" "80 internal/jobs" "$(mutate_args internal/jobs --min-efficacy=80)"
+expect_eq "mutate rejects an unknown flag with status 2" "error 2" "$(mutate_args --fast)"
+expect_eq "mutate rejects --min-efficacy without a value" "error 2" "$(mutate_args --min-efficacy)"
+expect_eq "mutate rejects a non-numeric --min-efficacy" "error 2" "$(mutate_args --min-efficacy high)"
+expect_eq "mutate rejects --min-efficacy over 100" "error 2" "$(mutate_args --min-efficacy 101)"
+expect_eq "mutate rejects a package that is not a folder" "error 2" "$(mutate_args internal/nope)"
+expect_eq "mutate rejects a package outside the repository" "error 2" "$(mutate_args ../x)"
+expect_eq "mutate rejects an absolute package path" "error 2" "$(mutate_args /tmp)"
+expect 0 "mutate --help succeeds" scripts/mutate.sh --help
+expect_fail_with "mutate exits 2 on an unknown flag, naming it" "unknown argument '--fast'" scripts/mutate.sh --fast
+expect 0 "mutate_below flags an efficacy under the threshold" mutate_below 74.99 75
+expect 1 "mutate_below accepts an efficacy at the threshold" mutate_below 75.00 75
+expect 1 "mutate_below accepts an efficacy over the threshold" mutate_below 100.00 99.5
+
 # debian-sources.sh package selection (sourced; no Docker, fixture doc folders)
 # shellcheck source=scripts/debian-sources.sh
 source scripts/debian-sources.sh
