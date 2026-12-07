@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -857,6 +858,22 @@ func TestMaxJobsEvictsTheOldestFinishedJob(t *testing.T) {
 	h.flushedPuts(t, ids[0])
 	_, err = h.store.Get(ctx, ids[0])
 	assert.ErrorIs(t, err, jobs.ErrNotFound)
+}
+
+func TestMaxJobsEvictsTheLowestIDAmongJobsFinishedTogether(t *testing.T) {
+	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 1; d.MaxJobs = 3 })
+	h.clock.Freeze()
+	var ids []string
+	for range 3 {
+		id := h.create(t, audioOptions()).ID
+		h.waitTerminal(t, id)
+		ids = append(ids, id)
+	}
+	events := h.subscribe(t)
+
+	h.create(t, audioOptions())
+
+	assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: slices.Min(ids)}, nextEvent(t, events))
 }
 
 func TestMaxJobsRefusesOnlyWhenEveryJobIsActive(t *testing.T) {
