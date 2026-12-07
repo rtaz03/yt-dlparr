@@ -169,6 +169,45 @@ func TestLoadStallTimeoutWithinJobTimeout(t *testing.T) {
 	require.ErrorContains(t, err, "YTDLPARR_JOB_TIMEOUT")
 }
 
+func TestLoadShortJobTimeoutTurnsOffTheDefaultStallTimer(t *testing.T) {
+	for _, job := range []string{"5m", "10m"} {
+		t.Run(job, func(t *testing.T) {
+			c, err := Load(nil, anyHost(map[string]string{"YTDLPARR_JOB_TIMEOUT": job}))
+			require.NoError(t, err)
+			assert.Zero(t, c.Timings.StallTimeout)
+		})
+	}
+
+	c, err := Load(nil, anyHost(map[string]string{"YTDLPARR_JOB_TIMEOUT": "10m1s"}))
+	require.NoError(t, err)
+	assert.Equal(t, DefaultStallTimeout, c.Timings.StallTimeout)
+
+	c, err = Load([]string{"--job-timeout=5m"}, anyHost(map[string]string{"YTDLPARR_RETRIES": "100"}))
+	require.NoError(t, err, "with the stall timer off the retry budget doesn't apply")
+	assert.Zero(t, c.Timings.StallTimeout)
+}
+
+func TestLoadExplicitStallTimeoutIsStillValidated(t *testing.T) {
+	_, err := Load(nil, anyHost(map[string]string{
+		"YTDLPARR_JOB_TIMEOUT":   "10m",
+		"YTDLPARR_STALL_TIMEOUT": "10m1s",
+	}))
+	require.ErrorContains(t, err, "YTDLPARR_JOB_TIMEOUT")
+
+	_, err = Load([]string{"--stall-timeout=10m"}, anyHost(map[string]string{
+		"YTDLPARR_JOB_TIMEOUT": "10m",
+		"YTDLPARR_RETRIES":     "100",
+	}))
+	require.ErrorContains(t, err, "YTDLPARR_RETRIES")
+
+	c, err := Load(nil, anyHost(map[string]string{
+		"YTDLPARR_JOB_TIMEOUT":   "10m",
+		"YTDLPARR_STALL_TIMEOUT": "10m",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, 10*time.Minute, c.Timings.StallTimeout)
+}
+
 func TestProxyNeverInErrors(t *testing.T) {
 	const sentinel = "SENTINEL-proxy-pw-7c2e"
 	for _, v := range []string{

@@ -42,7 +42,10 @@ func (e UserError) Error() string { return string(e) }
 
 const errAllowedHostsRequired UserError = "Set YTDLPARR_ALLOWED_HOSTS to the host names browsers use to reach yt-dlparr, such as nas.local:8080, or to * to accept any host."
 
-const anyHostEntry = "*"
+const (
+	anyHostEntry    = "*"
+	stallTimeoutEnv = "YTDLPARR_STALL_TIMEOUT"
+)
 
 var logLevels = map[string]slog.Level{
 	"debug": slog.LevelDebug,
@@ -164,8 +167,8 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_STALL_TIMEOUT", def: durationText(DefaultStallTimeout),
-		usage: "time without any yt-dlp output after which a job is killed (1m to the job timeout)",
+		env: stallTimeoutEnv, def: durationText(DefaultStallTimeout),
+		usage: "time without any yt-dlp output after which a job is killed (1m to the job timeout; unset with a job timeout of 10m or less turns it off)",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.StallTimeout, err = parseDurationIn(v, minStallTimeout, 0)
 			return err
@@ -328,13 +331,19 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 
 	c := Config{Timings: DefaultTimings()}
 	var errs []error
+	stallSet := false
 	for i, s := range settings {
-		v := s.def
+		v, set := s.def, true
 		switch {
 		case vals[i].set:
 			v = vals[i].s
 		case getenv(s.env) != "":
 			v = getenv(s.env)
+		default:
+			set = false
+		}
+		if s.env == stallTimeoutEnv {
+			stallSet = set
 		}
 		if err := s.apply(&c, v); err != nil {
 			if _, ok := errors.AsType[UserError](err); !ok {
@@ -345,6 +354,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
+	}
+	if !stallSet && c.Timings.JobTimeout <= c.Timings.StallTimeout {
+		c.Timings.StallTimeout = 0
+		return c, nil
 	}
 	if err := c.Timings.validate(); err != nil {
 		return Config{}, err

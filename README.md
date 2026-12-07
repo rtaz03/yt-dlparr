@@ -62,7 +62,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_RETRIES` | `10` | How often yt-dlp retries a failed request or fragment, from `0` to `100`, waiting 1 s, then 2 s, 4 s and so on up to 30 s between tries. |
 | `YTDLPARR_SOCKET_TIMEOUT` | `20s` | How long yt-dlp waits on a silent connection before it retries, from `1s` to `10m`. |
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
-| `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. |
+| `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. Left unset with a job timeout of `10m` or less, it is off, since the job timeout already stops the job. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
 

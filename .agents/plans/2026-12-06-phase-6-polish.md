@@ -103,6 +103,22 @@ T1, T2, T3 and T5 run in parallel; T1 and T5 both touch `README.md` (T1 the sett
 
 **Order**: after T6 (shares the runner, progress events and the card), before T8.
 
+### T10: Staging folder setting for instant saves
+
+**Files**: `internal/config` (new setting and validation), `internal/app` (wiring, startup device check), `internal/files` (staging root parameter, sweep), `internal/jobs` if it builds staging paths, `docker/compose.yaml`, `docs/how-to/deploy.md`, README settings table, the design (Configuration, Publish algorithm, Container, Persistence), `CHANGELOG.md`, smoke if it asserts paths.
+
+**API**:
+
+- `YTDLPARR_STAGING_DIR`, default `<data dir>/staging` (today's path). Validated with the save folders: writable, resolved through symlinks, never equal to, inside or containing a save folder or the data folder's job store; may sit beside the save folders on the same mount (for example `/media/.yt-dlparr-staging`).
+- At startup, compare the device IDs (`stat` `Dev`) of staging and each save folder; when they differ, log one warning naming the settings, never the paths' contents: "Saving to the video folder will copy files. Put YTDLPARR_STAGING_DIR on the same mount for instant saves." Not a failure, not a readiness check.
+- The startup sweep and TTL expiry use the configured staging root; the job store stays in the data folder.
+- `docker/compose.yaml`: keep today's layout as the default, with a commented alternative that mounts one media parent (`/srv/media:/media`) and sets video, audio and staging under it.
+- Deploy guide: why separate mounts force a copy (hard links never cross mounts, even on one disk), the one-mount layout, and telling media servers (Jellyfin, Plex) to ignore the hidden staging folder.
+
+**Tests first**: config defaults, validation (inside, containing, equal, unwritable), the device-mismatch warning with an injected stat, sweep and expiry under a custom root, an integration test that a same-mount layout publishes by link (no copy) and a split one copies.
+
+**Order**: after T6, before T9.
+
 ### T8: Remove redundant checks and prose
 
 **Files**: `scripts/test-tooling.sh` and `scripts/testdata/`, `internal/conventions/` and its `testdata/`, `AGENTS.md`, `CONTRIBUTING.md`, the agents and skills in `.agents/`, the design's Tooling and Testing sections, `.golangci.yaml`, `web/biome.json`, `.markdownlint-cli2.jsonc`.
