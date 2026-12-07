@@ -263,7 +263,7 @@ yt-dlp progress templates (Argv) produce one JSON object per line. The runner tu
 | `job-removed` | `{"id": "…"}` | Deleted or expired from memory. |
 | comment `: ping` | | Every 15 s. |
 
-Each subscriber has a 64-event channel; one that falls behind is disconnected, then reconnects and refetches.
+Each subscriber has a 64-event channel; one that falls behind is disconnected, then reconnects and refetches. Each event carries one deep copy of the job or progress, made when it is published and shared read-only by every subscriber (one copy per event, not per subscriber); nothing in the manager aliases it.
 
 ### Options
 

@@ -818,6 +818,27 @@ func TestReturnedJobsAreCopies(t *testing.T) {
 	assert.Equal(t, stagedName, again.Files[0].Name)
 }
 
+func TestEventJobsAreCopies(t *testing.T) {
+	h := newHarness(t, succeed())
+	events := h.subscribe(t)
+	id := h.create(t, audioOptions()).ID
+	h.waitTerminal(t, id)
+
+	for {
+		ev := nextEvent(t, events)
+		if ev.Kind != jobs.EventJob || ev.Job.State != jobs.StateCompleted {
+			continue
+		}
+		*ev.Job.Files[0].SavedPath = "changed"
+		*ev.Job.Options.SaveToServer = false
+		break
+	}
+	again, err := h.m.Get(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, stagedName, *again.Files[0].SavedPath)
+	assert.True(t, *again.Options.SaveToServer)
+}
+
 func TestConcurrentCreateListGet(t *testing.T) {
 	h := newHarness(t, succeed(), func(d *jobs.Deps) { d.MaxConcurrent = 3 })
 	ctx := t.Context()
