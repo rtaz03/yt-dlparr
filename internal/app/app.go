@@ -215,7 +215,11 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	ln, err := e.Listen(ctx, ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
 		e.Log.ErrorContext(ctx, "listen failed", slog.Any(logKeyErr, err))
-		_ = manager.Shutdown(context.WithoutCancel(ctx))
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancel()
+		if err := manager.Shutdown(shutdownCtx); err != nil {
+			e.Log.ErrorContext(shutdownCtx, "jobs did not stop in time", slog.Any(logKeyErr, err))
+		}
 		return 1
 	}
 	served := make(chan error, 1)
