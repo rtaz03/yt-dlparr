@@ -62,7 +62,7 @@ export const listJobsResponseFilesItemSizeMin = 0;
 
 export const listJobsResponseFilesItemSavedPathMin = 1;
 
-export const listJobsResponseFilesMax = 1;
+export const listJobsResponseFilesMax = 2;
 
 export const listJobsResponseMetaTitleMin = 1;
 export const listJobsResponseMetaTitleMax = 300;
@@ -133,8 +133,9 @@ export const ListJobsResponseItem = zod.object({
   "id": zod.uuid(),
   "name": zod.string().min(listJobsResponseFilesItemNameMin),
   "size": zod.int().min(listJobsResponseFilesItemSizeMin),
-  "savedPath": zod.string().min(listJobsResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(listJobsResponseFilesMax).describe('Empty until the job completes.'),
+  "savedPath": zod.string().min(listJobsResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.'),
+  "role": zod.enum(['main', 'nfo']).describe('An `nfo` file is Jellyfin metadata for the main file and shares its base name.')
+})).max(listJobsResponseFilesMax).describe('Empty until the job completes; the main file comes first.'),
   "meta": zod.object({
   "title": zod.string().min(listJobsResponseMetaTitleMin).max(listJobsResponseMetaTitleMax).optional(),
   "uploader": zod.string().min(listJobsResponseMetaUploaderMin).max(listJobsResponseMetaUploaderMax).optional(),
@@ -249,7 +250,7 @@ export const createJobResponseFilesItemSizeMin = 0;
 
 export const createJobResponseFilesItemSavedPathMin = 1;
 
-export const createJobResponseFilesMax = 1;
+export const createJobResponseFilesMax = 2;
 
 export const createJobResponseMetaTitleMin = 1;
 export const createJobResponseMetaTitleMax = 300;
@@ -320,8 +321,9 @@ export const CreateJobResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().min(createJobResponseFilesItemNameMin),
   "size": zod.int().min(createJobResponseFilesItemSizeMin),
-  "savedPath": zod.string().min(createJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(createJobResponseFilesMax).describe('Empty until the job completes.'),
+  "savedPath": zod.string().min(createJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.'),
+  "role": zod.enum(['main', 'nfo']).describe('An `nfo` file is Jellyfin metadata for the main file and shares its base name.')
+})).max(createJobResponseFilesMax).describe('Empty until the job completes; the main file comes first.'),
   "meta": zod.object({
   "title": zod.string().min(createJobResponseMetaTitleMin).max(createJobResponseMetaTitleMax).optional(),
   "uploader": zod.string().min(createJobResponseMetaUploaderMin).max(createJobResponseMetaUploaderMax).optional(),
@@ -390,7 +392,7 @@ export const getJobResponseFilesItemSizeMin = 0;
 
 export const getJobResponseFilesItemSavedPathMin = 1;
 
-export const getJobResponseFilesMax = 1;
+export const getJobResponseFilesMax = 2;
 
 export const getJobResponseMetaTitleMin = 1;
 export const getJobResponseMetaTitleMax = 300;
@@ -461,8 +463,9 @@ export const GetJobResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().min(getJobResponseFilesItemNameMin),
   "size": zod.int().min(getJobResponseFilesItemSizeMin),
-  "savedPath": zod.string().min(getJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(getJobResponseFilesMax).describe('Empty until the job completes.'),
+  "savedPath": zod.string().min(getJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.'),
+  "role": zod.enum(['main', 'nfo']).describe('An `nfo` file is Jellyfin metadata for the main file and shares its base name.')
+})).max(getJobResponseFilesMax).describe('Empty until the job completes; the main file comes first.'),
   "meta": zod.object({
   "title": zod.string().min(getJobResponseMetaTitleMin).max(getJobResponseMetaTitleMax).optional(),
   "uploader": zod.string().min(getJobResponseMetaUploaderMin).max(getJobResponseMetaUploaderMax).optional(),
@@ -541,7 +544,7 @@ export const cancelJobResponseFilesItemSizeMin = 0;
 
 export const cancelJobResponseFilesItemSavedPathMin = 1;
 
-export const cancelJobResponseFilesMax = 1;
+export const cancelJobResponseFilesMax = 2;
 
 export const cancelJobResponseMetaTitleMin = 1;
 export const cancelJobResponseMetaTitleMax = 300;
@@ -612,8 +615,9 @@ export const CancelJobResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().min(cancelJobResponseFilesItemNameMin),
   "size": zod.int().min(cancelJobResponseFilesItemSizeMin),
-  "savedPath": zod.string().min(cancelJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(cancelJobResponseFilesMax).describe('Empty until the job completes.'),
+  "savedPath": zod.string().min(cancelJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.'),
+  "role": zod.enum(['main', 'nfo']).describe('An `nfo` file is Jellyfin metadata for the main file and shares its base name.')
+})).max(cancelJobResponseFilesMax).describe('Empty until the job completes; the main file comes first.'),
   "meta": zod.object({
   "title": zod.string().min(cancelJobResponseMetaTitleMin).max(cancelJobResponseMetaTitleMax).optional(),
   "uploader": zod.string().min(cancelJobResponseMetaUploaderMin).max(cancelJobResponseMetaUploaderMax).optional(),

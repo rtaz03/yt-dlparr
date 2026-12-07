@@ -14,7 +14,7 @@ const progressSchema = GetJobResponse.shape.progress.options[0].extend({
 const jobSchema = GetJobResponse.extend({
   id,
   progress: progressSchema.nullable(),
-  files: z.array(fileSchema).max(1),
+  files: z.array(fileSchema).max(2),
 });
 
 const historyRecordSchema = z.object({

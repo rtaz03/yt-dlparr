@@ -108,9 +108,16 @@ func toJob(j jobs.Job) (api.Job, error) {
 		if err != nil {
 			return api.Job{}, err
 		}
-		out.Files = append(out.Files, api.JobFile{Id: fid, Name: f.Name, Size: f.Size, SavedPath: clone(f.SavedPath)})
+		out.Files = append(out.Files, api.JobFile{Id: fid, Name: f.Name, Size: f.Size, SavedPath: clone(f.SavedPath), Role: fileRole(f.Role)})
 	}
 	return out, nil
+}
+
+func fileRole(r jobs.FileRole) api.FileRole {
+	if r == "" {
+		return api.Main
+	}
+	return api.FileRole(r)
 }
 
 func toMeta(m ytdlp.Meta) *api.JobMeta {

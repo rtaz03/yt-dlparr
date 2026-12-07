@@ -291,6 +291,14 @@ export const ErrorCode = {
   stalled: 'stalled',
 } as const;
 
+export type FileRole = typeof FileRole[keyof typeof FileRole];
+
+
+export const FileRole = {
+  main: 'main',
+  nfo: 'nfo',
+} as const;
+
 export interface JobFile {
   id: string;
   /** @minLength 1 */
@@ -303,6 +311,8 @@ export interface JobFile {
      * @nullable
      */
   savedPath: string | null;
+  /** An `nfo` file is Jellyfin metadata for the main file and shares its base name. */
+  role: FileRole;
 }
 
 /**
@@ -364,8 +374,8 @@ export interface Job {
   /** @nullable */
   expiresAt: string | null;
   /**
-     * Empty until the job completes.
-     * @maxItems 1
+     * Empty until the job completes; the main file comes first.
+     * @maxItems 2
      */
   files: JobFile[];
   meta?: JobMeta;

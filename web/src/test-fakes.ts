@@ -51,6 +51,12 @@ export function job(patch: Partial<Job> = {}): Job {
   if (patch.options === undefined) {
     rest.options = { ...rest.options, subtitleLangs: "en" };
   }
+  if (patch.files === undefined) {
+    rest.files = rest.files.map((f, i) => ({
+      ...f,
+      role: i === 0 ? "main" : "nfo",
+    }));
+  }
   return structuredClone(patch.meta === undefined ? rest : { ...rest, meta });
 }
 

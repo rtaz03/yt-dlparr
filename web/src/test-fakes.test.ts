@@ -1,6 +1,7 @@
 import { faker } from "@faker-js/faker";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
+import type { Job } from "@/api/client.ts";
 import { job, trackRequests } from "@/test-fakes.ts";
 import { server } from "@/test-server.ts";
 
@@ -12,12 +13,23 @@ describe("job", () => {
 
   it("gives each job its own options and files", () => {
     const options = { audioOnly: true };
-    const files = [{ id: "f1", name: "a.mp3", size: 1, savedPath: null }];
+    const files: Job["files"] = [
+      { id: "f1", name: "a.mp3", size: 1, savedPath: null, role: "main" },
+    ];
     const j = job({ options, files });
     options.audioOnly = false;
     files.pop();
     expect(j.options.audioOnly).toBe(true);
     expect(j.files).toHaveLength(1);
+  });
+
+  it("puts one main file first, as the server does", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      faker.seed(seed);
+      const roles = job({}).files.map((f) => f.role);
+      expect(roles[0]).toBe("main");
+      expect(roles.slice(1)).not.toContain("main");
+    }
   });
 
   it("fills the rest the same way after each reseed", () => {

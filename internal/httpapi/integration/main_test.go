@@ -173,6 +173,7 @@ type job struct {
 		Name      string  `json:"name"`
 		Size      int64   `json:"size"`
 		SavedPath *string `json:"savedPath"`
+		Role      string  `json:"role"`
 	} `json:"files"`
 	Meta map[string]any `json:"meta"`
 }

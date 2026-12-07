@@ -78,6 +78,24 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for FileRole.
+const (
+	Main FileRole = "main"
+	Nfo  FileRole = "nfo"
+)
+
+// Valid indicates whether the value is a known member of the FileRole enum.
+func (e FileRole) Valid() bool {
+	switch e {
+	case Main:
+		return true
+	case Nfo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JobKind.
 const (
 	Audio JobKind = "audio"
@@ -321,6 +339,9 @@ type CreateJobRequest struct {
 // ErrorCode defines model for ErrorCode.
 type ErrorCode string
 
+// FileRole defines model for FileRole.
+type FileRole string
+
 // Info defines model for Info.
 type Info struct {
 	Commit string `json:"commit"`
@@ -349,7 +370,7 @@ type Job struct {
 	ErrorCode *ErrorCode `json:"errorCode"`
 	ExpiresAt *time.Time `json:"expiresAt"`
 
-	// Files Empty until the job completes.
+	// Files Empty until the job completes; the main file comes first.
 	Files      []JobFile          `json:"files"`
 	FinishedAt *time.Time         `json:"finishedAt"`
 	Id         openapi_types.UUID `json:"id"`
@@ -375,6 +396,9 @@ type Job struct {
 type JobFile struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
+
+	// Role An `nfo` file is Jellyfin metadata for the main file and shares its base name.
+	Role FileRole `json:"role"`
 
 	// SavedPath Relative to the kind's save folder, or null when not saved.
 	SavedPath *string `json:"savedPath"`

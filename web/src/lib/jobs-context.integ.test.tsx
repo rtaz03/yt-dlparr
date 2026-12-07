@@ -210,7 +210,9 @@ describe("JobsProvider", () => {
     const done = job({
       ...created,
       state: "completed",
-      files: [{ id: "f1", name: "Song.mp3", size: 1, savedPath: null }],
+      files: [
+        { id: "f1", name: "Song.mp3", size: 1, savedPath: null, role: "main" },
+      ],
     });
     await emit(a.es, "job", done);
     await emit(b.es, "job", done);
@@ -236,7 +238,9 @@ describe("JobsProvider", () => {
     await emit(es, "job", {
       ...created,
       state: "completed",
-      files: [{ id: "f1", name: "a.mp3", size: 1, savedPath: "a.mp3" }],
+      files: [
+        { id: "f1", name: "a.mp3", size: 1, savedPath: "a.mp3", role: "main" },
+      ],
     });
     expect(download).not.toHaveBeenCalled();
   });
@@ -247,7 +251,9 @@ describe("JobsProvider", () => {
       ...queued,
       state: "completed",
       options: { downloadToBrowser: true },
-      files: [{ id: "f1", name: "Fast.mp3", size: 1, savedPath: null }],
+      files: [
+        { id: "f1", name: "Fast.mp3", size: 1, savedPath: null, role: "main" },
+      ],
     });
     let es: FakeEventSource | undefined;
     server.use(
@@ -290,7 +296,15 @@ describe("JobsProvider", () => {
         ...queued,
         state: "completed",
         options: { downloadToBrowser: true },
-        files: [{ id: "f1", name: "Toast.mp3", size: 1, savedPath: null }],
+        files: [
+          {
+            id: "f1",
+            name: "Toast.mp3",
+            size: 1,
+            savedPath: null,
+            role: "main",
+          },
+        ],
       }),
     );
     expect(await screen.findByText("Downloaded Toast.mp3.")).toBeVisible();
@@ -510,7 +524,15 @@ describe("JobsProvider", () => {
     await emit(es, "job", {
       ...created,
       state: "completed",
-      files: [{ id: "f1", name: "Kept.mp3", size: 1, savedPath: "Kept.mp3" }],
+      files: [
+        {
+          id: "f1",
+          name: "Kept.mp3",
+          size: 1,
+          savedPath: "Kept.mp3",
+          role: "main",
+        },
+      ],
     });
     expect(await screen.findByText("Saved Kept.mp3.")).toBeVisible();
     expect(screen.queryByText("Downloaded Kept.mp3.")).not.toBeInTheDocument();
@@ -642,7 +664,15 @@ describe("JobsProvider", () => {
           job({
             ...created,
             state: "completed",
-            files: [{ id: "f1", name: "a.mp3", size: 1, savedPath: null }],
+            files: [
+              {
+                id: "f1",
+                name: "a.mp3",
+                size: 1,
+                savedPath: null,
+                role: "main",
+              },
+            ],
           }),
         ]);
       });

@@ -523,9 +523,12 @@ components:
       properties:
         attempt: { type: integer, minimum: 1 }
         max: { type: integer, minimum: 1 }
+    FileRole:
+      type: string
+      enum: [main, nfo]
     JobFile:
       type: object
-      required: [id, name, size, savedPath]
+      required: [id, name, size, savedPath, role]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, minLength: 1 }
@@ -534,6 +537,9 @@ components:
           type: [string, "null"]
           minLength: 1
           description: Relative to the kind's save folder, or null when not saved.
+        role:
+          $ref: "#/components/schemas/FileRole"
+          description: An `nfo` file is Jellyfin metadata for the main file and shares its base name.
     JobMeta:
       type: object
       description: From yt-dlp once it has read the page; control and bidi characters removed.
@@ -595,8 +601,8 @@ components:
         expiresAt: { type: [string, "null"], format: date-time }
         files:
           type: array
-          maxItems: 1
-          description: Empty until the job completes.
+          maxItems: 2
+          description: Empty until the job completes; the main file comes first.
           items: { $ref: "#/components/schemas/JobFile" }
         meta: { $ref: "#/components/schemas/JobMeta" }
     JobRemoved:

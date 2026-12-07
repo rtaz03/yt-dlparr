@@ -56,6 +56,7 @@ const designJob = {
       name: "Title [id].mp3",
       size: 5242880,
       savedPath: "Artist/Title [id].mp3",
+      role: "main",
     },
   ],
 } satisfies Job;

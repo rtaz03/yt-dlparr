@@ -23,7 +23,15 @@ const base = fakeJob({
   startedAt: "2026-12-06T10:00:01Z",
   finishedAt: "2026-12-06T10:01:00Z",
   expiresAt: "2026-12-07T10:01:00Z",
-  files: [{ id: "f1", name: "Song.mp3", size: 10, savedPath: "Song.mp3" }],
+  files: [
+    {
+      id: "f1",
+      name: "Song.mp3",
+      size: 10,
+      savedPath: "Song.mp3",
+      role: "main",
+    },
+  ],
 });
 
 function job(patch: Partial<Job>): Job {

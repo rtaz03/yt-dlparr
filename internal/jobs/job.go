@@ -44,12 +44,20 @@ const (
 	ErrorCodeStalled     ErrorCode = "stalled"
 )
 
+type FileRole string
+
+const (
+	FileRoleMain FileRole = "main"
+	FileRoleNFO  FileRole = "nfo"
+)
+
 type File struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Size       int64   `json:"size"`
-	SavedPath  *string `json:"savedPath"`
-	StagedPath string  `json:"stagedPath,omitempty"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Size       int64    `json:"size"`
+	SavedPath  *string  `json:"savedPath"`
+	StagedPath string   `json:"stagedPath,omitempty"`
+	Role       FileRole `json:"role,omitempty"`
 }
 
 type Record struct {

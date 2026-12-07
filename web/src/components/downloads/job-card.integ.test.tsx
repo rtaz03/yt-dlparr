@@ -41,6 +41,7 @@ const done = job({
       name: "Rainy Window [x7].mp3",
       size: 1000,
       savedPath: null,
+      role: "main",
     },
   ],
 });

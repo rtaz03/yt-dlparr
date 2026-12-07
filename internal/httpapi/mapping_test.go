@@ -92,7 +92,7 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 		State: jobs.StateRunning, Phase: new(jobs.PhaseDownloading),
 		Error: "ERROR: gone", ErrorCode: jobs.ErrorCodeYtdlp,
 		CreatedAt: at, StartedAt: &at, FinishedAt: &at, ExpiresAt: &at,
-		Files:    []jobs.File{{ID: fileID, Name: "Title [id].mp3", Size: 42, SavedPath: &saved, StagedPath: "x"}},
+		Files:    []jobs.File{{ID: fileID, Name: "Title [id].mp3", Size: 42, SavedPath: &saved, StagedPath: "x", Role: jobs.FileRoleMain}},
 		Attempts: 1,
 		Meta: ytdlp.Meta{
 			Title: "Title", Uploader: "Artist", DurationSeconds: new(754), Site: "YouTube",
@@ -142,6 +142,27 @@ func TestJobMetaLeavesOutMissingParts(t *testing.T) {
 	raw, err := json.Marshal(got.Meta)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"title":"Title"}`, string(raw))
+}
+
+func TestFileRolesAreMapped(t *testing.T) {
+	j := sampleJob()
+	j.Files = []jobs.File{
+		{ID: fileID, Name: "Title.mp4", Role: jobs.FileRoleMain},
+		{ID: fileID, Name: "Title.nfo", Role: jobs.FileRoleNFO},
+		{ID: fileID, Name: "Older.mp4"},
+	}
+	got, err := toJob(j)
+	require.NoError(t, err)
+	require.Len(t, got.Files, 3)
+	assert.Equal(t, api.Main, got.Files[0].Role)
+	assert.Equal(t, api.Nfo, got.Files[1].Role)
+	assert.Equal(t, api.Main, got.Files[2].Role, "a record from before roles holds its main file")
+}
+
+func TestEveryFileRoleIsInTheSpec(t *testing.T) {
+	for _, r := range []jobs.FileRole{jobs.FileRoleMain, jobs.FileRoleNFO} {
+		assert.True(t, api.FileRole(r).Valid(), "%s", r)
+	}
 }
 
 func TestJobNullsAndEmptyFiles(t *testing.T) {

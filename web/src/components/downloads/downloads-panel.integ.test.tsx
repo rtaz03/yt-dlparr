@@ -96,6 +96,7 @@ const done = job({
       name: "Rainy Window [x7].mp3",
       size: 61_200_000,
       savedPath: "Rainy Window [x7].mp3",
+      role: "main",
     },
   ],
 });
@@ -327,6 +328,7 @@ describe("DownloadsPanel", () => {
             name: "Sintel trailer.webm",
             size: 1,
             savedPath: "S.webm",
+            role: "main",
           },
         ],
       }),

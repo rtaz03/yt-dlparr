@@ -108,6 +108,29 @@ describe("connectEvents", () => {
     ]);
   });
 
+  it("takes a job with its main file and its nfo", () => {
+    const { events } = connect();
+    const files = [
+      { id: "f1", name: "T.mp4", size: 9, savedPath: "T.mp4", role: "main" },
+      { id: "f2", name: "T.nfo", size: 1, savedPath: "T.nfo", role: "nfo" },
+    ] as const;
+    const withNFO = { ...base, files: [...files] };
+    FakeEventSource.instances[0]?.emit("job", JSON.stringify(withNFO));
+    expect(events).toEqual([{ type: "job", job: withNFO }]);
+  });
+
+  it("drops a file without a role or with an unknown one", () => {
+    const { events } = connect();
+    const es = FakeEventSource.instances[0];
+    const file = { id: "f1", name: "T.mp4", size: 9, savedPath: null };
+    es?.emit("job", JSON.stringify({ ...base, files: [file] }));
+    es?.emit(
+      "job",
+      JSON.stringify({ ...base, files: [{ ...file, role: "info-json" }] }),
+    );
+    expect(events).toEqual([]);
+  });
+
   it("drops events that don't match the spec's schemas", () => {
     const { events } = connect();
     const es = FakeEventSource.instances[0];

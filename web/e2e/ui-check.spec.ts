@@ -202,6 +202,7 @@ const panelJobs: Record<string, Record<string, unknown>> = {
         name: "Rainy Window (lo-fi mix) [x7Qp2LmA9Zc].mp3",
         size: 61_200_000,
         savedPath: "Rainy Window (lo-fi mix) [x7Qp2LmA9Zc].mp3",
+        role: "main",
       },
     ],
   },
@@ -243,6 +244,7 @@ const panelJobs: Record<string, Record<string, unknown>> = {
         name: "Rainy Window [x7Qp2LmA9Zc].mp3",
         size: 61_200_000,
         savedPath: "Rainy Window [x7Qp2LmA9Zc].mp3",
+        role: "main",
       },
     ],
     meta: {
