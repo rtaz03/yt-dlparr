@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The e2e layer (the design's Testing section): the Go lifecycle tests in e2e/
-# when that folder exists, then the Playwright journeys in web/e2e, which
+# The e2e layer (the design's Testing section): the Go lifecycle tests in e2e/,
+# which build and run the binary themselves, then the Playwright journeys in web/e2e, which
 # start the built binary through scripts/e2e-server.sh. Needs Chromium
 # (`just setup` installs it).
 set -euo pipefail
@@ -14,7 +14,5 @@ if [[ -d web/test-results ]]; then
   find web/test-results -maxdepth 1 -type d -name 'e2e-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
 fi
 
-if [[ -d e2e ]]; then
-  go test -race ./e2e/...
-fi
+go test -race ./e2e/...
 npm run test:e2e --prefix web

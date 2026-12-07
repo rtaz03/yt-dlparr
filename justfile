@@ -38,7 +38,7 @@ test-unit:
 test-integ:
 	scripts/test-integ.sh
 
-# Run the e2e layer: Go e2e/ (when present) and the Playwright journeys.
+# Run the e2e layer: the Go tests in e2e/ and the Playwright journeys.
 test-e2e:
 	scripts/test-e2e.sh
 

@@ -12,7 +12,7 @@ just fmt         # Biome (JSON, YAML, web) and gofumpt/goimports, in place
 just lint        # gofmt, golangci-lint, go mod tidy, govulncheck, actionlint, gitleaks, drift check, Biome, tsc, markdownlint, shellcheck, check-private.sh
 just test-unit   # tooling tests, Go unit tests (-race), Vitest unit project
 just test-integ  # Go tests in integration/ folders (-race), Vitest integ project
-just test-e2e    # Go e2e/ (when present), Playwright journeys against the built binary
+just test-e2e    # Go e2e/ (startup, SIGTERM, restart) and Playwright journeys against the built binary
 just test        # test-unit, then test-integ
 just check       # lint, build, then all three layers; must pass before a phase ends
 just generate    # regenerate the Go server and web client from api/openapi.yaml

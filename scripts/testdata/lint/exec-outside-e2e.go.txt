@@ -1,0 +1,10 @@
+package plant
+
+import (
+	"context"
+	"os/exec"
+)
+
+func Run(ctx context.Context) error {
+	return exec.CommandContext(ctx, "true").Run()
+}

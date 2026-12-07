@@ -180,7 +180,7 @@ linters:
           msg: use exec.CommandContext
         - pattern: ^exec\.CommandContext$
           pkg: ^os/exec$
-          msg: only internal/ytdlp and internal/config run processes
+          msg: only internal/ytdlp, internal/config and the e2e tests run processes
         - pattern: ^time\.Now$
           msg: inject the clock (Deps.Now); only cmd/yt-dlparr, internal/app and adapters read it
         - pattern: ^rand\..*$
@@ -268,7 +268,7 @@ linters:
         text: os\.(Getenv|LookupEnv)
         linters:
           - forbidigo
-      - path: ^internal/(ytdlp|config)/
+      - path: ^(e2e|internal/(ytdlp|config))/
         text: exec\.CommandContext
         linters:
           - forbidigo

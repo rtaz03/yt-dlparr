@@ -226,28 +226,32 @@ cp "$tmp/go.mod" go.mod
 sed 's|^\([[:space:]]*github.com/stretchr/testify [^ ]*\)$|\1 // indirect|' "$tmp/go.mod" >go.mod
 expect_fail_with "an untidy root go.mod fails lint" "not tidy" scripts/lint.sh tidy
 cp "$tmp/go.mod" go.mod
-cp scripts/testdata/depguard/ytdlp-imports-files.go.txt "$depguard_plant"
+cp scripts/testdata/lint/ytdlp-imports-files.go.txt "$depguard_plant"
 expect_fail_with "ytdlp importing another internal package fails depguard" "ytdlp-is-a-leaf" scripts/lint.sh golangci
 rm -f "$depguard_plant"
 
-# depguard_case <fixture in scripts/testdata/depguard> <file to plant> <rule> <description>:
-# plants the fixture, lints only its folder and expects the named rule to fire.
-depguard_case() {
+# lint_case <fixture in scripts/testdata/lint> <file to plant> <pattern> <description>:
+# plants the fixture, lints only its folder and expects output matching the
+# pattern (a depguard rule name, or a forbidigo message).
+lint_case() {
   local fixture="$1" dest="$2" rule="$3" desc="$4"
   mkdir -p "$(dirname "$dest")"
-  cp "scripts/testdata/depguard/$fixture" "$dest"
+  cp "scripts/testdata/lint/$fixture" "$dest"
   expect_fail_with "$desc" "$rule" golangci-lint run "./$(dirname "$dest")/..."
   rm -f "$dest"
 }
-depguard_case app-imported-outside-cmd.go.txt "$depguard_pkg/plant.go" only-cmd-imports-app \
+lint_case app-imported-outside-cmd.go.txt "$depguard_pkg/plant.go" only-cmd-imports-app \
   "a package outside cmd importing internal/app fails depguard"
 rm -rf "$depguard_pkg"
-depguard_case testutil-in-production.go.txt "$depguard_pkg/plant.go" test-helpers-are-test-only \
+lint_case testutil-in-production.go.txt "$depguard_pkg/plant.go" test-helpers-are-test-only \
   "production code importing internal/testutil fails depguard"
 rm -rf "$depguard_pkg"
-depguard_case pathsafe-imports-internal.go.txt "internal/pathsafe/zz_depguard_plant_$$.go" pathsafe-is-a-leaf \
+lint_case exec-outside-e2e.go.txt "$depguard_pkg/plant.go" "forbidigo" \
+  "running a process outside e2e/, internal/ytdlp and internal/config fails forbidigo"
+rm -rf "$depguard_pkg"
+lint_case pathsafe-imports-internal.go.txt "internal/pathsafe/zz_depguard_plant_$$.go" pathsafe-is-a-leaf \
   "pathsafe importing another internal package fails depguard"
-depguard_case files-imports-ytdlp.go.txt "internal/files/zz_depguard_plant_$$.go" files-imports-only-pathsafe \
+lint_case files-imports-ytdlp.go.txt "internal/files/zz_depguard_plant_$$.go" files-imports-only-pathsafe \
   "files importing an internal package other than pathsafe fails depguard"
 printf 'export async function load() {\n  return 1;\n}\n\nexport function run(): void {\n  load();\n}\n' >"$promise_plant"
 expect_fail_with "an unawaited promise in web/src fails Biome" "noFloatingPromises" scripts/lint.sh biome
