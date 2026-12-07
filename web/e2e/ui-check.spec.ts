@@ -115,6 +115,7 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       speed: 8_400_000,
       eta: 30,
       pass: 1,
+      retry: null,
     },
   },
   done: {
@@ -144,6 +145,7 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       speed: 12_400_000,
       eta: 50,
       pass: 1,
+      retry: null,
     },
     meta: {
       title:

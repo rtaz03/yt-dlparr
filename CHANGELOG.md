@@ -15,6 +15,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - `YTDLPARR_STAGING_DIR` (default `<data dir>/staging`) moves the folder yt-dlp downloads into. Put it on the same mount as the save folders, such as `/media/.yt-dlparr-staging` with one `/media` mount, and saving becomes an instant hard link instead of a copy; the deploy guide and the example `compose.yaml` show the layout. At startup the log warns, naming the setting, when a save would copy. The startup sweep now removes only job folders from the staging folder.
 - `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
 - Each download card shows the video's title, site, channel and length (and the playlist it came from) as soon as yt-dlp reads the page, and keeps them in the browser's history. Jobs carry them as `meta` in the API.
+- Progress events carry yt-dlp's latest retry of a dropped or stalled connection as `retry` (`{"attempt": 2, "max": 10}`). yt-dlp's own messages now reach the log at `debug`, never a job's error text.
 - A favicon and app icons, a web manifest so the page can be installed as an app, and link-preview tags with a preview image. Some link-preview services skip the image, because a self-hosted page can only give its path.
 
 ### Security

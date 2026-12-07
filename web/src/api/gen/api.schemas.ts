@@ -195,6 +195,13 @@ export const JobPhase = {
   saving: 'saving',
 } as const;
 
+export interface ProgressRetry {
+  /** @minimum 1 */
+  attempt: number;
+  /** @minimum 1 */
+  max: number;
+}
+
 /**
  * The `progress` event's data, and a running job's `progress`.
  */
@@ -235,6 +242,8 @@ export interface Progress {
      * @minimum 1
      */
   pass: number;
+  /** yt-dlp's latest retry, cleared by the next progress line. */
+  retry: ProgressRetry | null;
 }
 
 export type ErrorCode = typeof ErrorCode[keyof typeof ErrorCode];

@@ -436,7 +436,17 @@ components:
       type: object
       description: The `progress` event's data, and a running job's `progress`.
       required:
-        [jobId, phase, percent, downloadedBytes, totalBytes, speed, eta, pass]
+        [
+          jobId,
+          phase,
+          percent,
+          downloadedBytes,
+          totalBytes,
+          speed,
+          eta,
+          pass,
+          retry,
+        ]
       properties:
         jobId: { type: string, format: uuid }
         phase: { $ref: "#/components/schemas/JobPhase" }
@@ -461,6 +471,17 @@ components:
           type: integer
           minimum: 1
           description: Increments when the format changes (video, then audio).
+        retry:
+          description: yt-dlp's latest retry, cleared by the next progress line.
+          oneOf:
+            - $ref: "#/components/schemas/ProgressRetry"
+            - type: "null"
+    ProgressRetry:
+      type: object
+      required: [attempt, max]
+      properties:
+        attempt: { type: integer, minimum: 1 }
+        max: { type: integer, minimum: 1 }
     JobFile:
       type: object
       required: [id, name, size, savedPath]

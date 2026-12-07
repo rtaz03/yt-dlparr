@@ -53,11 +53,11 @@ type Runner struct {
 }
 
 type Result struct {
-	ExitCode  int
-	Files     []string
-	ErrorText string
-	Err       error
-	Meta      bool
+	ExitCode    int
+	Files       []string
+	ErrorText   string
+	Err         error
+	LiveSkipped bool
 }
 
 func (r Result) Succeeded() bool {
@@ -162,23 +162,10 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			}
 			ev, tagged := ParseLine(line)
 			if !tagged {
-				if !strings.HasPrefix(line, cookieWarningPrefix) {
-					line = hide(strings.TrimSuffix(line, "\r"))
-					ring.push(line)
-					if r.Log != nil {
-						r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pgid), slog.String(logKeyLine, line))...)
-					}
-				}
-				if on != nil {
-					on(OutputEvent{})
-				}
-				continue
+				ev = r.untagged(ctx, pgid, hide(strings.TrimSuffix(line, "\r")), ring, &res)
 			}
-			switch ev := ev.(type) {
-			case FileEvent:
-				res.Files = append(res.Files, ev.Path)
-			case Meta:
-				res.Meta = true
+			if fe, ok := ev.(FileEvent); ok {
+				res.Files = append(res.Files, fe.Path)
 			}
 			if on != nil {
 				on(ev)
@@ -210,6 +197,25 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		res.Err = ErrNoFile
 	}
 	return res
+}
+
+func (r Runner) untagged(ctx context.Context, pid int, line string, ring *ring, res *Result) Event {
+	if strings.HasPrefix(line, cookieWarningPrefix) {
+		return OutputEvent{}
+	}
+	if r.Log != nil {
+		r.Log.DebugContext(ctx, "yt-dlp output", withJob(ctx, slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))...)
+	}
+	if IsLiveSkip(line) {
+		res.LiveSkipped = true
+	}
+	if !IsChatter(line) {
+		ring.push(line)
+	}
+	if retry, ok := ParseRetry(line); ok {
+		return retry
+	}
+	return OutputEvent{}
 }
 
 func withJob(ctx context.Context, attrs ...any) []any {

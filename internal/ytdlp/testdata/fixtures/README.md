@@ -8,7 +8,7 @@ One JSON object per line: `{"ms": <offset since start>, "fd": 1|2, "line": "<tex
 
 ## Recorded
 
-`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default job's argv for the scenario's kind under the server's minimal environment: audio is `-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`, video is `--format-sort=vcodec:h264,ext:mp4:m4a --merge-output-format=mp4 --remux-video=mp4 --embed-thumbnail --embed-metadata --embed-chapters`. The recorder now also passes the `--parse-metadata` rules that come with `--embed-metadata`; the committed recordings predate them, and need no re-recording, because yt-dlp's metadata parser prints nothing under `--print`. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder replaces the uploader in the `YTDLPARR_M` metadata line with `Test Uploader`, then refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
+`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default job's argv for the scenario's kind under the server's minimal environment: audio is `-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`, video is `--format-sort=vcodec:h264,ext:mp4:m4a --merge-output-format=mp4 --remux-video=mp4 --embed-thumbnail --embed-metadata --embed-chapters`. Both also pass the `--parse-metadata` rules that come with `--embed-metadata`, and every run passes `--no-quiet`, so the recordings hold yt-dlp's own messages (`[youtube]`, `[info]`, `[download] Destination:`, `[Merger]` and so on) beside the tagged lines. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder replaces the uploader in the `YTDLPARR_M` metadata line, and the album that `--parse-metadata` reports parsing from the channel, with `Test Uploader`, then refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
 
 | Scenario | Source URL | Licence | Outcome |
 | --- | --- | --- | --- |
@@ -29,7 +29,9 @@ Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 | `progress-stderr` | Progress on stderr, one file, exit 0 |
 | `untagged-failure` | Untagged lines only, exit 2 |
 | `no-file` | A metadata line and no file, exit 101 (as a `--max-filesize` skip, which comes after `before_dl`) |
-| `live-skipped` | No output and no file, exit 0 (as `--match-filter=!is_live` skipping a live stream under `--print`) |
+| `live-skipped` | yt-dlp's `[download] <title> does not pass filter (!is_live), skipping ..` line and no file, exit 0 (as `--match-filter=!is_live` skipping a live stream) |
+| `retry` | yt-dlp's messages, two `Retrying (n/m)` lines (one for a fragment) each followed by `Sleeping N seconds ...`, then one MP3, exit 101 |
+| `chatter-failure` | yt-dlp's messages around two untagged lines, exit 1 with no `ERROR:` line (the messages stay out of the error text) |
 | `slow` | A metadata line, 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
 
 ## Built into the fake

@@ -1,2 +1,8 @@
-{"ms":4348,"fd":2,"line":"ERROR: [youtube] yTdLpArR000: This video is unavailable"}
+{"ms":3464,"fd":1,"line":"[youtube] Extracting URL: https://www.youtube.com/watch?v=yTdLpArR000"}
+{"ms":3465,"fd":1,"line":"[youtube] yTdLpArR000: Downloading webpage"}
+{"ms":3700,"fd":1,"line":"[youtube] yTdLpArR000: Downloading tv samsung client config"}
+{"ms":3802,"fd":1,"line":"[youtube] yTdLpArR000: Downloading player 05692067-tv"}
+{"ms":3856,"fd":1,"line":"[youtube] yTdLpArR000: Downloading tv samsung player API JSON"}
+{"ms":3912,"fd":1,"line":"[youtube] yTdLpArR000: Downloading visionos player API JSON"}
+{"ms":3993,"fd":2,"line":"ERROR: [youtube] yTdLpArR000: This video is unavailable"}
 {"exit":1}

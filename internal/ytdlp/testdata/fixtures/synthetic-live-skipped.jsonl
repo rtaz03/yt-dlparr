@@ -1,1 +1,4 @@
+{"ms": 0, "fd": 1, "line": "[generic] Extracting URL: https://fixtures.invalid/live-skipped"}
+{"ms": 5, "fd": 1, "line": "[generic] live-skipped: Downloading webpage"}
+{"ms": 10, "fd": 1, "line": "[download] Live Show does not pass filter (!is_live), skipping .."}
 {"exit": 0}

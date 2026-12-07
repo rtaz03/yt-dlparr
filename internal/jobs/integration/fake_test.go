@@ -137,8 +137,8 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 
 		assert.Equal(t, jobs.StateFailed, j.State)
 		assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode)
-		assert.Contains(t, j.Error, "[download] Destination: <staging>/Title [yTdLpArR001].webm")
-		assert.Contains(t, j.Error, "writing <staging>/Title [yTdLpArR001].webm.part")
+		assert.Equal(t, "fake: the connection dropped while writing <staging>/Title [yTdLpArR001].webm.part", j.Error)
+		assert.NotContains(t, j.Error, "[download] Destination:", "yt-dlp's chatter stays out of the error text")
 		assert.NotContains(t, j.Error, base)
 		if resolved, err := filepath.EvalSymlinks(base); assert.NoError(t, err) {
 			assert.NotContains(t, j.Error, resolved)

@@ -59,6 +59,7 @@ const running = job({
     speed: 8_400_000,
     eta: 30,
     pass: 1,
+    retry: null,
   },
 });
 const queued = job({

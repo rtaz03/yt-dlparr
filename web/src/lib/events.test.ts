@@ -27,6 +27,7 @@ const progress: Progress = {
   speed: 500,
   eta: 3,
   pass: 1,
+  retry: null,
 };
 
 describe("applyEvent", () => {

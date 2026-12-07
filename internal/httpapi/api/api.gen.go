@@ -425,9 +425,18 @@ type Progress struct {
 	Percent *float64 `json:"percent"`
 	Phase   JobPhase `json:"phase"`
 
+	// Retry yt-dlp's latest retry, cleared by the next progress line.
+	Retry *ProgressRetry `json:"retry"`
+
 	// Speed Bytes per second.
 	Speed      *float64 `json:"speed"`
 	TotalBytes *int64   `json:"totalBytes"`
+}
+
+// ProgressRetry defines model for ProgressRetry.
+type ProgressRetry struct {
+	Attempt int `json:"attempt"`
+	Max     int `json:"max"`
 }
 
 // SaveFolders Null when the folder is not configured.

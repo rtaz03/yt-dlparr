@@ -488,14 +488,14 @@ func TestFailedJobs(t *testing.T) {
 		},
 		{
 			name:      "live stream skipped through a socks proxy",
-			res:       ytdlp.Result{ExitCode: 0, Err: ytdlp.ErrNoFile},
+			res:       ytdlp.Result{ExitCode: 0, Err: ytdlp.ErrNoFile, LiveSkipped: true},
 			maxSize:   "50M",
 			socks:     true,
 			wantError: "Live streams can't go through a SOCKS proxy.",
 		},
 		{
-			name:      "size limit through a socks proxy, after the metadata line",
-			res:       ytdlp.Result{ExitCode: 101, Err: ytdlp.ErrNoFile, Meta: true},
+			name:      "size limit through a socks proxy",
+			res:       ytdlp.Result{ExitCode: 101, Err: ytdlp.ErrNoFile},
 			maxSize:   "50M",
 			socks:     true,
 			wantError: "Nothing was downloaded. The file is probably larger than the server's limit (50M).",
@@ -1085,4 +1085,53 @@ func TestStagingPathIsHiddenInYtDlpError(t *testing.T) {
 	assert.Equal(t, "[download] Destination: <staging>/Title [x].webm\nERROR: Postprocessing: could not write <staging>/Title [x].mp3", j.Error)
 	assert.NotContains(t, j.Error, h.dataDir)
 	assert.NotContains(t, j.Error, dir)
+}
+
+func TestRetryShowsInProgressUntilTheNextProgressLine(t *testing.T) {
+	step := make(chan struct{})
+	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
+		on(ytdlp.RetryEvent{Attempt: 1, Max: 3})
+		<-step
+		on(downloadEvents[0])
+		on(ytdlp.RetryEvent{Attempt: 2, Max: 3})
+		<-step
+		on(downloadEvents[1])
+		<-step
+		return ytdlp.Result{ExitCode: 1}
+	}))
+	events, unsubscribe := h.m.Subscribe()
+	defer unsubscribe()
+
+	id := h.create(t, audioOptions()).ID
+	j := h.wait(t, id, func(j jobs.Job) bool { return j.Progress != nil && j.Progress.Retry != nil })
+	assert.Equal(t, &ytdlp.Retry{Attempt: 1, Max: 3}, j.Progress.Retry, "a retry before any progress line")
+	assert.Equal(t, "downloading", j.Progress.Phase)
+	assert.Nil(t, j.Progress.Percent)
+	assert.Equal(t, 1, j.Progress.Pass)
+
+	step <- struct{}{}
+	j = h.wait(t, id, func(j jobs.Job) bool {
+		return j.Progress != nil && j.Progress.Retry != nil && j.Progress.Retry.Attempt == 2
+	})
+	require.NotNil(t, j.Progress.Percent, "a retry keeps the last progress")
+	assert.InDelta(t, 10.0, *j.Progress.Percent, 0)
+
+	step <- struct{}{}
+	j = h.wait(t, id, func(j jobs.Job) bool {
+		return j.Progress != nil && j.Progress.Percent != nil && *j.Progress.Percent == 50
+	})
+	assert.Nil(t, j.Progress.Retry, "the next progress line clears the retry")
+	close(step)
+	h.waitTerminal(t, id)
+
+	var retries []ytdlp.Retry
+	for ev := range events {
+		if ev.Kind == jobs.EventProgress && ev.Progress.Retry != nil {
+			retries = append(retries, *ev.Progress.Retry)
+		}
+		if ev.Kind == jobs.EventJob && ev.Job.State.Terminal() {
+			break
+		}
+	}
+	assert.Equal(t, []ytdlp.Retry{{Attempt: 1, Max: 3}, {Attempt: 2, Max: 3}}, retries)
 }

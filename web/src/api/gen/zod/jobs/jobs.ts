@@ -45,6 +45,10 @@ export const listJobsResponseProgressOneEtaMin = 0;
 
 export const listJobsResponseProgressOnePassMin = 1;
 
+export const listJobsResponseProgressOneRetryOneAttemptMin = 1;
+
+export const listJobsResponseProgressOneRetryOneMaxMin = 1;
+
 export const listJobsResponseErrorMin = 1;
 
 export const listJobsResponseFilesItemNameMin = 1;
@@ -104,7 +108,11 @@ export const ListJobsResponseItem = zod.object({
   "totalBytes": zod.int().min(listJobsResponseProgressOneTotalBytesMin).nullable(),
   "speed": zod.number().min(listJobsResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
   "eta": zod.int().min(listJobsResponseProgressOneEtaMin).nullable().describe('Seconds.'),
-  "pass": zod.int().min(listJobsResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+  "pass": zod.int().min(listJobsResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).'),
+  "retry": zod.union([zod.object({
+  "attempt": zod.int().min(listJobsResponseProgressOneRetryOneAttemptMin),
+  "max": zod.int().min(listJobsResponseProgressOneRetryOneMaxMin)
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(listJobsResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -215,6 +223,10 @@ export const createJobResponseProgressOneEtaMin = 0;
 
 export const createJobResponseProgressOnePassMin = 1;
 
+export const createJobResponseProgressOneRetryOneAttemptMin = 1;
+
+export const createJobResponseProgressOneRetryOneMaxMin = 1;
+
 export const createJobResponseErrorMin = 1;
 
 export const createJobResponseFilesItemNameMin = 1;
@@ -274,7 +286,11 @@ export const CreateJobResponse = zod.object({
   "totalBytes": zod.int().min(createJobResponseProgressOneTotalBytesMin).nullable(),
   "speed": zod.number().min(createJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
   "eta": zod.int().min(createJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
-  "pass": zod.int().min(createJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+  "pass": zod.int().min(createJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).'),
+  "retry": zod.union([zod.object({
+  "attempt": zod.int().min(createJobResponseProgressOneRetryOneAttemptMin),
+  "max": zod.int().min(createJobResponseProgressOneRetryOneMaxMin)
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(createJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -339,6 +355,10 @@ export const getJobResponseProgressOneEtaMin = 0;
 
 export const getJobResponseProgressOnePassMin = 1;
 
+export const getJobResponseProgressOneRetryOneAttemptMin = 1;
+
+export const getJobResponseProgressOneRetryOneMaxMin = 1;
+
 export const getJobResponseErrorMin = 1;
 
 export const getJobResponseFilesItemNameMin = 1;
@@ -398,7 +418,11 @@ export const GetJobResponse = zod.object({
   "totalBytes": zod.int().min(getJobResponseProgressOneTotalBytesMin).nullable(),
   "speed": zod.number().min(getJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
   "eta": zod.int().min(getJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
-  "pass": zod.int().min(getJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+  "pass": zod.int().min(getJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).'),
+  "retry": zod.union([zod.object({
+  "attempt": zod.int().min(getJobResponseProgressOneRetryOneAttemptMin),
+  "max": zod.int().min(getJobResponseProgressOneRetryOneMaxMin)
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(getJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),
@@ -473,6 +497,10 @@ export const cancelJobResponseProgressOneEtaMin = 0;
 
 export const cancelJobResponseProgressOnePassMin = 1;
 
+export const cancelJobResponseProgressOneRetryOneAttemptMin = 1;
+
+export const cancelJobResponseProgressOneRetryOneMaxMin = 1;
+
 export const cancelJobResponseErrorMin = 1;
 
 export const cancelJobResponseFilesItemNameMin = 1;
@@ -532,7 +560,11 @@ export const CancelJobResponse = zod.object({
   "totalBytes": zod.int().min(cancelJobResponseProgressOneTotalBytesMin).nullable(),
   "speed": zod.number().min(cancelJobResponseProgressOneSpeedMin).nullable().describe('Bytes per second.'),
   "eta": zod.int().min(cancelJobResponseProgressOneEtaMin).nullable().describe('Seconds.'),
-  "pass": zod.int().min(cancelJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).')
+  "pass": zod.int().min(cancelJobResponseProgressOnePassMin).describe('Increments when the format changes (video, then audio).'),
+  "retry": zod.union([zod.object({
+  "attempt": zod.int().min(cancelJobResponseProgressOneRetryOneAttemptMin),
+  "max": zod.int().min(cancelJobResponseProgressOneRetryOneMaxMin)
+}),zod.null()]).describe('yt-dlp\'s latest retry, cleared by the next progress line.')
 }).describe('The `progress` event\'s data, and a running job\'s `progress`.'),zod.null()]).describe('Null unless running.'),
   "error": zod.string().min(cancelJobResponseErrorMin).nullable().describe('yt-dlp\'s error text verbatim, or a yt-dlparr message.'),
   "errorCode": zod.union([zod.enum(['ytdlp', 'timeout', 'storage', 'interrupted', 'cookies-lost', 'stalled']),zod.null()]).describe('Null unless failed; clients key hints on it, never on `error`.'),

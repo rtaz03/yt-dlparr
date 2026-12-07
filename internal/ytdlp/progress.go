@@ -13,11 +13,24 @@ type Progress struct {
 	Speed           *int64   `json:"speed"`
 	ETA             *int64   `json:"eta"`
 	Pass            int      `json:"pass"`
+	Retry           *Retry   `json:"retry"`
+}
+
+type Retry struct {
+	Attempt int `json:"attempt"`
+	Max     int `json:"max"`
 }
 
 type ProgressTracker struct {
 	pass   int
 	format string
+}
+
+func (t *ProgressTracker) Start() Progress {
+	if t.pass == 0 {
+		t.pass = 1
+	}
+	return Progress{Phase: PhaseDownloading, Pass: t.pass}
 }
 
 func (t *ProgressTracker) Update(e ProgressEvent) Progress {

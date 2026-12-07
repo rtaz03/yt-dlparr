@@ -70,9 +70,12 @@ rf_rewrite() {
 }
 
 # rf_redact_meta: in YTDLPARR_M lines, the uploader becomes "Test Uploader",
-# since the fixtures never carry a real channel name (rf_check refuses one).
+# and so does the album the audio job's --parse-metadata takes from the
+# channel, since the fixtures never carry a real channel name (rf_check
+# refuses one).
 rf_redact_meta() {
-  perl -pe 's/^(\d+\t\d+\tYTDLPARR_M .*?"uploader": )"(?:[^"\\]|\\.)*"/$1"Test Uploader"/'
+  perl -pe 's/^(\d+\t\d+\tYTDLPARR_M .*?"uploader": )"(?:[^"\\]|\\.)*"/$1"Test Uploader"/;
+    s/^(\d+\t\d+\t\[MetadataParser\] Parsed meta_album from \x27[^\x27]*\x27: ).*$/$1\x27Test Uploader\x27/'
 }
 
 # rf_encode: "<ms>\t<fd>\t<line>" lines become fixture objects
@@ -201,7 +204,7 @@ rf_argv() {
   RF_ARGV=(
     --ignore-config --no-plugin-dirs --no-exec
     --no-playlist --max-downloads=1
-    --no-mtime --progress --newline --color=no_color
+    --no-mtime --no-quiet --progress --newline --color=no_color
     "--cache-dir=$RF_DATA/cache/yt-dlp"
     "--js-runtimes=deno:$RF_DENO"
     "--paths=$2"
@@ -210,7 +213,7 @@ rf_argv() {
     --extractor-retries=3 --file-access-retries=3
     --retry-sleep=http:exp=1:30 --retry-sleep=fragment:exp=1:30 --retry-sleep=extractor:exp=1:30
     --concurrent-fragments=1 --abort-on-unavailable-fragments
-    '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}'
+    '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j,"vcodec":%(info.vcodec|null)j,"acodec":%(info.acodec|null)j}'
     '--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}'
     '--print=after_move:YTDLPARR_F %(filepath)j'
     '--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j'

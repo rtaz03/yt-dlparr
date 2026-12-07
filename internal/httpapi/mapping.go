@@ -150,6 +150,9 @@ func toProgress(p ytdlp.Progress) (api.Progress, error) {
 	if p.ETA != nil {
 		out.Eta = new(int(*p.ETA))
 	}
+	if p.Retry != nil {
+		out.Retry = &api.ProgressRetry{Attempt: p.Retry.Attempt, Max: p.Retry.Max}
+	}
 	return out, nil
 }
 

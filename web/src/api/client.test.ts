@@ -75,6 +75,7 @@ const runningJob = {
     speed: 524288,
     eta: 3,
     pass: 1,
+    retry: null,
   },
   finishedAt: null,
   expiresAt: null,

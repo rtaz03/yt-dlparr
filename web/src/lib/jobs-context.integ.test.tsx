@@ -125,6 +125,7 @@ describe("JobsProvider", () => {
       speed: 1,
       eta: 5,
       pass: 1,
+      retry: null,
     });
     expect(api().jobs[0]?.progress?.percent).toBe(50);
     await emit(es, "job-removed", { id: "job-1" });

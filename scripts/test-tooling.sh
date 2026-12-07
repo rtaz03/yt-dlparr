@@ -183,6 +183,11 @@ meta_want=$'1\t1\tYTDLPARR_M {"title": "T", "uploader": "Test Uploader", "durati
 got="$(printf '%s\n' "$meta_in" | rf_redact_meta)"
 expect_eq "rf_redact_meta replaces the uploader in metadata lines only" "$meta_want" "$got"
 
+album_in=$'3\t1\t[MetadataParser] Parsed meta_album from \'%(album,channel,uploader|)s\': "Some O\'ne"\n4\t1\t[MetadataParser] Parsed meta_date from \'%(upload_date>%Y-%m-%d|)s\': \'2024-01-31\''
+album_want=$'3\t1\t[MetadataParser] Parsed meta_album from \'%(album,channel,uploader|)s\': \'Test Uploader\'\n4\t1\t[MetadataParser] Parsed meta_date from \'%(upload_date>%Y-%m-%d|)s\': \'2024-01-31\''
+got="$(printf '%s\n' "$album_in" | rf_redact_meta)"
+expect_eq "rf_redact_meta replaces the album yt-dlp parsed from the channel" "$album_want" "$got"
+
 printf '5\t1\tout late\n' >"$tmp/rf1"
 printf '0\t1\tout early\n' >>"$tmp/rf1"
 printf '5\t2\terr tie\n3\t2\terr mid\n' >"$tmp/rf2"

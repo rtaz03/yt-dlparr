@@ -33,7 +33,7 @@ type Network struct {
 var retrySleepKinds = []string{"http", "fragment", "extractor"}
 
 const (
-	argDownloadTemplate    = `download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}`
+	argDownloadTemplate    = `download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j,"vcodec":%(info.vcodec|null)j,"acodec":%(info.acodec|null)j}`
 	argPostprocessTemplate = `postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}`
 	argFilePrint           = "after_move:YTDLPARR_F %(filepath)j"
 	argMetaPrint           = "before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j"
@@ -46,7 +46,7 @@ func BuildArgv(c ArgvConfig, o Options, url string) []string {
 	a := []string{
 		"--ignore-config", "--no-plugin-dirs", "--no-exec",
 		"--no-playlist", "--max-downloads=1",
-		"--no-mtime", "--progress", "--newline", "--color=no_color",
+		"--no-mtime", "--no-quiet", "--progress", "--newline", "--color=no_color",
 		"--cache-dir=" + c.CacheDir,
 		"--js-runtimes=deno:" + c.DenoPath,
 		"--paths=" + c.StagingDir,

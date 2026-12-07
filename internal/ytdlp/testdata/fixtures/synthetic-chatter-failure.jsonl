@@ -1,0 +1,10 @@
+{"ms": 0, "fd": 1, "line": "[generic] Extracting URL: https://fixtures.invalid/chatter-failure"}
+{"ms": 1, "fd": 1, "line": "[generic] chatter-failure: Downloading webpage"}
+{"ms": 2, "fd": 2, "line": "untagged 1"}
+{"ms": 3, "fd": 1, "line": "[info] chatter-failure: Downloading 1 format(s): 251"}
+{"ms": 4, "fd": 1, "line": "[download] Destination: {{STAGING}}/Chatter [chatter].webm"}
+{"ms": 5, "fd": 2, "line": "untagged 2"}
+{"ms": 6, "fd": 1, "line": "Sleeping 1.00 seconds ..."}
+{"ms": 7, "fd": 1, "line": "Deleting original file {{STAGING}}/Chatter [chatter].webm (pass -k to keep)"}
+{"ms": 8, "fd": 1, "line": "Aborting remaining downloads"}
+{"exit": 1}

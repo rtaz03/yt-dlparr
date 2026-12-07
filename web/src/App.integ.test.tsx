@@ -353,6 +353,7 @@ describe("App renders", () => {
           speed: 1,
           eta: 5,
           pass: 1,
+          retry: null,
         });
       });
     }
@@ -397,6 +398,7 @@ describe("App title", () => {
         speed: 1,
         eta: 5,
         pass: 1,
+        retry: null,
       });
     });
     expect(document.title).toBe("(2) yt-dlparr");

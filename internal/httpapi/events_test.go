@@ -163,7 +163,7 @@ func TestStreamEventsFraming(t *testing.T) {
 	require.True(t, strings.HasPrefix(f, "event: progress\ndata: "), f)
 	assert.JSONEq(t, `{
 		"jobId": "`+jobID+`", "phase": "downloading", "percent": 42.1, "downloadedBytes": 1048576,
-		"totalBytes": null, "speed": null, "eta": null, "pass": 1
+		"totalBytes": null, "speed": null, "eta": null, "pass": 1, "retry": null
 	}`, strings.TrimSuffix(strings.TrimPrefix(f, "event: progress\ndata: "), "\n\n"))
 
 	h.jobs.events <- jobs.Event{Kind: jobs.EventRemoved, RemovedID: jobID}

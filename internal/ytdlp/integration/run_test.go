@@ -42,6 +42,7 @@ type recorded struct {
 	progress, postprocess []ytdlp.Event
 	files                 []string
 	meta                  []ytdlp.Meta
+	retries               []ytdlp.RetryEvent
 	outputs               int
 }
 
@@ -65,6 +66,8 @@ func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string
 			rec.files = append(rec.files, e.Path)
 		case ytdlp.Meta:
 			rec.meta = append(rec.meta, e)
+		case ytdlp.RetryEvent:
+			rec.retries = append(rec.retries, e)
 		case ytdlp.OutputEvent:
 			rec.outputs++
 		default:
@@ -85,11 +88,12 @@ func TestRunAudio(t *testing.T) {
 	require.FileExists(t, want)
 	require.NotEmpty(t, rec.progress)
 	require.NotEmpty(t, rec.postprocess)
-	require.Equal(t, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"}, rec.postprocess[0])
+	require.Equal(t, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "MetadataParser"}, rec.postprocess[0], "--parse-metadata runs before the download")
+	require.Contains(t, rec.postprocess, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
 	require.Equal(t, []ytdlp.Meta{{
 		Title: "Short Test Video 7 At 15 Seconds", Uploader: "Test Uploader", DurationSeconds: new(15), Site: "YouTube",
 	}}, rec.meta)
-	require.True(t, res.Meta, "yt-dlp reached the download")
+	require.False(t, res.LiveSkipped)
 	require.Empty(t, res.ErrorText)
 }
 
@@ -121,7 +125,7 @@ func TestRunLiveStreamSkippedByTheMatchFilter(t *testing.T) {
 	res, rec, _ := runFake(t.Context(), t, "live-skipped")
 	require.ErrorIs(t, res.Err, ytdlp.ErrNoFile)
 	require.Equal(t, 0, res.ExitCode)
-	assert.False(t, res.Meta, "a match-filter skip happens before the download, so no metadata line")
+	assert.True(t, res.LiveSkipped, "yt-dlp printed the match filter's skip line")
 	assert.Empty(t, rec.meta)
 	assert.Empty(t, res.ErrorText)
 }
@@ -252,8 +256,38 @@ func TestRunReportsUntaggedLinesWithoutText(t *testing.T) {
 	_, rec, _ := runFake(t.Context(), t, "untagged-failure")
 	assert.Equal(t, 7, rec.outputs)
 
-	_, rec, _ = runFake(t.Context(), t, "audio")
-	assert.Zero(t, rec.outputs, "the recorded audio run prints only tagged lines")
+	_, rec, _ = runFake(t.Context(), t, "retry")
+	assert.Equal(t, 9, rec.outputs, "chatter and retry lines are output too, for the stall timer")
+}
+
+func TestRunReportsRetries(t *testing.T) {
+	res, rec, _ := runFake(t.Context(), t, "retry")
+	require.True(t, res.Succeeded(), "%+v", res)
+	assert.Equal(t, []ytdlp.RetryEvent{{Attempt: 1, Max: 3}, {Attempt: 2, Max: 3}}, rec.retries)
+	assert.Empty(t, res.ErrorText, "retry and sleep lines are chatter, not error text")
+}
+
+func TestRunKeepsChatterOutOfTheErrorText(t *testing.T) {
+	res, _, _ := runFake(t.Context(), t, "chatter-failure")
+	require.False(t, res.Succeeded())
+	require.Equal(t, 1, res.ExitCode)
+	assert.Equal(t, "untagged 1\nuntagged 2", res.ErrorText)
+}
+
+func TestRunLogsChatterAtDebugWithTheJob(t *testing.T) {
+	var logs bytes.Buffer
+	r := ytdlp.Runner{Binary: fakeBin(), KillGrace: killGrace, Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	argv := []string{"--paths=" + t.TempDir(), "--output=%(title)s [%(id)s].%(ext)s", "--", "https://fixtures.invalid/retry"}
+	r.Run(ytdlp.WithJobID(t.Context(), "JOB-7"), argv, nil)
+	out := logs.String()
+	assert.Contains(t, out, `line="Sleeping 1.00 seconds ..."`)
+	assert.Contains(t, out, `line="Aborting remaining downloads"`)
+	for line := range strings.Lines(out) {
+		if strings.Contains(line, "Sleeping 1.00") {
+			assert.Contains(t, line, "level=DEBUG")
+			assert.Contains(t, line, "job=JOB-7")
+		}
+	}
 }
 
 func TestRunRedactsTheProxy(t *testing.T) {

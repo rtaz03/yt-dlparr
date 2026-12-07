@@ -114,6 +114,7 @@ func cloneProgress(p *ytdlp.Progress) *ytdlp.Progress {
 	c.TotalBytes = clonePtr(p.TotalBytes)
 	c.Speed = clonePtr(p.Speed)
 	c.ETA = clonePtr(p.ETA)
+	c.Retry = clonePtr(p.Retry)
 	return &c
 }
 

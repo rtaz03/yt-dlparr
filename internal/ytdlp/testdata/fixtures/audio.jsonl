@@ -1,21 +1,52 @@
-{"ms":7800,"fd":1,"line":"YTDLPARR_M {\"title\": \"Short Test Video 7 At 15 Seconds\", \"uploader\": \"Test Uploader\", \"duration\": 15, \"extractor_key\": \"Youtube\"}"}
-{"ms":7897,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1024,\"total\":269325,\"estimate\":null,\"speed\":567967.1113462048,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7898,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":3072,\"total\":269325,\"estimate\":null,\"speed\":1046277.0514007309,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7899,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":7168,\"total\":269325,\"estimate\":null,\"speed\":1903918.1224748273,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7899,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":15360,\"total\":269325,\"estimate\":null,\"speed\":3054886.881312533,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7900,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":31744,\"total\":269325,\"estimate\":null,\"speed\":5820247.690855045,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7907,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":64512,\"total\":269325,\"estimate\":null,\"speed\":5141620.865123703,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7914,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":130048,\"total\":269325,\"estimate\":null,\"speed\":6569996.827288823,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7923,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":261120,\"total\":269325,\"estimate\":null,\"speed\":9207292.586695362,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7925,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":269325,\"total\":269325,\"estimate\":null,\"speed\":8917411.406964168,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7926,"fd":1,"line":"YTDLPARR_P {\"status\":\"finished\",\"downloaded\":269325,\"total\":269325,\"estimate\":null,\"speed\":2149544.7846993743,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
-{"ms":7937,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"ExtractAudio\"}"}
-{"ms":8140,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"ExtractAudio\"}"}
-{"ms":8140,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"Metadata\"}"}
-{"ms":8164,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"Metadata\"}"}
-{"ms":8164,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"EmbedThumbnail\"}"}
-{"ms":8228,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"EmbedThumbnail\"}"}
-{"ms":8228,"fd":2,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"MoveFiles\"}"}
-{"ms":8228,"fd":2,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"MoveFiles\"}"}
-{"ms":8230,"fd":1,"line":"YTDLPARR_F \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3\""}
+{"ms":3161,"fd":1,"line":"[youtube] Extracting URL: https://www.youtube.com/watch?v=almHxrDJeuE"}
+{"ms":3161,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading webpage"}
+{"ms":3826,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading tv samsung client config"}
+{"ms":3929,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading player 05692067-tv"}
+{"ms":3974,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading tv samsung player API JSON"}
+{"ms":4052,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading visionos player API JSON"}
+{"ms":4141,"fd":1,"line":"[youtube] [jsc:deno] Solving JS challenges using deno"}
+{"ms":4529,"fd":1,"line":"[youtube] almHxrDJeuE: Downloading m3u8 information"}
+{"ms":4766,"fd":1,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"MetadataParser\"}"}
+{"ms":4766,"fd":1,"line":"[MetadataParser] Parsed meta_date from '%(upload_date>%Y-%m-%d|)s': '2021-08-31'"}
+{"ms":4767,"fd":1,"line":"[MetadataParser] Parsed meta_album from '%(album,channel,uploader|)s': 'Test Uploader'"}
+{"ms":4767,"fd":1,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"MetadataParser\"}"}
+{"ms":4771,"fd":1,"line":"[info] almHxrDJeuE: Downloading 1 format(s): 251"}
+{"ms":4776,"fd":1,"line":"[info] Downloading video thumbnail 41 ..."}
+{"ms":4917,"fd":1,"line":"[info] Video Thumbnail 41 does not exist"}
+{"ms":4918,"fd":1,"line":"[info] Downloading video thumbnail 40 ..."}
+{"ms":5077,"fd":1,"line":"[info] Video Thumbnail 40 does not exist"}
+{"ms":5078,"fd":1,"line":"[info] Downloading video thumbnail 39 ..."}
+{"ms":5254,"fd":1,"line":"[info] Video Thumbnail 39 does not exist"}
+{"ms":5254,"fd":1,"line":"[info] Downloading video thumbnail 38 ..."}
+{"ms":5413,"fd":1,"line":"[info] Video Thumbnail 38 does not exist"}
+{"ms":5413,"fd":1,"line":"[info] Downloading video thumbnail 37 ..."}
+{"ms":5473,"fd":1,"line":"[info] Writing video thumbnail 37 to: {{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].webp"}
+{"ms":5482,"fd":1,"line":"YTDLPARR_M {\"title\": \"Short Test Video 7 At 15 Seconds\", \"uploader\": \"Test Uploader\", \"duration\": 15, \"extractor_key\": \"Youtube\"}"}
+{"ms":5560,"fd":1,"line":"[download] Destination: {{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].webm"}
+{"ms":5560,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1024,\"total\":269325,\"estimate\":null,\"speed\":483069.09189067595,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5561,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":3072,\"total\":269325,\"estimate\":null,\"speed\":1093330.6650827322,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5562,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":7168,\"total\":269325,\"estimate\":null,\"speed\":1936788.705276042,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5562,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":15360,\"total\":269325,\"estimate\":null,\"speed\":3764873.1556802243,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5563,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":31744,\"total\":269325,\"estimate\":null,\"speed\":6345024.121997712,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5568,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":64512,\"total\":269325,\"estimate\":null,\"speed\":6609255.975769418,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5574,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":130048,\"total\":269325,\"estimate\":null,\"speed\":8347783.150071929,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5580,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":261120,\"total\":269325,\"estimate\":null,\"speed\":11920725.556244899,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5581,"fd":1,"line":"YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":269325,\"total\":269325,\"estimate\":null,\"speed\":11826614.648854641,\"eta\":0,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5582,"fd":1,"line":"YTDLPARR_P {\"status\":\"finished\",\"downloaded\":269325,\"total\":269325,\"estimate\":null,\"speed\":2728860.5454189684,\"eta\":null,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms":5589,"fd":1,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"ExtractAudio\"}"}
+{"ms":5677,"fd":1,"line":"[ExtractAudio] Destination: {{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3"}
+{"ms":5774,"fd":1,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"ExtractAudio\"}"}
+{"ms":5774,"fd":1,"line":"Deleting original file {{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].webm (pass -k to keep)"}
+{"ms":5774,"fd":1,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"Metadata\"}"}
+{"ms":5774,"fd":1,"line":"[Metadata] Adding metadata to \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3\""}
+{"ms":5797,"fd":1,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"Metadata\"}"}
+{"ms":5797,"fd":1,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"EmbedThumbnail\"}"}
+{"ms":5798,"fd":1,"line":"[ThumbnailsConvertor] Converting thumbnail \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].webp\" to png"}
+{"ms":5832,"fd":1,"line":"[EmbedThumbnail] ffmpeg: Adding thumbnail to \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3\""}
+{"ms":5857,"fd":1,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"EmbedThumbnail\"}"}
+{"ms":5857,"fd":1,"line":"YTDLPARR_PP {\"status\":\"started\",\"pp\":\"MoveFiles\"}"}
+{"ms":5858,"fd":1,"line":"YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"MoveFiles\"}"}
+{"ms":5860,"fd":1,"line":"YTDLPARR_F \"{{STAGING}}/Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3\""}
+{"ms":5863,"fd":1,"line":"[info] Maximum number of downloads reached, stopping due to --max-downloads"}
+{"ms":5863,"fd":1,"line":"Aborting remaining downloads"}
 {"exit":101}

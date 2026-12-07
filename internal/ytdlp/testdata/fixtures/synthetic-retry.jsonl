@@ -1,0 +1,21 @@
+{"ms": 0, "fd": 1, "line": "[generic] Extracting URL: https://fixtures.invalid/retry"}
+{"ms": 5, "fd": 1, "line": "[generic] retry: Downloading webpage"}
+{"ms": 10, "fd": 1, "line": "[info] retry: Downloading 1 format(s): 251"}
+{"ms": 11, "fd": 1, "line": "YTDLPARR_M {\"title\": \"Retry Test\", \"uploader\": \"Test Uploader\", \"duration\": 42, \"extractor_key\": \"Generic\"}"}
+{"ms": 12, "fd": 1, "line": "[download] Destination: {{STAGING}}/Retry Test [retry].webm"}
+{"ms": 20, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":1024,\"total\":45008,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms": 30, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":7168,\"total\":45008,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms": 60, "fd": 1, "line": "[download] Got error: 15002 bytes read, 30006 more expected. Retrying (1/3)..."}
+{"ms": 61, "fd": 1, "line": "Sleeping 1.00 seconds ..."}
+{"ms": 1061, "fd": 1, "line": "[download] Destination: {{STAGING}}/Retry Test [retry].webm"}
+{"ms": 1070, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":15360,\"total\":45008,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms": 1100, "fd": 1, "line": "[download] Got error: HTTP Error 503: Service Unavailable. Retrying fragment 4 (2/3)..."}
+{"ms": 1101, "fd": 1, "line": "Sleeping 2.00 seconds ..."}
+{"ms": 3101, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":45008,\"total\":45008,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms": 3102, "fd": 1, "line": "YTDLPARR_P {\"status\":\"finished\",\"downloaded\":45008,\"total\":45008,\"estimate\":null,\"speed\":150000.0,\"eta\":1,\"frag\":null,\"frags\":null,\"format\":\"251\",\"vcodec\":\"none\",\"acodec\":\"opus\"}"}
+{"ms": 3103, "fd": 1, "line": "YTDLPARR_PP {\"status\":\"started\",\"pp\":\"ExtractAudio\"}"}
+{"ms": 3200, "fd": 1, "line": "YTDLPARR_PP {\"status\":\"finished\",\"pp\":\"ExtractAudio\"}"}
+{"ms": 3201, "fd": 1, "line": "YTDLPARR_F \"{{STAGING}}/Retry Test [retry].mp3\""}
+{"ms": 3202, "fd": 1, "line": "[info] Maximum number of downloads reached, stopping due to --max-downloads"}
+{"ms": 3203, "fd": 1, "line": "Aborting remaining downloads"}
+{"exit": 101}

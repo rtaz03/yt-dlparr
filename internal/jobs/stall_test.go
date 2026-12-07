@@ -140,15 +140,18 @@ func TestStallResetsOnEveryLine(t *testing.T) {
 	waitArmed(t, log)
 
 	run.emit(t, ytdlp.OutputEvent{})
+	run.emit(t, ytdlp.RetryEvent{Attempt: 1, Max: 3})
 	run.emit(t, downloadEvents[1])
 	timers := log.stalls()
-	require.Len(t, timers, 3, "the run's start and each line arm the timer")
+	require.Len(t, timers, 4, "the run's start and each line, retries included, arm the timer")
 	assert.True(t, timers[0].stopped.Load())
 	assert.True(t, timers[1].stopped.Load())
-	assert.False(t, timers[2].stopped.Load())
+	assert.True(t, timers[2].stopped.Load())
+	assert.False(t, timers[3].stopped.Load())
 
 	timers[0].fn()
 	timers[1].fn()
+	timers[2].fn()
 	j, err := h.m.Get(t.Context(), id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateRunning, j.State, "a timer replaced by a later line does nothing when it fires")
@@ -156,7 +159,7 @@ func TestStallResetsOnEveryLine(t *testing.T) {
 	_, err = h.m.Cancel(t.Context(), id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateCancelled, h.waitTerminal(t, id).State)
-	assert.True(t, timers[2].stopped.Load(), "the run's end stops the timer")
+	assert.True(t, timers[3].stopped.Load(), "the run's end stops the timer")
 }
 
 func TestStallPausesDuringPostprocessing(t *testing.T) {
