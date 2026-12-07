@@ -185,8 +185,8 @@ describe("sourceLine", () => {
         playlistTitle: "Open Movies",
         playlistCount: 12,
       }),
-    ).toBe("Bandcamp · 12:34 · from Open Movies");
-    expect(sourceLine({ playlistTitle: "Mix" })).toBe("from Mix");
+    ).toBe("Bandcamp · 12:34 · from\u00a0Open Movies");
+    expect(sourceLine({ playlistTitle: "Mix" })).toBe("from\u00a0Mix");
     expect(sourceLine({ playlistCount: 3 })).toBeNull();
   });
 });

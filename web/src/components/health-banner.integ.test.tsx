@@ -182,6 +182,24 @@ describe("HealthBanner", () => {
     );
   });
 
+  it("announces once and lists each cause as an item", async () => {
+    server.use(
+      notReady(
+        failing(
+          "[-]folders failed: not writable",
+          "[-]job-store failed: disk full",
+        ),
+      ),
+    );
+    render(<HealthBanner />);
+    await tick();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("A data or save folder");
+    expect(items[1]).toHaveTextContent("can't save the download list");
+  });
+
   it("shows a dismissed problem again after a recovery", async () => {
     server.use(notReady(failing("[-]job-store failed: disk full")));
     render(<HealthBanner />);

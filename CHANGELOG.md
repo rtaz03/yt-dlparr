@@ -24,7 +24,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Security
 
-- A filename template's folders can no longer lead outside a job's folder. A folder value that is only dots and punctuation, such as a channel named `..`, becomes `_`; a file that still lands outside fails the job and is deleted. Templates that contain `$` or start with `~`, which yt-dlp expands, are refused at startup.
+- **Breaking** for templates that contain `$` or start with `~`: the server refuses to start, since yt-dlp expands them. A filename template's folders can no longer lead outside a job's folder. A folder value that is only dots and punctuation, such as a channel named `..`, becomes `_`; a file that still lands outside fails the job and is deleted.
 - With 66 fewer Debian packages, image scanners report far fewer known vulnerabilities (Trivy: 65, was 214).
 - Every response carries a strict Content-Security-Policy (no inline scripts or styles, no `eval`), plus `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and a `Permissions-Policy` that turns off features the app never uses. HSTS is left to your reverse proxy.
 - `YTDLPARR_PROXY` reaches yt-dlp in its environment instead of its command line, where any user on the host could read it. With a proxy set, downloads use yt-dlp's own downloader, so FFmpeg no longer fetches around a SOCKS proxy.
@@ -40,8 +40,10 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Changed
 
+- **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
+- **Breaking** for anyone who runs commands inside the container: the image now runs on Google's distroless `cc-debian13` instead of `debian:trixie-slim`, with no shell or package manager, so `docker exec <container> sh` no longer works. The deploy guide shows a debug container to use instead. The image is about 109 MB compressed (was about 290 MB in 0.1.0) and holds 18 Debian packages (was 84): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature, and the Debian source bundle shrinks from 49 source packages to 8.
+- **Breaking** if a setting is out of range: the server refuses to start when `YTDLPARR_RETRIES`, `YTDLPARR_SOCKET_TIMEOUT` or `YTDLPARR_STALL_TIMEOUT` is invalid, naming the setting. A stall timeout must be from `1m` to the job timeout, and longer than the time yt-dlp's silent retries can take.
 - A download no longer shows "Converting" from its start: filling in the upload date runs before the download and left the job in post-processing.
-- **Breaking** for anyone who runs commands inside the container: the image now runs on Google's distroless `cc-debian13` instead of `debian:trixie-slim`, with no shell or package manager, so `docker exec <container> sh` no longer works. The deploy guide shows a debug container to use instead. The image is about 109 MB compressed (was 133) and holds 18 Debian packages (was 84); the release's Debian source bundle shrinks from 49 source packages to 8.
 - With a SOCKS proxy, live streams fail with "Live streams can't go through a SOCKS proxy." instead of being fetched by FFmpeg around the proxy, from the server's own address.
 - Saved files carry their upload date as `YYYY-MM-DD`, which Jellyfin reads as the release date (it took yt-dlp's `20240131` for a year), and audio without an album takes the channel's name as its album, so music libraries group it.
 - A download with a fragment that can't be fetched now fails, where yt-dlp used to skip it and leave a gap in the file.
@@ -49,9 +51,6 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - Clear history and Remove (saved cookies) show a toast with Undo.
 - The SponsorBlock help says the video's ID is sent to the SponsorBlock API.
 - A download card's external-link icon no longer gets cut off when a long title is clamped to two lines.
-- **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
-
-- The image is about half the size (about 133 MB compressed, down from about 290 MB): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature.
 
 ## [0.1.0] - 2026-12-06
 

@@ -27,7 +27,7 @@ sequenceDiagram
     API-->>Tab: event job (running, downloading)
     loop while yt-dlp runs
         Y-->>API: progress line
-        API-->>Tab: event progress (at most 2 per second)
+        API-->>Tab: event progress (step, at most 2 per second)
     end
     Y-->>API: postprocessing, then exit with one file
     API-->>Tab: event job (postprocessing)
@@ -94,7 +94,7 @@ stateDiagram-v2
         postprocessing --> saving: saveToServer
     }
     running --> completed: one file, published if asked
-    running --> failed: yt-dlp error, timeout, storage error or interrupted
+    running --> failed: yt-dlp error, timeout, stall, storage error or interrupted
     running --> cancelled: yt-dlp stopped after a cancel request
     running --> queued: clean shutdown
     completed --> [*]: expired or deleted
@@ -102,7 +102,7 @@ stateDiagram-v2
     cancelled --> [*]: expired or deleted
 ```
 
-`completed`, `failed` and `cancelled` are final. A failed job carries an `errorCode`: `ytdlp`, `timeout`, `storage`, `interrupted` or `cookies-lost`. The interface chooses its hint from the code and shows yt-dlp's own error text as it is.
+`completed`, `failed` and `cancelled` are final. A failed job carries an `errorCode`: `ytdlp`, `timeout`, `stalled`, `storage`, `interrupted` or `cookies-lost`. The interface chooses its hint from the code and shows yt-dlp's own error text as it is.
 
 ### Cancel is a request
 

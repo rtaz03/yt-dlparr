@@ -12,6 +12,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="dark"
+      position="bottom-left"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -31,6 +32,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          actionButton: "h-11! px-3! md:h-6! md:px-2!",
         },
       }}
       {...props}

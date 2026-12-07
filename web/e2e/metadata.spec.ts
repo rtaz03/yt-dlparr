@@ -26,15 +26,10 @@ test("the head names the app and links its icons and manifest", async ({
   expect(description.length).toBeLessThan(160);
   expect(await attr(page, 'meta[name="color-scheme"]', "content")).toBe("dark");
   const themes = page.locator('head meta[name="theme-color"]');
-  await expect(themes).toHaveCount(2);
-  for (const media of [
-    "(prefers-color-scheme: dark)",
-    "(prefers-color-scheme: light)",
-  ]) {
-    expect(
-      await attr(page, `meta[name="theme-color"][media="${media}"]`, "content"),
-    ).toBe("#0f0f0f");
-  }
+  await expect(themes).toHaveCount(1);
+  expect(await attr(page, 'meta[name="theme-color"]', "content")).toBe(
+    "#0f0f0f",
+  );
 
   const icons = await page
     .locator('head link[rel="icon"]')

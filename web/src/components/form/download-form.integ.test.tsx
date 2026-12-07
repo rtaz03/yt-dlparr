@@ -419,8 +419,8 @@ describe("Advanced options", () => {
     expect(screen.queryByRole("group", { name: "Segments" })).toBeNull();
 
     await user.click(screen.getByRole("radio", { name: "Cut out" }));
-    expect(screen.getByText(/segments are removed/)).toHaveTextContent(
-      "The video's ID is sent to the SponsorBlock API.",
+    expect(screen.getByText(/Removes the chosen segments/)).toHaveTextContent(
+      "The video ID is sent to the SponsorBlock API.",
     );
     expect(screen.getByRole("tab", { name: /SponsorBlock/ })).toHaveTextContent(
       "Cut",
@@ -438,9 +438,9 @@ describe("Advanced options", () => {
 
     await openAdvanced(user);
     await user.click(screen.getByRole("radio", { name: "Mark as chapters" }));
-    expect(screen.getByText(/become chapters/)).toHaveTextContent(
-      "The video's ID is sent to the SponsorBlock API.",
-    );
+    expect(
+      screen.getByText(/Turns the chosen segments into chapters/),
+    ).toHaveTextContent("The video ID is sent to the SponsorBlock API.");
     expect(screen.getByRole("tab", { name: /SponsorBlock/ })).toHaveTextContent(
       "Mark",
     );

@@ -3,6 +3,7 @@ import { Progress as ProgressPrimitive } from "radix-ui";
 import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
 import type { JobMeta } from "@/api/gen/api.schemas.ts";
+import { Badge } from "@/components/ui/badge.tsx";
 import type { HistoryRecord } from "@/lib/history.ts";
 import {
   doneSummary,
@@ -21,21 +22,16 @@ import {
 
 export type SaveFolders = { video: string | null; audio: string | null };
 
-type Tone = "neutral" | "done" | "failed";
-
-const toneClass: Record<Tone, string> = {
-  neutral: "bg-muted text-foreground",
-  done: "bg-green-500/15 text-green-300",
-  failed: "bg-red-500/15 text-red-300",
-};
+type Tone = "neutral" | "failed";
 
 function StateBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span
-      className={`shrink-0 self-start rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${toneClass[tone]}`}
+    <Badge
+      variant={tone === "failed" ? "destructive" : "secondary"}
+      className={`h-auto self-start px-2.5 py-0.5 ${tone === "failed" ? "bg-destructive-subtle text-destructive-subtle-foreground" : ""}`}
     >
       {children}
-    </span>
+    </Badge>
   );
 }
 
@@ -144,7 +140,7 @@ function SavedTo({ folder, path }: { folder: string | null; path: string }) {
   return (
     <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
       Saved to{" "}
-      <span className="font-mono text-soft-foreground">
+      <span className="font-mono text-soft-foreground [overflow-wrap:anywhere]">
         {savedLocation(folder, path)}
       </span>
     </div>
@@ -278,7 +274,7 @@ export const JobCard = memo(function JobCard({
         url={job.url}
         source={job.meta}
         meta={file ? `${summary} · ${formatBytes(file.size)}` : summary}
-        badge={<StateBadge tone="done">Done</StateBadge>}
+        badge={<StateBadge tone="neutral">Done</StateBadge>}
       >
         {file?.savedPath && <SavedTo folder={folder} path={file.savedPath} />}
         <div className="flex flex-wrap gap-2">
