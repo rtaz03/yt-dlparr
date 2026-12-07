@@ -94,6 +94,20 @@ The example's `/tmp` tmpfs is 512 MiB. yt-dlp unpacks itself there, about 90 MiB
 
 Pin a version instead of `latest` if you want to choose when to update: `ghcr.io/rtaz03/yt-dlparr:0.1` follows 0.1 releases, `:0.1.0` never changes.
 
+### Folders and file names
+
+By default each video is saved in a folder named after its channel, and each audio file in a folder named after its uploader, such as `/media/video/Some Channel/Title [id].mp4`. The folder is `Unknown` when the site gives neither. Jellyfin reads that layout as one folder per channel, with each video beside its `.nfo` file.
+
+Files saved by an earlier version stay where they are. To keep the flat layout, set both templates in `compose.yaml`:
+
+```yaml
+    environment:
+      YTDLPARR_VIDEO_TEMPLATE: "%(title)s [%(id)s].%(ext)s"
+      YTDLPARR_AUDIO_TEMPLATE: "%(title)s [%(id)s].%(ext)s"
+```
+
+A template may hold folders, but never an absolute path, `..`, `$` or a leading `~`; the server refuses to start with one.
+
 ## 3. Start it
 
 ```sh

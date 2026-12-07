@@ -41,6 +41,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Changed
 
+- **Breaking:** new downloads are saved in a folder per channel (video) or uploader (audio), such as `Some Channel/Title [id].mp4`; existing files are not moved. Set `YTDLPARR_VIDEO_TEMPLATE` and `YTDLPARR_AUDIO_TEMPLATE` to `%(title)s [%(id)s].%(ext)s` to keep the flat layout.
 - **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
 - **Breaking** for anyone who runs commands inside the container: the image now runs on Google's distroless `cc-debian13` instead of `debian:trixie-slim`, with no shell or package manager, so `docker exec <container> sh` no longer works. The deploy guide shows a debug container to use instead. The image is about 109 MB compressed (was about 290 MB in 0.1.0) and holds 18 Debian packages (was 84): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature, and the Debian source bundle shrinks from 49 source packages to 8.
 - **Breaking** if a setting is out of range: the server refuses to start when `YTDLPARR_RETRIES`, `YTDLPARR_SOCKET_TIMEOUT` or `YTDLPARR_STALL_TIMEOUT` is invalid, naming the setting. A stall timeout must be from `1m` to the job timeout, and longer than the time yt-dlp's silent retries can take.

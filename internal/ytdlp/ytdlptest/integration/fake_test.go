@@ -169,3 +169,30 @@ func TestCookiesWarningPrintsTheEntry(t *testing.T) {
 	assert.Contains(t, r.stderr, sentinel)
 	assert.NotContains(t, r.stdout+r.stderr, "ERROR:")
 }
+
+func TestReplayRendersChannelFolderLikeYtDlp(t *testing.T) {
+	const template = "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+	const rule = `--parse-metadata=_%(channel)s:^(?P<channel>_)[\W_]*\.[\W_]*\Z`
+	tests := []struct {
+		name, query, folder string
+	}{
+		{"channel", "channel=Some+Channel&uploader=Up", "Some Channel"},
+		{"slash", "channel=a%2Fb", "a⧸b"},
+		{"colon", "channel=Mix:+Caf%C3%A9", "Mix： Café"},
+		{"dots become an underscore", "channel=...", "_"},
+		{"dotdot rewritten", "channel=..", "_"},
+		{"empty falls to uploader", "channel=&uploader=Up", "Up"},
+		{"missing falls to the default", "", "Unknown"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := t.TempDir()
+			home := filepath.Join(job, "_")
+			r := run(t, "yt-dlp", "--paths="+home, "--output="+template, rule, "--", "https://fixtures.invalid/audio?"+tt.query)
+			require.Equal(t, 101, r.code, "stderr %q", r.stderr)
+			want := filepath.Join(home, tt.folder, "Short Test Video 7 At 15 Seconds [almHxrDJeuE].mp3")
+			require.Contains(t, r.stdout, `YTDLPARR_F "`+want+`"`)
+			assert.FileExists(t, want)
+		})
+	}
+}

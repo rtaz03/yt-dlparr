@@ -47,7 +47,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | --- | --- | --- |
 | `YTDLPARR_ALLOWED_HOSTS` | required | Comma-separated `Host` values, with or without a port, the server answers, or `*` for any host. The server won't start without it. |
 | `YTDLPARR_AUDIO_DIR` | unset | Save folder for audio; unset disables saving audio. |
-| `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for audio, relative to the save folder. |
+| `YTDLPARR_AUDIO_TEMPLATE` | `%(uploader\|Unknown)s/%(title)s [%(id)s].%(ext)s` | yt-dlp output template for audio, relative to the save folder. The default saves into a folder per uploader. |
 | `YTDLPARR_DATA_DIR` | `/data` | Job list, staging folders and the yt-dlp and Deno caches. Mount it so jobs survive restarts. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
 | `YTDLPARR_LIMIT_RATE` | unset | Download speed limit per job in bytes per second, such as `500K` or `5M`; unset sets no limit. |
@@ -67,7 +67,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
 | `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. Left unset with a job timeout of `10m` or less, it is off, since the job timeout already stops the job. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |
-| `YTDLPARR_VIDEO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. |
+| `YTDLPARR_VIDEO_TEMPLATE` | `%(channel,uploader\|Unknown)s/%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. The default saves into a folder per channel. |
 
 The server checks every setting at startup and exits, naming the setting, if one is wrong or a folder isn't writable.
 

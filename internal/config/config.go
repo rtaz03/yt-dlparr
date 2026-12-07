@@ -84,7 +84,10 @@ type Config struct {
 
 const envPrefix = "YTDLPARR_"
 
-const defaultTemplate = "%(title)s [%(id)s].%(ext)s"
+const (
+	defaultVideoTemplate = "%(channel,uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+	defaultAudioTemplate = "%(uploader|Unknown)s/%(title)s [%(id)s].%(ext)s"
+)
 
 type setting struct {
 	env   string
@@ -132,14 +135,14 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_VIDEO_TEMPLATE", show: func(c Config) any { return c.VideoTemplate }, def: defaultTemplate, usage: "yt-dlp output template for video",
+		env: "YTDLPARR_VIDEO_TEMPLATE", show: func(c Config) any { return c.VideoTemplate }, def: defaultVideoTemplate, usage: "yt-dlp output template for video",
 		apply: func(c *Config, v string) error {
 			c.VideoTemplate = v
 			return ValidateTemplate(v)
 		},
 	},
 	{
-		env: "YTDLPARR_AUDIO_TEMPLATE", show: func(c Config) any { return c.AudioTemplate }, def: defaultTemplate, usage: "yt-dlp output template for audio",
+		env: "YTDLPARR_AUDIO_TEMPLATE", show: func(c Config) any { return c.AudioTemplate }, def: defaultAudioTemplate, usage: "yt-dlp output template for audio",
 		apply: func(c *Config, v string) error {
 			c.AudioTemplate = v
 			return ValidateTemplate(v)

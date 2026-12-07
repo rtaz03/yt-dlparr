@@ -60,6 +60,8 @@ func tool(args []string, version string) int {
 type options struct {
 	paths, output, url, cookies string
 	audioOnly                   bool
+	query                       url.Values
+	rules                       map[string]*regexp.Regexp
 }
 
 func ytdlp(args []string) int {
@@ -84,6 +86,14 @@ func ytdlp(args []string) int {
 			o.output = strings.TrimPrefix(a, "--output=")
 		case strings.HasPrefix(a, "--cookies="):
 			o.cookies = strings.TrimPrefix(a, "--cookies=")
+		case strings.HasPrefix(a, "--parse-metadata=_%("):
+			name, re, ok := folderRule(strings.TrimPrefix(a, "--parse-metadata="))
+			if ok {
+				if o.rules == nil {
+					o.rules = map[string]*regexp.Regexp{}
+				}
+				o.rules[name] = re
+			}
 		case a == "-x":
 			o.audioOnly = true
 		}
@@ -99,6 +109,13 @@ func ytdlp(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: fake: bad URL: %v\n", err)
 		return 1
+	}
+	o.query = u.Query()
+	if o.paths != "" {
+		if err := os.MkdirAll(o.paths, 0o750); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: fake: %v\n", err)
+			return 1
+		}
 	}
 	scenario := path.Base(u.Path)
 	switch scenario {
@@ -197,7 +214,7 @@ func replay(file string, o options) int {
 			line = strings.ReplaceAll(line, "{{STAGING}}", staging)
 		}
 		if strings.HasPrefix(line, "YTDLPARR_F ") {
-			line, err = writeFile(line, staging, o.output)
+			line, err = writeFile(line, staging, o)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
 				return 1
@@ -219,21 +236,59 @@ func replay(file string, o options) int {
 
 var recorded = regexp.MustCompile(`^(.*) \[([^\]]+)\]\.([^./]+)$`)
 
-var field = regexp.MustCompile(`%\(([a-z_]+)\)s`)
+var field = regexp.MustCompile(`%\(([a-z_,]+)(?:\|([^)]*))?\)s`)
 
-func writeFile(line, staging, template string) (string, error) {
+var folderRuleArg = regexp.MustCompile(`^_%\(([a-z_]+)\)s:(\^\(\?P<[a-z_]+>_\).*)$`)
+
+func folderRule(arg string) (string, *regexp.Regexp, bool) {
+	m := folderRuleArg.FindStringSubmatch(arg)
+	if m == nil {
+		return "", nil, false
+	}
+	re, err := regexp.Compile(strings.ReplaceAll(m[2], `\Z`, `\z`))
+	if err != nil {
+		return "", nil, false
+	}
+	return m[1], re, true
+}
+
+func (o options) value(name string, recorded map[string]string) (string, bool) {
+	v, ok := recorded[name]
+	if !ok {
+		vs, has := o.query[name]
+		if !has {
+			return "", false
+		}
+		v = vs[0]
+	}
+	if re, ok := o.rules[name]; ok && v != "" && re.MatchString("_"+v) {
+		v = "_"
+	}
+	return v, true
+}
+
+func (o options) render(template string, recorded map[string]string) string {
+	return field.ReplaceAllStringFunc(template, func(s string) string {
+		m := field.FindStringSubmatch(s)
+		for _, name := range strings.Split(m[1], ",") {
+			if v, ok := o.value(name, recorded); ok && v != "" {
+				return strings.NewReplacer("/", "⧸", ":", "：").Replace(v)
+			}
+		}
+		if strings.Contains(s, "|") {
+			return m[2]
+		}
+		return "NA"
+	})
+}
+
+func writeFile(line, staging string, o options) (string, error) {
 	var p string
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "YTDLPARR_F ")), &p); err != nil {
 		return "", fmt.Errorf("bad file line: %w", err)
 	}
-	if m := recorded.FindStringSubmatch(filepath.Base(p)); m != nil && template != "" {
-		meta := map[string]string{"title": m[1], "id": m[2], "ext": m[3]}
-		rel := field.ReplaceAllStringFunc(template, func(s string) string {
-			if v, ok := meta[field.FindStringSubmatch(s)[1]]; ok {
-				return v
-			}
-			return "NA"
-		})
+	if m := recorded.FindStringSubmatch(filepath.Base(p)); m != nil && o.output != "" {
+		rel := o.render(o.output, map[string]string{"title": m[1], "id": m[2], "ext": m[3]})
 		p = filepath.Join(staging, filepath.FromSlash(rel))
 	}
 	rel, err := filepath.Rel(staging, p)
@@ -365,7 +420,7 @@ func slowPostprocess(o options) int {
 		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 		return 2
 	}
-	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o.output)
+	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
 		return 1
@@ -413,7 +468,7 @@ func slowMerge(o options) int {
 		fmt.Fprintln(os.Stderr, "fake yt-dlp:", err)
 		return 2
 	}
-	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o.output)
+	line, err := writeFile("YTDLPARR_F "+string(b), o.paths, o)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ERROR: fake:", err)
 		return 1
