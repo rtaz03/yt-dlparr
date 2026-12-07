@@ -38,6 +38,36 @@ func TestStaticUI(t *testing.T) {
 	assert.Equal(t, "GET, HEAD", post.Header().Get("Allow"))
 }
 
+func TestStaticUIRootAssetTypes(t *testing.T) {
+	assets := fstest.MapFS{
+		"index.html":              {Data: []byte("<!doctype html><title>yt-dlparr</title>")},
+		"third-party-notices.txt": {Data: []byte("Name: react\n")},
+		"favicon.svg":             {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
+		"favicon.ico":             {Data: []byte("\x00\x00\x01\x00\x01\x00")},
+		"apple-touch-icon.png":    {Data: []byte("\x89PNG\r\n\x1a\n")},
+		"icon-512.png":            {Data: []byte("\x89PNG\r\n\x1a\n")},
+		"og-image.png":            {Data: []byte("\x89PNG\r\n\x1a\n")},
+		"manifest.webmanifest":    {Data: []byte(`{"name": "yt-dlparr"}`)},
+	}
+	h := newHarness(t, func(d *Deps) { d.UI = assets })
+	notices := h.get("/third-party-notices.txt")
+
+	for path, want := range map[string]string{
+		"/favicon.svg":          "image/svg+xml",
+		"/favicon.ico":          "image/x-icon",
+		"/apple-touch-icon.png": "image/png",
+		"/icon-512.png":         "image/png",
+		"/og-image.png":         "image/png",
+		"/manifest.webmanifest": "application/manifest+json",
+	} {
+		w := h.get(path)
+		require.Equal(t, http.StatusOK, w.Code, path)
+		assert.Equal(t, string(assets[path[1:]].Data), w.Body.String(), path)
+		assert.Equal(t, want, w.Header().Get("Content-Type"), path)
+		assert.Equal(t, notices.Header().Get("Cache-Control"), w.Header().Get("Cache-Control"), path)
+	}
+}
+
 func TestStaticUIWithoutABuild(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.UI = fstest.MapFS{".gitkeep": {}} })
 	w := h.get("/")

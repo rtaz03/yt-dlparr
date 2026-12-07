@@ -12,6 +12,7 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 - `YTDLPARR_SOCKET_TIMEOUT` (default `20s`) and `YTDLPARR_RETRIES` (default `10`) tune yt-dlp's own retries, which now wait 1 s, doubling up to 30 s, between tries.
 - `YTDLPARR_PROXY` sends yt-dlp's traffic through a proxy; it never appears in the log, errors or `/api/info`. `YTDLPARR_LIMIT_RATE` caps each download's speed.
 - `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
+- A favicon and app icons, a web manifest so the page can be installed as an app, and link-preview tags with a preview image. Some link-preview services skip the image, because a self-hosted page can only give its path.
 
 ### Changed
 

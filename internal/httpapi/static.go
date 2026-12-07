@@ -16,6 +16,11 @@ const errNoUIBuild ytdlp.UserError = "The web UI isn't built. Run just build."
 
 var errNotSeekable = errors.New("httpapi: UI file is not seekable")
 
+var uiContentTypes = map[string]string{
+	".ico":         "image/x-icon",
+	".webmanifest": "application/manifest+json",
+}
+
 func staticUI(ui fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -57,6 +62,9 @@ func serveFile(w http.ResponseWriter, r *http.Request, ui fs.FS, name string) er
 	rs, ok := f.(io.ReadSeeker)
 	if !ok {
 		return errNotSeekable
+	}
+	if ct, ok := uiContentTypes[path.Ext(name)]; ok {
+		w.Header().Set("Content-Type", ct)
 	}
 	var mod time.Time
 	if info, err := f.Stat(); err == nil {

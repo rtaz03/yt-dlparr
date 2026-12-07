@@ -22,6 +22,7 @@
 web/node_modules/
 web/dist/
 web/e2e/
+web/scripts/
 web/test-results/
 web/playwright-report/
 **/.DS_Store
