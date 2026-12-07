@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Design | [2026-12-06-yt-dlparr-design.md](2026-12-06-yt-dlparr-design.md) |
+| Design | [2026-12-06-yt-dlparr-design.md](../2026-12-06-yt-dlparr-design.md) |
 | BASE | 78125be4e0ec6a337d9e031c8aa80a604b182aa6 |
 | Date | 2026-12-06 |
 
 ## Goal
 
-The owner asked for a smaller image that keeps the Docker best practices. Replace Debian's full `ffmpeg` (169 MB compressed, 434 MB installed, 285 packages) with our own minimal, LGPL FFmpeg build covering exactly what yt-dlp does for our [Options](2026-12-06-yt-dlparr-design.md#options), keeping pinning, checksums, non-root, the healthcheck, layering, notices and corresponding source.
+The owner asked for a smaller image that keeps the Docker best practices. Replace Debian's full `ffmpeg` (169 MB compressed, 434 MB installed, 285 packages) with our own minimal, LGPL FFmpeg build covering exactly what yt-dlp does for our [Options](../2026-12-06-yt-dlparr-design.md#options), keeping pinning, checksums, non-root, the healthcheck, layering, notices and corresponding source.
 
 ## Done when
 
