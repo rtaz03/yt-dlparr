@@ -92,6 +92,27 @@ export function jobTitle(url: string, files: readonly { name: string }[]) {
   return url.replace(/^https?:\/\//i, "");
 }
 
+/**
+ * Where a card's heading links: the job's own URL, and what it says to a
+ * screen reader after the heading ("opens on youtube.com"). Null unless the
+ * URL is http or https, since history records are local data.
+ */
+export function originalPage(
+  url: string,
+): { href: string; label: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  return {
+    href: url,
+    label: `opens on ${parsed.hostname.replace(/^www\./, "")}`,
+  };
+}
+
 export function savedLocation(folder: string | null, savedPath: string) {
   if (!folder) return savedPath;
   return `${folder.replace(/\/+$/, "")}/${savedPath}`;

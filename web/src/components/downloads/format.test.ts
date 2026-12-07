@@ -5,6 +5,7 @@ import {
   formatEta,
   jobTitle,
   optionsSummary,
+  originalPage,
   progressLine,
   progressValueText,
   savedLocation,
@@ -114,6 +115,33 @@ describe("jobTitle", () => {
     expect(jobTitle("https://vimeo.com/76979871", [])).toBe(
       "vimeo.com/76979871",
     );
+  });
+});
+
+describe("originalPage", () => {
+  it("names the host without its www.", () => {
+    expect(originalPage("https://www.youtube.com/watch?v=x7Qp2LmA9Zc")).toEqual(
+      {
+        href: "https://www.youtube.com/watch?v=x7Qp2LmA9Zc",
+        label: "opens on youtube.com",
+      },
+    );
+  });
+
+  it("keeps other subdomains", () => {
+    expect(originalPage("http://m.example.org/a")?.label).toBe(
+      "opens on m.example.org",
+    );
+  });
+
+  it.each([
+    "ftp://example.com/a.mp3",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "not a url",
+    "",
+  ])("refuses %s", (url) => {
+    expect(originalPage(url)).toBeNull();
   });
 });
 

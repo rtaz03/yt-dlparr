@@ -133,6 +133,7 @@ beforeAll(async () => {
 const today = new Date(2026, 11, 7, 12, 0);
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(today);
   server.use(getGetInfoMockHandler(info), getReadyzMockHandler("ok"));
@@ -152,6 +153,7 @@ describe("App shell", () => {
   });
 
   it("names the Downloads button with no count when nothing is active", async () => {
+    localStorage.setItem("yt-dlparr:panel-open", "false");
     render(<App />);
     await tick(0);
     expect(screen.getByRole("button", { name: "Downloads" })).toHaveAttribute(
@@ -161,6 +163,7 @@ describe("App shell", () => {
   });
 
   it("opens the Downloads panel with its level-2 heading", async () => {
+    localStorage.setItem("yt-dlparr:panel-open", "false");
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
@@ -177,9 +180,6 @@ describe("App shell", () => {
     render(<App />);
     await tick(0);
     const button = screen.getByRole("button", { name: "Downloads" });
-    await act(async () => {
-      fireEvent.click(button);
-    });
     const close = screen.getByRole("button", { name: "Close downloads" });
     close.focus();
     await act(async () => {
@@ -340,9 +340,6 @@ describe("App renders", () => {
       es?.open();
     });
     await tick(0);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^Downloads/ }));
-    });
     expect(screen.getAllByRole("article")).toHaveLength(3);
     renders.clear();
     for (let percent = 1; percent <= 10; percent++) {
@@ -418,5 +415,220 @@ describe("App title", () => {
     expect(document.title).toBe("(1) yt-dlparr");
     view.unmount();
     expect(document.title).toBe("yt-dlparr");
+  });
+});
+
+describe("Downloads panel open state", () => {
+  const panelHeading = { level: 2, name: "Downloads" } as const;
+  const openKey = "yt-dlparr:panel-open";
+
+  // A screen that can cross the 1024 px breakpoint mid-test.
+  function screenWidth(initiallyWide: boolean) {
+    let wide = initiallyWide;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        get matches() {
+          return query.includes("1024px") ? wide : true;
+        },
+        media: query,
+        addEventListener: (_: string, l: () => void) => listeners.add(l),
+        removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+      })),
+    );
+    return async (next: boolean) => {
+      wide = next;
+      await act(async () => {
+        for (const l of listeners) l();
+      });
+    };
+  }
+
+  function docked() {
+    return screen.queryByRole("complementary", { name: "Downloads" });
+  }
+
+  function sheet() {
+    return screen.queryByRole("dialog", { name: "Downloads" });
+  }
+
+  async function pasteAndPress(url: string) {
+    const input = screen.getByLabelText("Video URL");
+    input.focus();
+    fireEvent.change(input, { target: { value: url } });
+    await act(async () => {
+      fireEvent.submit(input.closest("form") as HTMLFormElement);
+    });
+    await tick(0);
+  }
+
+  async function clickDownloads() {
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Downloads/, hidden: true }),
+      );
+    });
+    await tick(0);
+  }
+
+  async function closePanel() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close downloads" }));
+    });
+    await tick(0);
+  }
+
+  beforeEach(() => {
+    server.use(
+      getListJobsMockHandler([]),
+      getCreateJobMockHandler(job({ state: "queued" })),
+    );
+  });
+
+  describe("on a wide screen", () => {
+    beforeEach(() => {
+      screenWidth(true);
+    });
+
+    it("starts open with nothing stored, and takes no focus", async () => {
+      render(<App />);
+      await tick(0);
+      expect(docked()).toBeInTheDocument();
+      expect(screen.getByRole("heading", panelHeading)).toBeInTheDocument();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("starts closed when the user closed it before", async () => {
+      localStorage.setItem(openKey, "false");
+      render(<App />);
+      await tick(0);
+      expect(docked()).not.toBeInTheDocument();
+    });
+
+    it("remembers the user's choice across reloads", async () => {
+      const first = render(<App />);
+      await tick(0);
+      await closePanel();
+      expect(localStorage.getItem(openKey)).toBe("false");
+      first.unmount();
+      const second = render(<App />);
+      await tick(0);
+      expect(docked()).not.toBeInTheDocument();
+      await clickDownloads();
+      expect(localStorage.getItem(openKey)).toBe("true");
+      second.unmount();
+      render(<App />);
+      await tick(0);
+      expect(docked()).toBeInTheDocument();
+    });
+
+    it("starts open when the stored choice isn't a boolean", async () => {
+      localStorage.setItem(openKey, '"no"');
+      render(<App />);
+      await tick(0);
+      expect(docked()).toBeInTheDocument();
+    });
+
+    it("a stored closed choice on a wide screen survives the first submit", async () => {
+      localStorage.setItem(openKey, "false");
+      render(<App />);
+      await tick(0);
+      await pasteAndPress(faker.internet.url());
+      expect(docked()).not.toBeInTheDocument();
+      expect(localStorage.getItem(openKey)).toBe("false");
+    });
+
+    it("keeps an open panel open on submit, with focus in the URL field", async () => {
+      render(<App />);
+      await tick(0);
+      await pasteAndPress(faker.internet.url());
+      expect(docked()).toBeInTheDocument();
+      expect(screen.getByLabelText("Video URL")).toHaveFocus();
+    });
+  });
+
+  describe("on a narrow screen", () => {
+    beforeEach(() => {
+      screenWidth(false);
+    });
+
+    it("starts closed, whatever the wide-screen choice", async () => {
+      localStorage.setItem(openKey, "true");
+      render(<App />);
+      await tick(0);
+      expect(sheet()).not.toBeInTheDocument();
+    });
+
+    it("on a narrow screen, the first submit opens the Sheet once", async () => {
+      render(<App />);
+      await tick(0);
+      await pasteAndPress(faker.internet.url());
+      expect(sheet()).toBeInTheDocument();
+      expect(localStorage.getItem(openKey)).toBeNull();
+
+      await closePanel();
+      expect(sheet()).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Video URL")).toHaveFocus();
+
+      await pasteAndPress(faker.internet.url());
+      expect(sheet()).not.toBeInTheDocument();
+    });
+
+    it("returns focus to the URL field when the Sheet opened by a click submit closes", async () => {
+      render(<App />);
+      await tick(0);
+      await submit(faker.internet.url());
+      await tick(0);
+      expect(sheet()).toBeInTheDocument();
+
+      await closePanel();
+
+      expect(sheet()).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Video URL")).toHaveFocus();
+    });
+
+    it.each([400, 429, 507, 503])(
+      "doesn't open it when the server answers %i",
+      async (status) => {
+        server.use(
+          http.post("*/api/jobs", () =>
+            problem(status, { detail: faker.lorem.sentence() }),
+          ),
+        );
+        render(<App />);
+        await tick(0);
+
+        await pasteAndPress(faker.internet.url());
+
+        expect(sheet()).not.toBeInTheDocument();
+      },
+    );
+  });
+
+  describe("crossing the breakpoint", () => {
+    it("closes the Sheet going narrow and applies the stored choice going wide", async () => {
+      const setWide = screenWidth(false);
+      render(<App />);
+      await tick(0);
+      await clickDownloads();
+      expect(sheet()).toBeInTheDocument();
+
+      await setWide(true);
+      expect(sheet()).not.toBeInTheDocument();
+      expect(docked()).toBeInTheDocument();
+
+      await closePanel();
+      await setWide(false);
+      expect(sheet()).not.toBeInTheDocument();
+      await clickDownloads();
+      expect(sheet()).toBeInTheDocument();
+
+      await setWide(true);
+      expect(docked()).not.toBeInTheDocument();
+
+      await setWide(false);
+      expect(sheet()).not.toBeInTheDocument();
+    });
   });
 });
