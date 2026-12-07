@@ -179,7 +179,7 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string) outco
 	p, err := files.Contained(home, staged)
 	if err != nil {
 		m.log.ErrorContext(m.ctx, "reported file outside its folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-		m.removeStray(id, dir, staged)
+		m.removeStray(id, dir, staged, strings.Count(m.template(rec.Kind), "/"), rec.Options.FileExts())
 		return failed(ErrorCodeYtdlp, errOutsideStage)
 	}
 	rel, err := filepath.Rel(realDir, p)
@@ -381,9 +381,9 @@ func (m *Manager) requeue(id string) {
 	m.putLocked(e)
 }
 
-func (m *Manager) removeStray(id, dir, staged string) {
+func (m *Manager) removeStray(id, dir, staged string, maxFolders int, exts []string) {
 	if _, err := files.Contained(dir, staged); err != nil {
-		if err := m.d.Stager.RemoveStray(staged); err != nil {
+		if err := m.d.Stager.RemoveStray(staged, maxFolders, exts); err != nil {
 			m.log.ErrorContext(m.ctx, "remove stray file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
 		} else {
 			m.log.WarnContext(m.ctx, "stray file removed", slog.String(logattr.JobID, id))

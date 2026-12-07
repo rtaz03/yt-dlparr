@@ -149,6 +149,15 @@ func (o Options) validateRules(env Env, errs FieldErrors) {
 	}
 }
 
+var bestAudioExts = []string{".m4a", ".opus", ".ogg", ".mp3", ".flac", ".wav"}
+
+func (o Options) FileExts() []string {
+	if c := o.container(); c != "best" {
+		return []string{"." + c}
+	}
+	return slices.Clone(bestAudioExts)
+}
+
 func (o Options) thumbnailSupported() bool {
 	c := o.container()
 	return c != "wav" && c != "webm"

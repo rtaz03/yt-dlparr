@@ -116,6 +116,8 @@ type fakeStager struct {
 	mu      sync.Mutex
 	removed []string
 	strays  []string
+
+	strayLimits []string
 }
 
 func (s *fakeStager) Create(id string) (string, error) {
@@ -133,9 +135,10 @@ func (s *fakeStager) Remove(id string) error {
 	return os.RemoveAll(filepath.Join(s.root, id))
 }
 
-func (s *fakeStager) RemoveStray(path string) error {
+func (s *fakeStager) RemoveStray(path string, maxFolders int, exts []string) error {
 	s.mu.Lock()
 	s.strays = append(s.strays, path)
+	s.strayLimits = append(s.strayLimits, fmt.Sprintf("%d %v", maxFolders, exts))
 	s.mu.Unlock()
 	return os.Remove(path)
 }
@@ -510,6 +513,9 @@ func TestFileOutsideTheJobFolderFailsAndIsRemovedThroughTheStager(t *testing.T) 
 	assert.Equal(t, errOutsideText, j.Error)
 	stray := filepath.Join(h.stagingDir, stagedName)
 	assert.Equal(t, []string{stray}, h.stager.strayPaths())
+	h.stager.mu.Lock()
+	assert.Equal(t, []string{"0 [.mp3]"}, h.stager.strayLimits, "the audio template has no folders")
+	h.stager.mu.Unlock()
 	assert.NoFileExists(t, stray)
 	assert.Zero(t, h.pub.calls.Load())
 }

@@ -132,6 +132,12 @@ func TestOptionsKind(t *testing.T) {
 	assert.Equal(t, KindVideo, (Options{}).Kind())
 }
 
+func TestOptionsFileExts(t *testing.T) {
+	assert.Equal(t, []string{".mp4"}, (Options{VideoContainer: "mp4", AudioFormat: "flac"}).FileExts())
+	assert.Equal(t, []string{".flac"}, (Options{AudioOnly: true, VideoContainer: "mp4", AudioFormat: "flac"}).FileExts())
+	assert.Equal(t, []string{".m4a", ".opus", ".ogg", ".mp3", ".flac", ".wav"}, (Options{AudioOnly: true, AudioFormat: "best"}).FileExts(), "best keeps the source codec")
+}
+
 func TestOptionsValidate(t *testing.T) {
 	const quality = "Only applies to mp3 and m4a."
 	both := Env{AudioDir: true, VideoDir: true}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rtaz03/yt-dlparr/internal/pathsafe"
@@ -62,9 +63,13 @@ func mkdirAll0755(dir string) error {
 	return os.Chmod(dir, 0o755) //nolint:gosec // folders are 0755 by design
 }
 
-var errStrayInJob = errors.New("path is in a job's staging folder")
+var (
+	errStrayInJob   = errors.New("path is in a job's staging folder")
+	errStrayTooDeep = errors.New("path is deeper than the template's folders")
+	errStrayExt     = errors.New("path has another extension than the job's file")
+)
 
-func (s Staging) RemoveStray(path string) error {
+func (s Staging) RemoveStray(path string, maxFolders int, exts []string) error {
 	rootAbs, err := filepath.Abs(s.Root)
 	if err != nil {
 		return err
@@ -73,8 +78,15 @@ func (s Staging) RemoveStray(path string) error {
 	if err != nil {
 		return err
 	}
-	if first, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); jobIDName(first) {
+	slashed := filepath.ToSlash(rel)
+	if first, _, _ := strings.Cut(slashed, "/"); jobIDName(first) {
 		return fmt.Errorf("%w: %s", errStrayInJob, path)
+	}
+	if strings.Count(slashed, "/") > maxFolders {
+		return fmt.Errorf("%w: %s", errStrayTooDeep, path)
+	}
+	if !slices.ContainsFunc(exts, func(ext string) bool { return strings.EqualFold(filepath.Ext(rel), ext) }) {
+		return fmt.Errorf("%w: %s", errStrayExt, path)
 	}
 	root, err := os.OpenRoot(rootAbs)
 	if err != nil {
