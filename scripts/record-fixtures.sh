@@ -47,6 +47,7 @@ rf_rewrite() {
 
 rf_redact_meta() {
   perl -pe 's/^(\d+\t\d+\tYTDLPARR_M .*?"uploader": )"(?:[^"\\]|\\.)*"/$1"Test Uploader"/;
+    s/^(\d+\t\d+\tYTDLPARR_M .*?"description": )"(?:[^"\\]|\\.)*"/$1"Test description."/;
     s/^(\d+\t\d+\t\[MetadataParser\] Parsed meta_album from \x27[^\x27]*\x27: ).*$/$1\x27Test Uploader\x27/'
 }
 
@@ -172,7 +173,7 @@ rf_argv() {
     '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j,"vcodec":%(info.vcodec|null)j,"acodec":%(info.acodec|null)j}'
     '--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}'
     '--print=after_move:YTDLPARR_F %(filepath)j'
-    '--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j'
+    '--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count,id,upload_date,description})j'
   )
   case "$1" in
     audio) RF_ARGV+=(-x --audio-format=mp3) ;;

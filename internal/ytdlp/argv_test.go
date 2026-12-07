@@ -14,7 +14,7 @@ const (
 	progressTemplate    = `--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j,"vcodec":%(info.vcodec|null)j,"acodec":%(info.acodec|null)j}`
 	postprocessTemplate = `--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}`
 	printFile           = `--print=after_move:YTDLPARR_F %(filepath)j`
-	printMeta           = `--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j`
+	printMeta           = `--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count,id,upload_date,description})j`
 	testURL             = "https://www.youtube.com/watch?v=almHxrDJeuE"
 	parseDate           = "--parse-metadata=%(upload_date>%Y-%m-%d|)s:%(meta_date)s"
 	parseAlbum          = "--parse-metadata=%(album,channel,uploader|)s:%(meta_album)s"
@@ -409,6 +409,7 @@ var forbiddenFlags = []string{
 	"--exec", "--batch-file", "--load-info-json", "--netrc-cmd", "--cookies-from-browser",
 	"--config-locations", "--ppa", "--postprocessor-args", "--downloader-args", "--use-postprocessor",
 	"-a", "--write-subs", "--proxy", "--enable-file-urls", "--no-check-certificates", "--legacy-server-connect",
+	"--write-info-json", "--write-description", "--write-thumbnail", "--write-all-thumbnails", "-j", "-J", "--dump-json",
 }
 
 func assertNoForbidden(t *testing.T, argv []string) {
@@ -420,6 +421,7 @@ func assertNoForbidden(t *testing.T, argv []string) {
 	for _, a := range argv[:end] {
 		name, _, _ := strings.Cut(a, "=")
 		assert.NotContains(t, forbiddenFlags, name)
+		assert.False(t, strings.HasPrefix(name, "--write-"), "%s writes a sidecar file", name)
 	}
 }
 

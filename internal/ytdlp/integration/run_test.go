@@ -24,6 +24,8 @@ import (
 const (
 	maxLineBytes = 64 << 10
 	killGrace    = time.Second
+
+	fixtureUploadDate = "2021-08-31"
 )
 
 var fakeDir string
@@ -41,7 +43,7 @@ func fakeBin() string { return filepath.Join(fakeDir, "yt-dlp") }
 type recorded struct {
 	progress, postprocess []ytdlp.Event
 	files                 []string
-	meta                  []ytdlp.Meta
+	meta                  []ytdlp.MetaEvent
 	retries               []ytdlp.RetryEvent
 	outputs               int
 }
@@ -64,7 +66,7 @@ func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string
 			rec.postprocess = append(rec.postprocess, e)
 		case ytdlp.FileEvent:
 			rec.files = append(rec.files, e.Path)
-		case ytdlp.Meta:
+		case ytdlp.MetaEvent:
 			rec.meta = append(rec.meta, e)
 		case ytdlp.RetryEvent:
 			rec.retries = append(rec.retries, e)
@@ -90,8 +92,9 @@ func TestRunAudio(t *testing.T) {
 	require.NotEmpty(t, rec.postprocess)
 	require.Equal(t, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "MetadataParser"}, rec.postprocess[0], "--parse-metadata runs before the download")
 	require.Contains(t, rec.postprocess, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
-	require.Equal(t, []ytdlp.Meta{{
-		Title: "Short Test Video 7 At 15 Seconds", Uploader: "Test Uploader", DurationSeconds: new(15), Site: "YouTube",
+	require.Equal(t, []ytdlp.MetaEvent{{
+		Meta:    ytdlp.Meta{Title: "Short Test Video 7 At 15 Seconds", Uploader: "Test Uploader", DurationSeconds: new(15), Site: "YouTube"},
+		Details: ytdlp.Details{ID: "almHxrDJeuE", ExtractorKey: "Youtube", UploadDate: fixtureUploadDate, Description: "Test description."},
 	}}, rec.meta)
 	require.False(t, res.LiveSkipped)
 	require.Empty(t, res.ErrorText)
@@ -465,6 +468,24 @@ func TestRunLongLine(t *testing.T) {
 	require.True(t, res.Succeeded(), "%+v", res)
 	require.Equal(t, []string{"/s/a.mp3"}, files)
 	require.LessOrEqual(t, len(res.ErrorText), maxLineBytes)
+}
+
+func TestRunLongMetaLine(t *testing.T) {
+	sh := "/bin/sh"
+	if _, err := os.Stat(sh); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	script := `printf 'YTDLPARR_M {"title": "T", "description": "'; i=0; while [ $i -lt 2000 ]; do printf '\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9'; i=$((i+1)); done; echo '"}'; echo 'YTDLPARR_F "/s/a.mp4"'`
+	var meta []ytdlp.MetaEvent
+	res := ytdlp.Runner{Binary: sh, KillGrace: killGrace}.Run(t.Context(), []string{"-c", script}, func(e ytdlp.Event) {
+		if m, ok := e.(ytdlp.MetaEvent); ok {
+			meta = append(meta, m)
+		}
+	})
+	require.True(t, res.Succeeded(), "%+v", res)
+	require.Len(t, meta, 1, "a 120 KB metadata line still parses")
+	assert.Equal(t, "T", meta[0].Meta.Title)
+	assert.Equal(t, strings.Repeat("é", 20000), meta[0].Details.Description)
 }
 
 func TestRunRingBuffer(t *testing.T) {

@@ -17,9 +17,9 @@ func testMeta() ytdlp.Meta {
 
 func TestMetaIsPublishedAndStoredOncePerJob(t *testing.T) {
 	h := newHarness(t, runnerFunc(func(ctx context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
-		on(ytdlp.Meta{})
-		on(testMeta())
-		on(ytdlp.Meta{Title: "Second item"})
+		on(ytdlp.MetaEvent{Meta: ytdlp.Meta{}})
+		on(ytdlp.MetaEvent{Meta: testMeta()})
+		on(ytdlp.MetaEvent{Meta: ytdlp.Meta{Title: "Second item"}})
 		return succeed()(ctx, argv, on)
 	}))
 	events := h.subscribe(t)
@@ -51,8 +51,8 @@ func TestMetaIsPublishedAndStoredOncePerJob(t *testing.T) {
 
 func TestMetaEventCountsOnce(t *testing.T) {
 	h := newHarness(t, runnerFunc(func(ctx context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
-		on(testMeta())
-		on(ytdlp.Meta{Title: "Second item"})
+		on(ytdlp.MetaEvent{Meta: testMeta()})
+		on(ytdlp.MetaEvent{Meta: ytdlp.Meta{Title: "Second item"}})
 		return succeed()(ctx, argv, on)
 	}))
 	id := h.create(t, audioOptions()).ID
@@ -70,7 +70,7 @@ func TestJobWithoutMetaKeepsItNil(t *testing.T) {
 
 func TestMetaIsCopiedOut(t *testing.T) {
 	h := newHarness(t, runnerFunc(func(ctx context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
-		on(testMeta())
+		on(ytdlp.MetaEvent{Meta: testMeta()})
 		return succeed()(ctx, argv, on)
 	}))
 	id := h.create(t, audioOptions()).ID

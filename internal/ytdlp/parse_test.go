@@ -107,6 +107,7 @@ func FuzzParseLine(f *testing.F) {
 		`YTDLPARR_F null`,
 		`YTDLPARR_M {"title": "a\u202eb", "uploader": "c", "duration": 12.5, "extractor_key": "Youtube", "playlist_title": "d", "playlist_count": 3}`,
 		`YTDLPARR_M {"duration": 1e300, "playlist_count": -1}`,
+		`YTDLPARR_M {"id": "x", "upload_date": "20240229", "description": "a\r\n\u202eb"}`,
 		`[download] 50.0% of 4.00MiB`,
 		`ERROR: [youtube] x: This video is unavailable`,
 		"",
@@ -134,12 +135,16 @@ func FuzzParseLine(f *testing.F) {
 					require.GreaterOrEqual(t, *n, -math.MaxInt32)
 				}
 			}
-		case Meta:
-			for _, f := range []string{ev.Title, ev.Uploader, ev.Site, ev.PlaylistTitle} {
+		case MetaEvent:
+			for _, f := range []string{ev.Meta.Title, ev.Meta.Uploader, ev.Meta.Site, ev.Meta.PlaylistTitle, ev.Details.ID, ev.Details.ExtractorKey, ev.Details.UploadDate} {
 				require.True(t, utf8.ValidString(f))
 				require.LessOrEqual(t, utf8.RuneCountInString(f), maxTitleRunes)
 				require.False(t, strings.ContainsFunc(f, func(r rune) bool { return unicode.IsControl(r) || isBidiControl(r) }))
 			}
+			d := ev.Details.Description
+			require.True(t, utf8.ValidString(d))
+			require.LessOrEqual(t, utf8.RuneCountInString(d), maxDescriptionRunes)
+			require.False(t, strings.ContainsFunc(d, func(r rune) bool { return r != '\n' && unicode.IsControl(r) || isBidiControl(r) }))
 		case PostprocessEvent, nil:
 		}
 	})

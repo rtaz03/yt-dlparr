@@ -243,9 +243,9 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 	case ytdlp.RetryEvent:
 		m.log.DebugContext(m.ctx, "job retry", m.jobAttrs(e, slog.Int(logattr.Attempt, ev.Attempt), slog.Int(logattr.MaxAttempts, ev.Max))...)
 		m.showProgressLocked(e, e.tracker.Retry(ev))
-	case ytdlp.Meta:
-		if e.rec.Meta.IsZero() && !ev.IsZero() {
-			e.rec.Meta = ev.Clone()
+	case ytdlp.MetaEvent:
+		if e.rec.Meta.IsZero() && !ev.Meta.IsZero() {
+			e.rec.Meta = ev.Meta.Clone()
 			m.putLocked(e)
 		}
 	case ytdlp.PostprocessEvent:

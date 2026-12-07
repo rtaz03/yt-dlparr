@@ -2,6 +2,7 @@ package ytdlp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -168,7 +169,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			}
 			ev, tagged := ParseLine(line)
 			if !tagged {
-				ev = r.untagged(ctx, pgid, hide(strings.TrimSuffix(line, "\r")), forLog, ring, &res)
+				ev = r.untagged(ctx, pgid, hide(capLine(strings.TrimSuffix(line, "\r"))), forLog, ring, &res)
 			}
 			if fe, ok := ev.(FileEvent); ok {
 				res.Files = append(res.Files, fe.Path)
@@ -312,7 +313,15 @@ func readLines(f *os.File, out chan<- string) {
 	var buf []byte
 	for {
 		chunk, err := br.ReadSlice('\n')
-		if room := maxLineBytes - len(buf); room > 0 {
+		start := buf
+		if len(start) == 0 {
+			start = chunk
+		}
+		limit := maxLineBytes
+		if bytes.HasPrefix(start, []byte(prefixMeta)) {
+			limit = maxMetaLineBytes
+		}
+		if room := limit - len(buf); room > 0 {
 			buf = append(buf, chunk[:min(len(chunk), room)]...)
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
@@ -398,4 +407,15 @@ func capBytes(s string, n int) string {
 		cut--
 	}
 	return strings.TrimSpace(s[:cut]) + ellipsis
+}
+
+func capLine(s string) string {
+	if len(s) <= maxLineBytes {
+		return s
+	}
+	cut := maxLineBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }

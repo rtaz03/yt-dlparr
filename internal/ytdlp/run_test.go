@@ -90,3 +90,12 @@ func TestRedactorHidesEveryFormOfThePassword(t *testing.T) {
 	assert.Equal(t, "plain", redactor("")("plain"))
 	assert.Equal(t, "via <redacted>", redactor("http://proxy.lan:3128")("via http://proxy.lan:3128"))
 }
+
+func TestUntaggedLinesAreCutToTheLineCap(t *testing.T) {
+	long := "YTDLPARR_M " + strings.Repeat("é", maxLineBytes)
+	got := capLine(long)
+	assert.LessOrEqual(t, len(got), maxLineBytes)
+	assert.True(t, utf8.ValidString(got))
+	assert.True(t, strings.HasPrefix(long, got))
+	assert.Equal(t, "short", capLine("short"))
+}

@@ -3,7 +3,9 @@ package ytdlp
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -13,6 +15,12 @@ const (
 	maxTitleRunes = 300
 	maxOtherRunes = 120
 	maxDuration   = 100 * 365 * 24 * 3600
+
+	maxDescriptionRunes = 20000
+	maxMetaLineBytes    = 1 << 20
+
+	uploadDateLayout = "20060102"
+	premieredLayout  = "2006-01-02"
 )
 
 type Meta struct {
@@ -24,7 +32,19 @@ type Meta struct {
 	PlaylistCount   *int   `json:"playlistCount,omitempty"`
 }
 
-func (Meta) isEvent() {}
+type Details struct {
+	ID           string
+	ExtractorKey string
+	UploadDate   string
+	Description  string
+}
+
+type MetaEvent struct {
+	Meta    Meta
+	Details Details
+}
+
+func (MetaEvent) isEvent() {}
 
 func (m Meta) IsZero() bool {
 	return m == Meta{}
@@ -71,14 +91,37 @@ func parseMeta(payload string) (Event, bool) {
 	if !known {
 		site = key
 	}
-	return Meta{
+	return MetaEvent{Meta: Meta{
 		Title:           clean(jsonString(raw["title"]), maxTitleRunes),
 		Uploader:        clean(jsonString(raw["uploader"]), maxOtherRunes),
 		DurationSeconds: jsonCount(raw["duration"], maxDuration),
 		Site:            clean(site, maxOtherRunes),
 		PlaylistTitle:   clean(jsonString(raw["playlist_title"]), maxOtherRunes),
 		PlaylistCount:   jsonWhole(raw["playlist_count"]),
-	}, true
+	}, Details: Details{
+		ID:           clean(jsonString(raw["id"]), maxOtherRunes),
+		ExtractorKey: clean(key, maxOtherRunes),
+		UploadDate:   uploadDate(jsonString(raw["upload_date"])),
+		Description:  cleanText(jsonString(raw["description"]), maxDescriptionRunes),
+	}}, true
+}
+
+func uploadDate(s string) string {
+	if len(s) != len(uploadDateLayout) {
+		return ""
+	}
+	t, err := time.Parse(uploadDateLayout, s)
+	if err != nil {
+		return ""
+	}
+	return t.Format(premieredLayout)
+}
+
+func cleanText(s string, maxRunes int) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.ReplaceAll(s, "\t", " ")
+	return clean(s, maxRunes, '\n')
 }
 
 func jsonString(r json.RawMessage) string {
@@ -113,10 +156,10 @@ func jsonWhole(r json.RawMessage) *int {
 	return new(int(f))
 }
 
-func clean(s string, maxRunes int) string {
+func clean(s string, maxRunes int, keep ...rune) string {
 	s = strings.ToValidUTF8(s, "�")
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || isBidiControl(r) {
+		if (unicode.IsControl(r) && !slices.Contains(keep, r)) || isBidiControl(r) {
 			return -1
 		}
 		return r
