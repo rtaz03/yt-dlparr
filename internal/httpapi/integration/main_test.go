@@ -107,13 +107,14 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
 
 	srv := httptest.NewUnstartedServer(httpapi.New(httpapi.Deps{
-		Jobs:      m,
-		Info:      httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
-		FileRoots: []string{staging, e.videoDir, e.audioDir},
-		DataDir:   e.dataDir,
-		Ready:     httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
-		Logger:    logger,
-		Now:       o.now,
+		Jobs:         m,
+		AllowedHosts: []string{"127.0.0.1"},
+		Info:         httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
+		FileRoots:    []string{staging, e.videoDir, e.audioDir},
+		DataDir:      e.dataDir,
+		Ready:        httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
+		Logger:       logger,
+		Now:          o.now,
 	}))
 	srv.Config.ReadTimeout = o.readTimeout
 	srv.Start()

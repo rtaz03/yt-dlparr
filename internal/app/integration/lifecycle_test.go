@@ -60,18 +60,21 @@ func start(t *testing.T, f folders, settings map[string]string) *instance {
 		"YTDLPARR_AUDIO_DIR":      f.audio,
 		"YTDLPARR_VIDEO_DIR":      f.video,
 		"YTDLPARR_MIN_FREE_SPACE": "0",
+		"YTDLPARR_ALLOWED_HOSTS":  "127.0.0.1",
 	}
 	maps.Copy(envs, settings)
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	ctx, stop := context.WithCancel(t.Context())
 	in := &instance{url: "http://" + ln.Addr().String(), logs: &testutil.SyncBuffer{}, stop: stop, done: make(chan struct{})}
+	var level slog.LevelVar
 	go func() {
 		defer close(in.done)
 		in.code = app.Run(ctx, app.Env{
 			Getenv:   func(k string) string { return envs[k] },
 			Stdout:   io.Discard,
-			Log:      slog.New(slog.NewTextHandler(in.logs, nil)),
+			Log:      slog.New(slog.NewTextHandler(in.logs, &slog.HandlerOptions{Level: &level})),
+			LogLevel: &level,
 			LookPath: func(name string) (string, error) { return filepath.Join(fakeDir, name), nil },
 			ToolVersion: func(context.Context, string, ...string) (string, error) {
 				return "1.0", nil
@@ -189,6 +192,23 @@ func storedJobs(t *testing.T, f folders) map[string]job {
 	}
 	require.NoError(t, sc.Err())
 	return out
+}
+
+func TestDebugLevelLogsYtDlpOutput(t *testing.T) {
+	in := start(t, newFolders(t), map[string]string{"YTDLPARR_LOG_LEVEL": "debug"})
+	j := in.create(t, "https://fixtures.invalid/failure", true)
+	in.waitState(t, j.ID, "failed")
+	assert.Contains(t, in.logs.String(), `level=DEBUG msg="yt-dlp output"`)
+	assert.Contains(t, in.logs.String(), "This video is unavailable")
+	in.shutdown(t)
+}
+
+func TestInfoLevelLeavesOutYtDlpOutput(t *testing.T) {
+	in := start(t, newFolders(t), nil)
+	j := in.create(t, "https://fixtures.invalid/failure", true)
+	in.waitState(t, j.ID, "failed")
+	assert.NotContains(t, in.logs.String(), "yt-dlp output")
+	in.shutdown(t)
 }
 
 func TestRestartRecoversAQueuedJob(t *testing.T) {

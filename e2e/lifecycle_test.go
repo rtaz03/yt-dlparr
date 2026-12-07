@@ -39,6 +39,18 @@ func TestReady(t *testing.T) {
 	assert.Equal(t, 0, exit)
 }
 
+const startupFailLimit = 5 * time.Second
+
+func TestStartupNeedsAllowedHosts(t *testing.T) {
+	env := baseEnv(t)
+	delete(env, "YTDLPARR_ALLOWED_HOSTS")
+	p := start(t, env)
+	exit, ok := p.waitExit(startupFailLimit)
+	require.True(t, ok, "still running %s without YTDLPARR_ALLOWED_HOSTS", startupFailLimit)
+	assert.Equal(t, 2, exit)
+	assert.Contains(t, p.stderr.String(), "Set YTDLPARR_ALLOWED_HOSTS")
+}
+
 func TestSIGTERMTurnsReadyzOffAndExitsInTime(t *testing.T) {
 	p := start(t, baseEnv(t))
 	p.waitReady()

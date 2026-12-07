@@ -1,9 +1,11 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -177,6 +179,38 @@ func TestRunDropsCookieWarnings(t *testing.T) {
 	assert.NotContains(t, res.ErrorText, sentinel)
 	assert.NotContains(t, res.ErrorText, "skipping cookie file entry")
 	assert.Equal(t, "fake: giving up after the cookie warnings", res.ErrorText)
+}
+
+func runLogged(t *testing.T, scenario string, level slog.Level, extra ...string) string {
+	t.Helper()
+	var logs bytes.Buffer
+	r := ytdlp.Runner{Binary: fakeBin(), Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level}))}
+	argv := append([]string{"--paths=" + t.TempDir(), "--output=%(title)s [%(id)s].%(ext)s"}, extra...)
+	argv = append(argv, "--", "https://fixtures.invalid/"+scenario)
+	r.Run(t.Context(), argv, nil)
+	return logs.String()
+}
+
+func TestRunLogsOutputAtDebug(t *testing.T) {
+	logs := runLogged(t, "failure", slog.LevelDebug)
+	assert.Contains(t, logs, "level=DEBUG")
+	assert.Contains(t, logs, `line="ERROR: [youtube] yTdLpArR000: This video is unavailable"`)
+	assert.NotContains(t, logs, "YTDLPARR_P ", "tagged lines are parsed, not logged")
+
+	logs = runLogged(t, "failure", slog.LevelInfo)
+	assert.Empty(t, logs)
+}
+
+func TestRunNeverLogsCookieWarnings(t *testing.T) {
+	const sentinel = "SENTINEL-cookie-value-4f1a"
+	jar := filepath.Join(t.TempDir(), "JOB.txt")
+	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + sentinel + "\n"
+	require.NoError(t, os.WriteFile(jar, []byte(text), 0o600))
+
+	logs := runLogged(t, "cookies-warning", slog.LevelDebug, "--cookies="+jar)
+	assert.Contains(t, logs, "fake: giving up after the cookie warnings")
+	assert.NotContains(t, logs, sentinel)
+	assert.NotContains(t, logs, "skipping cookie file entry")
 }
 
 func TestRunFailure(t *testing.T) {

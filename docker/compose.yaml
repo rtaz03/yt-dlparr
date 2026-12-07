@@ -1,13 +1,16 @@
 # yt-dlparr with a read-only root filesystem.
-# Create the folders first and make them writable by 1000:1000, the user the
-# container runs as, or Docker creates them owned by root:
+# Create the folders first and make them writable by the user the container
+# runs as (1000:1000 unless you set PUID and PGID), or Docker creates them owned by root:
 #   mkdir -p data media/video media/audio && sudo chown -R 1000:1000 data media
 # Point the media folders at your library, for example /srv/media/video.
 # YTDLPARR_IMAGE overrides the image, for example yt-dlparr:local.
 services:
   yt-dlparr:
     image: ${YTDLPARR_IMAGE:-ghcr.io/rtaz03/yt-dlparr:latest}
-    user: "1000:1000"
+    # Compose fills in PUID and PGID from your shell or a .env file beside this
+    # compose.yaml (PUID=1026, PGID=100), not from environment: below. The image
+    # never reads them and never starts as root, so this line picks the user.
+    user: "${PUID:-1000}:${PGID:-1000}"
     # Docker's published ports bypass ufw and firewalld rules on the host.
     ports:
       - "8080:8080"
@@ -16,9 +19,11 @@ services:
     environment:
       YTDLPARR_VIDEO_DIR: /media/video
       YTDLPARR_AUDIO_DIR: /media/audio
-      # The Host values the server answers; set it when the port is reachable
-      # from other machines, to block DNS rebinding.
-      # YTDLPARR_ALLOWED_HOSTS: yt-dlparr.lan:8080
+      # Required. The host names you open yt-dlparr with, comma-separated:
+      # replace nas.example.lan with your server's name or IP address. Any other
+      # Host is refused, which blocks DNS rebinding. "*" accepts every host and
+      # turns that protection off.
+      YTDLPARR_ALLOWED_HOSTS: localhost,nas.example.lan
     volumes:
       # Required with read_only: the image declares no VOLUME, and the job
       # store, staging folders and yt-dlp and Deno caches live here.

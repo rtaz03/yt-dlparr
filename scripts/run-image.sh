@@ -28,4 +28,5 @@ exec docker run --rm ${tty[@]+"${tty[@]}"} \
   --volume "$dir/audio:/media/audio" \
   --env YTDLPARR_VIDEO_DIR=/media/video \
   --env YTDLPARR_AUDIO_DIR=/media/audio \
+  --env YTDLPARR_ALLOWED_HOSTS=localhost,127.0.0.1 \
   "$image"

@@ -96,6 +96,7 @@ func baseEnv(t *testing.T) map[string]string {
 		"YTDLPARR_DATA_DIR":       filepath.Join(base, "data"),
 		"YTDLPARR_AUDIO_DIR":      filepath.Join(base, "audio"),
 		"YTDLPARR_MIN_FREE_SPACE": "0",
+		"YTDLPARR_ALLOWED_HOSTS":  "127.0.0.1",
 	}
 	for _, k := range []string{"HOME", "TMPDIR", "YTDLPARR_DATA_DIR", "YTDLPARR_AUDIO_DIR"} {
 		require.NoError(t, os.MkdirAll(env[k], 0o750))

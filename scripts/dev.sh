@@ -42,7 +42,9 @@ fi
 
 go build -o "$tmp/yt-dlparr" ./cmd/yt-dlparr
 
-YTDLPARR_DATA_DIR="$tmp/data" \
+# Vite's proxy keeps the browser's Host, localhost:5173.
+YTDLPARR_ALLOWED_HOSTS=localhost,127.0.0.1 \
+  YTDLPARR_DATA_DIR="$tmp/data" \
   YTDLPARR_VIDEO_DIR="$tmp/video" \
   YTDLPARR_AUDIO_DIR="$tmp/audio" \
   "$tmp/yt-dlparr" &

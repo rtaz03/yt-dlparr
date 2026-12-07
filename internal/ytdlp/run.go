@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -22,6 +23,9 @@ const (
 	maxLineBytes   = 64 * 1024
 
 	cookieWarningPrefix = "WARNING: skipping cookie file entry"
+
+	logKeyPID  = "pid"
+	logKeyLine = "line"
 )
 
 var (
@@ -33,6 +37,7 @@ type Runner struct {
 	Binary    string
 	Env       []string
 	KillGrace time.Duration
+	Log       *slog.Logger
 }
 
 type Result struct {
@@ -139,7 +144,9 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 			ev, tagged := ParseLine(line)
 			if !tagged {
 				if !strings.HasPrefix(line, cookieWarningPrefix) {
-					ring.push(strings.TrimSuffix(line, "\r"))
+					line = strings.TrimSuffix(line, "\r")
+					ring.push(line)
+					r.logLine(ctx, pgid, line)
 				}
 				continue
 			}
@@ -176,6 +183,12 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 		res.Err = ErrNoFile
 	}
 	return res
+}
+
+func (r Runner) logLine(ctx context.Context, pid int, line string) {
+	if r.Log != nil {
+		r.Log.DebugContext(ctx, "yt-dlp output", slog.Int(logKeyPID, pid), slog.String(logKeyLine, line))
+	}
 }
 
 func readLines(f *os.File, out chan<- string) {

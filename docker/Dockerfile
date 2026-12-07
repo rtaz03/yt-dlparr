@@ -301,6 +301,8 @@ ARG COMMIT
 LABEL org.opencontainers.image.title="yt-dlparr" \
       org.opencontainers.image.description="A self-hosted web UI around yt-dlp." \
       org.opencontainers.image.source="https://github.com/rtaz03/yt-dlparr" \
+      org.opencontainers.image.url="https://github.com/rtaz03/yt-dlparr" \
+      org.opencontainers.image.documentation="https://github.com/rtaz03/yt-dlparr/tree/main/docs" \
       org.opencontainers.image.licenses="0BSD" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}"

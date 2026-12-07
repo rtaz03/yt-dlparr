@@ -216,6 +216,7 @@ func newHarness(t *testing.T, mutate ...func(*Deps)) *harness {
 			"index.html":    {Data: []byte("<!doctype html><title>yt-dlparr</title>")},
 			"assets/app.js": {Data: []byte("console.log(1)")},
 		},
+		AllowedHosts: []string{"*"},
 		Ready: ReadyChecks{
 			{Name: "startup", Check: func(context.Context) error { return nil }},
 		},

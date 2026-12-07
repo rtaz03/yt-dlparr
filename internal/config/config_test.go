@@ -1,7 +1,10 @@
 package config
 
 import (
+	"errors"
 	"flag"
+	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -14,11 +17,19 @@ func envMap(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
+func anyHost(m map[string]string) func(string) string {
+	env := map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*"}
+	maps.Copy(env, m)
+	return envMap(env)
+}
+
 func TestLoadDefaults(t *testing.T) {
-	c, err := Load(nil, envMap(nil))
+	c, err := Load(nil, anyHost(nil))
 	require.NoError(t, err)
 	want := Config{
 		Port:              8080,
+		AllowedHosts:      []string{"*"},
+		LogLevel:          slog.LevelInfo,
 		DataDir:           "/data",
 		VideoTemplate:     "%(title)s [%(id)s].%(ext)s",
 		AudioTemplate:     "%(title)s [%(id)s].%(ext)s",
@@ -48,6 +59,7 @@ func TestLoadEnv(t *testing.T) {
 		"YTDLPARR_STAGING_TTL":        "2h30m",
 		"YTDLPARR_MIN_FREE_SPACE":     "500MB",
 		"YTDLPARR_MAX_FILESIZE":       "2G",
+		"YTDLPARR_LOG_LEVEL":          "debug",
 	}
 	c, err := Load(nil, envMap(env))
 	require.NoError(t, err)
@@ -66,6 +78,7 @@ func TestLoadEnv(t *testing.T) {
 		StagingTTL:        150 * time.Minute,
 		MinFreeSpace:      500_000_000,
 		MaxFilesize:       "2G",
+		LogLevel:          slog.LevelDebug,
 	}
 	assert.Equal(t, want, c)
 }
@@ -84,7 +97,7 @@ func TestLoadPrecedence(t *testing.T) {
 		"--audio-dir=",
 		"--restrict-filenames=false",
 	}
-	c, err := Load(args, envMap(env))
+	c, err := Load(args, anyHost(env))
 	require.NoError(t, err)
 	assert.Equal(t, 9100, c.Port)
 	assert.Equal(t, "/flag/video", c.VideoDir)
@@ -95,7 +108,7 @@ func TestLoadPrecedence(t *testing.T) {
 }
 
 func TestLoadBoolFlagWithoutValue(t *testing.T) {
-	c, err := Load([]string{"--restrict-filenames"}, envMap(nil))
+	c, err := Load([]string{"--restrict-filenames"}, anyHost(nil))
 	require.NoError(t, err)
 	assert.True(t, c.RestrictFilenames)
 }
@@ -105,6 +118,7 @@ func TestLoadFlagNames(t *testing.T) {
 		"port", "data-dir", "video-dir", "audio-dir", "video-template",
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
 		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
+		"log-level",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {
@@ -118,7 +132,7 @@ func TestLoadPhase2SettingsFromFlags(t *testing.T) {
 		"--max-queued=5", "--job-timeout=1h", "--staging-ttl=30m",
 		"--min-free-space=0", "--max-filesize=500M",
 	}
-	c, err := Load(args, envMap(nil))
+	c, err := Load(args, anyHost(nil))
 	require.NoError(t, err)
 	assert.Equal(t, 5, c.MaxQueued)
 	assert.Equal(t, time.Hour, c.JobTimeout)
@@ -132,7 +146,7 @@ func TestUsageListsPhase2Settings(t *testing.T) {
 	Usage(&b)
 	for _, env := range []string{
 		"YTDLPARR_MAX_QUEUED", "YTDLPARR_JOB_TIMEOUT", "YTDLPARR_STAGING_TTL",
-		"YTDLPARR_MIN_FREE_SPACE", "YTDLPARR_MAX_FILESIZE",
+		"YTDLPARR_MIN_FREE_SPACE", "YTDLPARR_MAX_FILESIZE", "YTDLPARR_LOG_LEVEL",
 	} {
 		assert.Contains(t, b.String(), env)
 	}
@@ -229,6 +243,10 @@ func TestLoadErrorsNameSetting(t *testing.T) {
 		{"max filesize negative", map[string]string{"YTDLPARR_MAX_FILESIZE": "-5M"}, nil, "YTDLPARR_MAX_FILESIZE"},
 		{"max filesize decimal", nil, []string{"--max-filesize=1.5G"}, "YTDLPARR_MAX_FILESIZE"},
 		{"max filesize option", nil, []string{"--max-filesize=1G --exec"}, "YTDLPARR_MAX_FILESIZE"},
+		{"allowed hosts star with others", map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*,nas.local"}, nil, "YTDLPARR_ALLOWED_HOSTS"},
+		{"log level unknown", map[string]string{"YTDLPARR_LOG_LEVEL": "verbose"}, nil, "YTDLPARR_LOG_LEVEL"},
+		{"log level number", nil, []string{"--log-level=-4"}, "YTDLPARR_LOG_LEVEL"},
+		{"log level empty flag", nil, []string{"--log-level="}, "YTDLPARR_LOG_LEVEL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,8 +274,8 @@ func TestParseAllowedHosts(t *testing.T) {
 		want []string
 		ok   bool
 	}{
-		{"", nil, true},
-		{"   ", nil, true},
+		{"*", []string{"*"}, true},
+		{" * ", []string{"*"}, true},
 		{"nas.local", []string{"nas.local"}, true},
 		{"nas.local:8080", []string{"nas.local:8080"}, true},
 		{"NAS.Local:8080,media.example", []string{"nas.local:8080", "media.example"}, true},
@@ -274,6 +292,8 @@ func TestParseAllowedHosts(t *testing.T) {
 		{"nas.local/path", nil, false},
 		{"user@nas.local", nil, false},
 		{"https://nas.local", nil, false},
+		{"*,nas.local", nil, false},
+		{"*.example", nil, false},
 	}
 	for _, tt := range tests {
 		got, err := parseAllowedHosts(tt.in)
@@ -285,4 +305,32 @@ func TestParseAllowedHosts(t *testing.T) {
 			assert.Equal(t, tt.want, got, "%q", tt.in)
 		}
 	}
+}
+
+func TestLoadRequiresAllowedHosts(t *testing.T) {
+	for _, v := range []string{"", "   ", " , ,"} {
+		_, err := Load(nil, envMap(map[string]string{"YTDLPARR_ALLOWED_HOSTS": v}))
+		require.Error(t, err, "%q", v)
+		msg, ok := errors.AsType[UserError](err)
+		require.True(t, ok, "%q: %v", v, err)
+		assert.Contains(t, string(msg), "YTDLPARR_ALLOWED_HOSTS")
+		assert.Contains(t, string(msg), "*")
+		assert.Equal(t, string(msg), err.Error(), "the message names the setting itself, without a prefix")
+	}
+	_, err := Load([]string{"--allowed-hosts="}, anyHost(nil))
+	assert.ErrorIs(t, err, errAllowedHostsRequired)
+}
+
+func TestLoadLogLevels(t *testing.T) {
+	for in, want := range map[string]slog.Level{
+		"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn,
+		"error": slog.LevelError, "DEBUG": slog.LevelDebug, "Warn": slog.LevelWarn,
+	} {
+		c, err := Load(nil, anyHost(map[string]string{"YTDLPARR_LOG_LEVEL": in}))
+		require.NoError(t, err, "%q", in)
+		assert.Equal(t, want, c.LogLevel, "%q", in)
+	}
+	c, err := Load([]string{"--log-level=error"}, anyHost(nil))
+	require.NoError(t, err)
+	assert.Equal(t, slog.LevelError, c.LogLevel)
 }

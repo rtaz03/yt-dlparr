@@ -45,6 +45,8 @@ done
 
 export PATH="$dir/bin:$PATH"
 export YTDLPARR_PORT="$port"
+# web/playwright.config.ts browses 127.0.0.1.
+export YTDLPARR_ALLOWED_HOSTS=127.0.0.1
 export YTDLPARR_DATA_DIR="$dir/data"
 export YTDLPARR_VIDEO_DIR="$dir/video"
 export YTDLPARR_AUDIO_DIR="$dir/audio"

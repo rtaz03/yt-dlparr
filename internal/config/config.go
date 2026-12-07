@@ -5,10 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +32,24 @@ var (
 	errNotSize          = errors.New("is not a size such as 0, 500MB or 1GiB")
 	errSizeTooBig       = errors.New("is too large")
 	errNotMaxFilesize   = errors.New("is not a whole number with an optional K, M or G suffix")
+	errStarNotAlone     = errors.New("* accepts any host, so it must be the only entry")
+	errNotLogLevel      = errors.New("is not debug, info, warn or error")
 )
+
+type UserError string
+
+func (e UserError) Error() string { return string(e) }
+
+const errAllowedHostsRequired UserError = "Set YTDLPARR_ALLOWED_HOSTS to the host names browsers use to reach yt-dlparr, such as nas.local:8080, or to * to accept any host."
+
+const anyHostEntry = "*"
+
+var logLevels = map[string]slog.Level{
+	"debug": slog.LevelDebug,
+	"info":  slog.LevelInfo,
+	"warn":  slog.LevelWarn,
+	"error": slog.LevelError,
+}
 
 type Config struct {
 	Port              int
@@ -47,6 +66,7 @@ type Config struct {
 	StagingTTL        time.Duration
 	MinFreeSpace      uint64
 	MaxFilesize       string
+	LogLevel          slog.Level
 }
 
 const envPrefix = "YTDLPARR_"
@@ -122,7 +142,7 @@ var settings = []setting{
 		},
 	},
 	{
-		env: "YTDLPARR_ALLOWED_HOSTS", usage: "comma-separated Host values accepted; empty accepts any",
+		env: "YTDLPARR_ALLOWED_HOSTS", usage: "comma-separated Host values accepted, or * for any; required",
 		apply: func(c *Config, v string) (err error) {
 			c.AllowedHosts, err = parseAllowedHosts(v)
 			return err
@@ -164,6 +184,17 @@ var settings = []setting{
 				return fmt.Errorf("%q %w", v, errNotMaxFilesize)
 			}
 			c.MaxFilesize = v
+			return nil
+		},
+	},
+	{
+		env: "YTDLPARR_LOG_LEVEL", def: "info", usage: "log level: debug, info, warn or error; debug adds yt-dlp's output",
+		apply: func(c *Config, v string) error {
+			l, ok := logLevels[strings.ToLower(strings.TrimSpace(v))]
+			if !ok {
+				return fmt.Errorf("%q %w", v, errNotLogLevel)
+			}
+			c.LogLevel = l
 			return nil
 		},
 	},
@@ -264,7 +295,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 			v = getenv(s.env)
 		}
 		if err := s.apply(&c, v); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", s.env, err))
+			if _, ok := errors.AsType[UserError](err); !ok {
+				err = fmt.Errorf("%s: %w", s.env, err)
+			}
+			errs = append(errs, err)
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -301,10 +335,18 @@ func parseAllowedHosts(v string) ([]string, error) {
 		if h == "" {
 			continue
 		}
-		if err := validHost(h); err != nil {
-			return nil, fmt.Errorf("%q: %w", h, err)
+		if h != anyHostEntry {
+			if err := validHost(h); err != nil {
+				return nil, fmt.Errorf("%q: %w", h, err)
+			}
 		}
 		hosts = append(hosts, h)
+	}
+	if len(hosts) == 0 {
+		return nil, errAllowedHostsRequired
+	}
+	if len(hosts) > 1 && slices.Contains(hosts, anyHostEntry) {
+		return nil, errStarNotAlone
 	}
 	return hosts, nil
 }

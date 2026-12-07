@@ -4,7 +4,7 @@ This guide runs yt-dlparr with Docker Compose on a NAS or home server, saving in
 
 ## 1. Make the folders
 
-The container runs as uid 1000, gid 1000, with a read-only root filesystem. It writes to three places:
+The container runs as uid 1000, gid 1000 unless you choose another user, with a read-only root filesystem. It writes to three places:
 
 - `/data`: the job list (`jobs.jsonl`), staging folders and the yt-dlp and Deno caches. It must be a mounted folder, because the root is read-only.
 - The video save folder, for example `/media/video`.
@@ -19,13 +19,27 @@ sudo chown -R 1000:1000 /srv/yt-dlparr/data /srv/media/video /srv/media/audio
 
 Saved files are `0644` and folders `0755`, so a media server running as another user can still read them.
 
+To run as another user, for example the one that owns your media share, put its uid and gid in a `.env` file beside `compose.yaml`; Compose fills them into the example's `user: "${PUID:-1000}:${PGID:-1000}"` line:
+
+```sh
+printf 'PUID=1026\nPGID=100\n' > /srv/yt-dlparr/.env
+```
+
+Or edit the `user:` line directly. Then `chown` the folders to that user instead of 1000:1000.
+
+`PUID` and `PGID` set under `environment:`, as linuxserver.io images expect, are ignored: the image never starts as root, so nothing inside it could switch users. Only Compose's `user:` key, or `docker run --user`, picks the user.
+
 ### Synology
 
-Put the project in a shared folder such as `/volume1/docker/yt-dlparr`, and use Container Manager's **Project** page with the `compose.yaml` below. Synology's own users start at uid 1026, so uid 1000 usually isn't a DSM user. Either `chown` the folders to `1000:1000` over SSH as above, or set `user:` in `compose.yaml` to the uid and gid that own your media share (`id <dsm-user>` shows them). Make the `data` folder writable by the same user.
+Put the project in a shared folder such as `/volume1/docker/yt-dlparr`, and use Container Manager's **Project** page with the `compose.yaml` below. Synology's own users start at uid 1026, so uid 1000 usually isn't a DSM user. Either `chown` the folders to `1000:1000` over SSH as above, or run as the DSM user that owns your media share: in `.env`, set `PUID` to that user's `id -u` (run `id -u <dsm-user>` over SSH) and `PGID=100`, the `users` group. Make the `data` folder writable by the same user.
 
 ### Unraid
 
-Unraid's shares belong to `nobody:users` (99:100). The simplest choice is to run the container as that user, so saved files match everything else on the share: set `user: "99:100"` and keep `data` under `/mnt/user/appdata/yt-dlparr`. Run the project with the Compose Manager plugin, or with `docker compose` from the terminal.
+Unraid's shares belong to `nobody:users` (99:100). The simplest choice is to run the container as that user, so saved files match everything else on the share: set `PUID=99` and `PGID=100` in `.env` and keep `data` under `/mnt/user/appdata/yt-dlparr`. Run the project with the Compose Manager plugin, or with `docker compose` from the terminal. Without Compose, in a Docker template, add `--user 99:100` to **Extra Parameters**.
+
+### TrueNAS SCALE
+
+TrueNAS apps run as the `apps` user, 568:568. In the custom app's settings, set **Custom User** to `568` and `568`, or to the owner of the dataset that holds your library, and give the same user write access to the `data`, video and audio datasets.
 
 ## 2. Write compose.yaml
 
@@ -45,6 +59,8 @@ Change the save folder mounts to your library, keeping the paths inside the cont
       - /srv/media/audio:/media/audio
 ```
 
+Set `YTDLPARR_ALLOWED_HOSTS` to every name and address you open yt-dlparr with, comma-separated, replacing the example's `nas.example.lan`; for example `localhost,nas.lan,192.168.1.20`. An entry without a port matches any port. The server refuses to start without the setting. `*` accepts any `Host`, which also turns off its protection against DNS rebinding.
+
 Keep the rest: `read_only`, the executable `/tmp` tmpfs (yt-dlp unpacks itself there), `cap_drop`, `no-new-privileges` and `stop_grace_period: 15s`. To save only one kind, delete its mount and its `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR` line; that kind can then only be downloaded to the browser.
 
 Pin a version instead of `latest` if you want to choose when to update: `ghcr.io/rtaz03/yt-dlparr:0.1` follows 0.1 releases, `:0.1.0` never changes.
@@ -56,7 +72,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The log names any setting that fails, such as a folder that isn't writable. Once `docker compose ps` shows it healthy, open `http://<host>:8080`.
+The log names any setting that fails, such as a folder that isn't writable or a missing `YTDLPARR_ALLOWED_HOSTS`. If a page answers "This host name isn't allowed", add the name in the browser's address bar to `YTDLPARR_ALLOWED_HOSTS`. For more detail, such as yt-dlp's own output for each job, set `YTDLPARR_LOG_LEVEL: debug`; cookies never appear in the log. Once `docker compose ps` shows it healthy, open `http://<host>:8080`.
 
 ## 4. Put it behind a reverse proxy
 
@@ -69,14 +85,14 @@ Docker's published ports bypass ufw and firewalld, so a host firewall rule doesn
       - "127.0.0.1:8080:8080"
 ```
 
-Then tell yt-dlparr the host name it is served under, so requests for any other `Host` are refused. This blocks DNS rebinding:
+Then set `YTDLPARR_ALLOWED_HOSTS` to the host name the proxy serves it under, so requests for any other `Host` are refused:
 
 ```yaml
     environment:
       YTDLPARR_ALLOWED_HOSTS: yt-dlparr.example.net
 ```
 
-An entry without a port matches any port. The proxy must pass the original `Host` header through, because both this check and the server's cross-origin protection compare against it.
+The proxy must pass the original `Host` header through, because both this check and the server's cross-origin protection compare against it.
 
 A Caddy site with basic authentication (create the hash with `caddy hash-password`):
 

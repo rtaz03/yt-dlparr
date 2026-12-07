@@ -145,6 +145,18 @@ smoke_probe() {
   if [[ "$code" == 200 ]]; then smoke_ok "GET ${path} is 200"; else smoke_fail "GET ${path} is 200 (got ${code})"; fi
 }
 
+# smoke_host_check: the API answers the allowed host and refuses any other.
+smoke_host_check() {
+  local ok refused
+  ok="$(smoke_curl -sS -o /dev/null -w '%{http_code}' "${smoke_base}/api/info" || true)"
+  refused="$(smoke_curl -sS -o /dev/null -w '%{http_code}' -H 'Host: rebound.example' "${smoke_base}/api/info" || true)"
+  if [[ "$ok" == 200 && "$refused" == 403 ]]; then
+    smoke_ok "GET /api/info is 200 for 127.0.0.1 and 403 for another host"
+  else
+    smoke_fail "GET /api/info is 200 for 127.0.0.1 and 403 for another host (got ${ok} and ${refused})"
+  fi
+}
+
 # smoke_media_ok <ffprobe JSON> <pattern...>: succeeds if the JSON is not
 # empty and matches every extended regular expression.
 smoke_media_ok() {
@@ -266,6 +278,7 @@ smoke_main() {
     --volume "$smoke_tmp/audio:/media/audio" \
     --env YTDLPARR_VIDEO_DIR=/media/video \
     --env YTDLPARR_AUDIO_DIR=/media/audio \
+    --env YTDLPARR_ALLOWED_HOSTS=127.0.0.1 \
     "$SMOKE_IMAGE" >/dev/null; then
     smoke_fail "docker run starts ${SMOKE_IMAGE}"
     exit 1
@@ -290,6 +303,7 @@ smoke_main() {
   if [[ "$user" == 1000:1000 ]]; then smoke_ok "the server runs as 1000:1000"; else smoke_fail "the server runs as 1000:1000 (got '${user}')"; fi
   smoke_probe /livez
   smoke_probe /readyz
+  smoke_host_check
   local file
   for file in "${SMOKE_LICENCE_FILES[@]}"; do
     if docker exec "$smoke_name" test -s "/usr/share/licenses/yt-dlparr/${file}"; then

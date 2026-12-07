@@ -1,6 +1,8 @@
 {
   "config": {
-    "MD013": false
+    "MD013": false,
+    // Keep a Changelog repeats "Added" and "Changed" under each release.
+    "MD024": { "siblings_only": true }
   },
   // Lint only what git would commit (skips gitignored files such as CLAUDE.local.md).
   "gitignore": true,

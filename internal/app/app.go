@@ -51,6 +51,7 @@ type Env struct {
 	Getenv      func(string) string
 	Stdout      io.Writer
 	Log         *slog.Logger
+	LogLevel    *slog.LevelVar
 	LookPath    func(string) (string, error)
 	ToolVersion func(ctx context.Context, bin string, args ...string) (string, error)
 	Listen      func(ctx context.Context, address string) (net.Listener, error)
@@ -86,6 +87,9 @@ func Run(ctx context.Context, e Env) int {
 			e.Log.ErrorContext(ctx, "invalid setting", slog.Any(logKeyErr, err))
 		}
 		return 2
+	}
+	if e.LogLevel != nil {
+		e.LogLevel.Set(cfg.LogLevel)
 	}
 	tools, err := config.Check(ctx, cfg, e.LookPath, e.ToolVersion)
 	if err != nil {
@@ -148,7 +152,7 @@ func serve(ctx context.Context, e Env, cfg config.Config, tools config.Tools, st
 	staging := filepath.Join(cfg.DataDir, "staging")
 	tracked := &trackedStore{store: store}
 	manager, err := jobs.New(ctx, jobs.Deps{
-		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv)},
+		Runner:            ytdlp.Runner{Binary: tools.YtDlp, Env: childEnv(e.Getenv), Log: e.Log},
 		Stager:            files.Staging{Root: staging},
 		Publisher:         files.Publisher{DataDir: cfg.DataDir},
 		Store:             tracked,

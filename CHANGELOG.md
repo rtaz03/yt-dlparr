@@ -4,7 +4,14 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Added
+
+- `YTDLPARR_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`). At `debug` the log carries yt-dlp's output for each job, never cookies.
+- The example `compose.yaml` takes its user from `PUID` and `PGID` in the shell or a `.env` file, defaulting to 1000:1000.
+
 ### Changed
+
+- **Breaking:** `YTDLPARR_ALLOWED_HOSTS` is required. The server refuses to start without it; set it to the host names you open yt-dlparr with, or to `*` to accept any host as before.
 
 - The image is about half the size (about 133 MB compressed, down from about 290 MB): it builds a minimal LGPL FFmpeg from the signed release tarball in place of Debian's full FFmpeg, and checks it against the commands yt-dlp runs. Each release attaches FFmpeg's tarball and signature.
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -59,6 +60,7 @@ func TestBadConfigLogsEverySettingError(t *testing.T) {
 		"YTDLPARR_PORT":           "0",
 		"YTDLPARR_MAX_CONCURRENT": "many",
 		"YTDLPARR_AUDIO_TEMPLATE": "/abs/%(title)s.%(ext)s",
+		"YTDLPARR_ALLOWED_HOSTS":  "*",
 	}, nil)
 	assert.Equal(t, 2, r.code)
 	assert.Empty(t, r.stdout)
@@ -68,6 +70,34 @@ func TestBadConfigLogsEverySettingError(t *testing.T) {
 		assert.Contains(t, lines[i], "level=ERROR")
 		assert.Contains(t, lines[i], `msg="invalid setting"`)
 		assert.Contains(t, lines[i], setting)
+	}
+}
+
+func TestMissingAllowedHostsStopsStartup(t *testing.T) {
+	r := runWith(t, nil, nil, nil)
+	assert.Equal(t, 2, r.code)
+	lines := strings.Split(strings.TrimSpace(r.logs), "\n")
+	require.Len(t, lines, 1, r.logs)
+	assert.Contains(t, lines[0], `msg="invalid setting"`)
+	assert.Contains(t, lines[0], "Set YTDLPARR_ALLOWED_HOSTS")
+	assert.Contains(t, lines[0], "or to * to accept any host.")
+}
+
+func TestLogLevelSetsTheLevelVar(t *testing.T) {
+	for in, want := range map[string]slog.Level{"": slog.LevelInfo, "debug": slog.LevelDebug, "error": slog.LevelError} {
+		var level slog.LevelVar
+		level.Set(slog.LevelWarn)
+		Run(t.Context(), Env{
+			Args: []string{"--data-dir=" + filepath.Join(t.TempDir(), "missing")},
+			Getenv: func(k string) string {
+				return map[string]string{"YTDLPARR_ALLOWED_HOSTS": "*", "YTDLPARR_LOG_LEVEL": in}[k]
+			},
+			Stdout:   io.Discard,
+			Log:      slog.New(slog.DiscardHandler),
+			LogLevel: &level,
+			LookPath: func(name string) (string, error) { return "", errors.New(name + " not here") },
+		})
+		assert.Equal(t, want, level.Level(), "%q", in)
 	}
 }
 
@@ -85,7 +115,9 @@ func TestFailedStartupChecksLogEveryProblem(t *testing.T) {
 		}
 		return filepath.Join("/opt", name), nil
 	}
-	r := runWith(t, nil, map[string]string{"YTDLPARR_DATA_DIR": data, "YTDLPARR_AUDIO_DIR": filepath.Join(data, "missing")}, lookPath)
+	r := runWith(t, nil, map[string]string{
+		"YTDLPARR_DATA_DIR": data, "YTDLPARR_AUDIO_DIR": filepath.Join(data, "missing"), "YTDLPARR_ALLOWED_HOSTS": "*",
+	}, lookPath)
 	assert.Equal(t, 1, r.code)
 	lines := strings.Split(strings.TrimSpace(r.logs), "\n")
 	require.Len(t, lines, 3, r.logs)

@@ -63,8 +63,10 @@ func contentTypeAllowed(header string, allowed []string) bool {
 	return err == nil && slices.Contains(allowed, mt)
 }
 
+const anyHost = "*"
+
 func hostAllowed(host string, allowed []string) bool {
-	if len(allowed) == 0 {
+	if slices.Contains(allowed, anyHost) {
 		return true
 	}
 	host = strings.ToLower(host)

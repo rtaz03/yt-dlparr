@@ -113,9 +113,21 @@ func TestHostCheck(t *testing.T) {
 		})
 	}
 
-	t.Run("any host when unset", func(t *testing.T) {
-		h := newHarness(t)
+	t.Run("any host with a star", func(t *testing.T) {
+		h := newHarness(t, func(d *Deps) { d.AllowedHosts = []string{"*"} })
+		for _, host := range []string{"anything.example", "192.168.1.20:8080", "[::1]:8080"} {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
+			r.Host = host
+			assert.Equal(t, http.StatusOK, h.do(r).Code, host)
+		}
+	})
+
+	t.Run("no host when unset", func(t *testing.T) {
+		h := newHarness(t, func(d *Deps) { d.AllowedHosts = nil })
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/info", nil)
+		r.Host = "anything.example"
+		requireProblem(t, h.do(r), http.StatusForbidden)
+		r = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/livez", nil)
 		r.Host = "anything.example"
 		assert.Equal(t, http.StatusOK, h.do(r).Code)
 	})

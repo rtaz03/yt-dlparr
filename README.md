@@ -9,7 +9,7 @@ A self-hosted web UI and Docker image around [yt-dlp](https://github.com/yt-dlp/
 >
 > - **No authentication.** Anyone who can reach the port can start downloads and fill the disk up to the free-space floor. Beyond your LAN, put a reverse proxy with authentication and HTTPS in front.
 > - **Firewalls don't cover it.** Docker's published ports bypass ufw and firewalld rules. To keep it off the network, publish on `127.0.0.1` behind the proxy.
-> - **Set `YTDLPARR_ALLOWED_HOSTS`.** Requests with any other `Host` are refused, which blocks DNS rebinding. When it is empty, any host is accepted.
+> - **`YTDLPARR_ALLOWED_HOSTS` is required.** List the host names you open yt-dlparr with; requests with any other `Host` are refused, which blocks DNS rebinding. `*` accepts any host and turns that off.
 > - **Cookies.** Sign-in cookies are kept in your browser and sent with every job that uses them, so beyond your LAN use HTTPS through the reverse proxy. The server keeps them only while the job runs. In the browser they are stored in IndexedDB for this site, so any script on this site could read them; remove them in the Sign-in tab on a shared computer.
 > - **SSRF.** yt-dlp will fetch any `http(s)` URL from inside the container's network (router pages, other containers, cloud metadata) and serve back what it gets. Private address ranges are not blocked.
 > - **SponsorBlock.** When you use it, the video's ID is sent to the SponsorBlock API.
@@ -23,12 +23,19 @@ mkdir yt-dlparr && cd yt-dlparr
 curl -fsSLO https://raw.githubusercontent.com/rtaz03/yt-dlparr/main/docker/compose.yaml
 mkdir -p data media/video media/audio
 sudo chown -R 1000:1000 data media
+```
+
+In `compose.yaml`, replace `nas.example.lan` in `YTDLPARR_ALLOWED_HOSTS` with the name or IP address you will open yt-dlparr with from other machines; `localhost` is already there. The server refuses to start without the setting. Then start it:
+
+```sh
 docker compose up -d
 ```
 
 Open <http://localhost:8080> and paste a URL. Saved files appear in `media/video` and `media/audio`; edit the volumes in `compose.yaml` to point them at your library.
 
 On Docker Desktop (macOS and Windows) skip the `chown`: Desktop maps file ownership for you.
+
+To run as another user, Compose's `user:` key replaces linuxserver.io's `PUID` and `PGID`: put `PUID=1026` and `PGID=100` in a `.env` file beside `compose.yaml`, or edit `user:` directly. `PUID` and `PGID` under `environment:` do nothing, because the image never starts as root.
 
 For a NAS, a reverse proxy, and folder permissions, see [Deploy yt-dlparr on a NAS or home server](docs/how-to/deploy.md). For what happens to a job from the moment you press Download, see [How a download moves through yt-dlparr](docs/explanation/job-flow.md).
 
@@ -38,11 +45,12 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 
 | Env var | Default | Meaning |
 | --- | --- | --- |
-| `YTDLPARR_ALLOWED_HOSTS` | empty | Comma-separated `Host` values, with or without a port, the server answers; empty accepts any. |
+| `YTDLPARR_ALLOWED_HOSTS` | required | Comma-separated `Host` values, with or without a port, the server answers, or `*` for any host. The server won't start without it. |
 | `YTDLPARR_AUDIO_DIR` | unset | Save folder for audio; unset disables saving audio. |
 | `YTDLPARR_AUDIO_TEMPLATE` | `%(title)s [%(id)s].%(ext)s` | yt-dlp output template for audio, relative to the save folder. |
 | `YTDLPARR_DATA_DIR` | `/data` | Job list, staging folders and the yt-dlp and Deno caches. Mount it so jobs survive restarts. |
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
+| `YTDLPARR_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds yt-dlp's output for each job; cookies never appear in the log. |
 | `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. |
 | `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
