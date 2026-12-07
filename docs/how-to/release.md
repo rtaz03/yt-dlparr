@@ -2,7 +2,7 @@
 
 This guide takes yt-dlparr from merged changes to a published release: bringing in dependency updates, writing the changelog, tagging, approving the image, and publishing the draft GitHub release. It assumes you can push tags to `rtaz03/yt-dlparr`, are a required reviewer of its `release` environment, and have the tools from [CONTRIBUTING.md](../../CONTRIBUTING.md), plus Docker, `gh`, `curl` and `gpg`.
 
-A release is an image: each one pins a yt-dlp, an FFmpeg, a Deno and a Debian base. Versions follow [Semantic Versioning](https://semver.org/). A yt-dlp, Deno or FFmpeg update on its own is a patch release.
+A release is an image: each one pins a yt-dlp, an FFmpeg, a Deno and a Debian base (Google's distroless `cc-debian13`, plus a few Debian packages from trixie). Versions follow [Semantic Versioning](https://semver.org/). A yt-dlp, Deno or FFmpeg update on its own is a patch release.
 
 ## 1. Merge the dependency updates
 
@@ -46,6 +46,10 @@ scripts/pin-ffmpeg.sh <version>
 
 It downloads the tarball and its signature, checks the signature against FFmpeg's committed release key, and prints the checksum. Set `FFMPEG_SHA256` in `docker/Dockerfile` to it and push. The build then runs the FFmpeg checks; if a component list changed, `docker/ffmpeg/capabilities.txt` shows which. Treat FFmpeg and base-image security advisories as reasons to release soon.
 
+### Debian base images
+
+Renovate bumps the digests of `gcr.io/distroless/cc-debian13` (the runtime's base), its `:debug` variant (which `just smoke` runs as a helper, since the image has no shell) and `debian:trixie-slim` (where the build takes tini, LAME, Opus and libxml2 from, and where the source bundle is fetched) together, in one PR. These bring Debian's security fixes into the image, so merge them once `check` is green. The image's `SOURCES` and the release's source bundle follow the new versions on their own.
+
 ## 2. Update the changelog
 
 In `CHANGELOG.md`, rename `## [Unreleased]` to the new version and today's date, and start an empty `Unreleased` section above it:
@@ -85,7 +89,7 @@ The `publish` job waits for the `release` environment. In the workflow run on Gi
 
 The `release` job then creates a draft GitHub release for the tag, with the changelog section as its notes and these assets:
 
-- `yt-dlparr-<version>-debian-sources.tar.gz`: the source of the image's GPL-family Debian packages, for both platforms.
+- `yt-dlparr-<version>-debian-sources.tar.gz`: the source of the image's GPL-family Debian packages, for both platforms. `scripts/debian-sources.sh` reads the package list from the image's `/var/lib/dpkg/status.d` and fetches the sources in the pinned `trixie-slim`; to try it locally, run `scripts/debian-sources.sh /tmp/sources.tar.gz yt-dlparr:local@linux/arm64`.
 - `ffmpeg-<ffmpeg-version>.tar.xz` and its `.asc`: FFmpeg's source, checked against the Dockerfile's pin and the release key.
 - `yt-dlparr-<version>-notices.tar.gz`: the image's licence notices, for both platforms.
 - `yt-dlparr-<version>-linux-amd64.spdx.json` and `yt-dlparr-<version>-linux-arm64.spdx.json`: SPDX SBOMs from Syft, with yt-dlp, Deno and FFmpeg listed at their pinned versions. Each is also attested against the image digest.

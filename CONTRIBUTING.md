@@ -39,7 +39,7 @@ Other commands:
 | `just lint` | Every static check: formatting, golangci-lint, `go mod tidy`, govulncheck, actionlint, gitleaks, the generated-code drift check, Biome, tsc, markdownlint, shellcheck and the private-path check. |
 | `just generate` | Regenerates the Go server and the web client from `api/openapi.yaml`. Never edit generated files by hand. |
 | `just build` | Builds the web app, then the binary into `bin/`. |
-| `just image` | Builds the Docker image as `yt-dlparr:local` (`--platform linux/arm64` to build one platform). |
+| `just image` | Builds the Docker image as `yt-dlparr:local` (`--platform linux/arm64` to build one platform; `--target debug` builds `yt-dlparr:debug`, the image plus busybox, for local debugging only). |
 | `just run-image` | Runs the local image with the hardened flags on `127.0.0.1:8080`. |
 | `just smoke` | Smoke-tests an image; `--full` also downloads real videos (needs the network). |
 | `just mutate` | Mutation-tests the Go logic packages with gremlins; slow and manual (see Tests). |
