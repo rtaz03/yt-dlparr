@@ -102,7 +102,7 @@ function clickDownload(url: string) {
 }
 
 function announce(job: Job) {
-  const title = jobTitle(job.url, job.files);
+  const title = jobTitle(job.url, job.files, job.meta);
   if (job.state === "completed") {
     const verb =
       job.options.downloadToBrowser === false ? "Saved" : "Downloaded";
@@ -280,7 +280,7 @@ export function JobsProvider({
 
   const submit = useEventCallback(async (request: CreateJobRequest) => {
     const job = await createJob(request);
-    toast(`Queued ${jobTitle(job.url, job.files)}.`);
+    toast(`Queued ${jobTitle(job.url, job.files, job.meta)}.`);
     createdHere.current.add(job.id);
     seen.current.add(job.id);
     inFlight.current?.touched.add(job.id);

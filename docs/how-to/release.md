@@ -19,7 +19,7 @@ gh pr checkout <number>
 just record-fixtures
 ```
 
-This needs the network and a local `ffmpeg` and `deno`. Read the diff of `internal/ytdlp/testdata/fixtures/`: progress lines, the `YTDLPARR_F` line and the error text should keep their shape. If yt-dlp changed its output, fix the parser in the same PR. Update the yt-dlp version named in the fixtures' README and the design's Argv section, run `just check`, push, and merge once CI passes.
+This needs the network and a local `ffmpeg` and `deno`. Read the diff of `internal/ytdlp/testdata/fixtures/`: progress lines, the `YTDLPARR_M` and `YTDLPARR_F` lines and the error text should keep their shape. If yt-dlp changed its output, fix the parser in the same PR. Update the yt-dlp version named in the fixtures' README and the design's Argv section, run `just check`, push, and merge once CI passes.
 
 ### Deno
 

@@ -59,6 +59,8 @@ func ParseLine(line string) (Event, bool) {
 			return nil, false
 		}
 		return PostprocessEvent{Status: deref(raw.Status), Postprocessor: deref(raw.PP)}, true
+	case strings.HasPrefix(line, prefixMeta):
+		return parseMeta(line[len(prefixMeta):])
 	case strings.HasPrefix(line, prefixFile):
 		var path *string
 		if err := json.Unmarshal([]byte(line[len(prefixFile):]), &path); err != nil || path == nil || *path == "" {

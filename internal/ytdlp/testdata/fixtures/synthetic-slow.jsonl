@@ -1,3 +1,4 @@
+{"ms": 0, "fd": 1, "line": "YTDLPARR_M {\"title\": \"Slow Download\", \"uploader\": \"Test Uploader\", \"duration\": 754, \"extractor_key\": \"Youtube\"}"}
 {"ms": 0, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":0,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":20,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
 {"ms": 2000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":103448,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":19,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}
 {"ms": 4000, "fd": 1, "line": "YTDLPARR_P {\"status\":\"downloading\",\"downloaded\":206896,\"total\":3000000,\"estimate\":null,\"speed\":150000.0,\"eta\":18,\"frag\":null,\"frags\":null,\"format\":\"251\"}"}

@@ -41,6 +41,7 @@ func fakeBin() string { return filepath.Join(fakeDir, "yt-dlp") }
 type recorded struct {
 	progress, postprocess []ytdlp.Event
 	files                 []string
+	meta                  []ytdlp.Meta
 	outputs               int
 }
 
@@ -62,6 +63,8 @@ func runFake(ctx context.Context, t *testing.T, scenario string, extra ...string
 			rec.postprocess = append(rec.postprocess, e)
 		case ytdlp.FileEvent:
 			rec.files = append(rec.files, e.Path)
+		case ytdlp.Meta:
+			rec.meta = append(rec.meta, e)
 		case ytdlp.OutputEvent:
 			rec.outputs++
 		default:
@@ -83,6 +86,9 @@ func TestRunAudio(t *testing.T) {
 	require.NotEmpty(t, rec.progress)
 	require.NotEmpty(t, rec.postprocess)
 	require.Equal(t, ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"}, rec.postprocess[0])
+	require.Equal(t, []ytdlp.Meta{{
+		Title: "Short Test Video 7 At 15 Seconds", Uploader: "Test Uploader", DurationSeconds: new(15), Site: "YouTube",
+	}}, rec.meta)
 	require.Empty(t, res.ErrorText)
 }
 

@@ -55,6 +55,22 @@ export const listJobsResponseFilesItemSavedPathMin = 1;
 
 export const listJobsResponseFilesMax = 1;
 
+export const listJobsResponseMetaTitleMin = 1;
+export const listJobsResponseMetaTitleMax = 300;
+
+export const listJobsResponseMetaUploaderMin = 1;
+export const listJobsResponseMetaUploaderMax = 120;
+
+export const listJobsResponseMetaDurationSecondsMin = 0;
+
+export const listJobsResponseMetaSiteMin = 1;
+export const listJobsResponseMetaSiteMax = 120;
+
+export const listJobsResponseMetaPlaylistTitleMin = 1;
+export const listJobsResponseMetaPlaylistTitleMax = 120;
+
+export const listJobsResponseMetaPlaylistCountMin = 0;
+
 
 
 export const ListJobsResponseItem = zod.object({
@@ -101,7 +117,15 @@ export const ListJobsResponseItem = zod.object({
   "name": zod.string().min(listJobsResponseFilesItemNameMin),
   "size": zod.int().min(listJobsResponseFilesItemSizeMin),
   "savedPath": zod.string().min(listJobsResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(listJobsResponseFilesMax).describe('Empty until the job completes.')
+})).max(listJobsResponseFilesMax).describe('Empty until the job completes.'),
+  "meta": zod.object({
+  "title": zod.string().min(listJobsResponseMetaTitleMin).max(listJobsResponseMetaTitleMax).optional(),
+  "uploader": zod.string().min(listJobsResponseMetaUploaderMin).max(listJobsResponseMetaUploaderMax).optional(),
+  "durationSeconds": zod.int().min(listJobsResponseMetaDurationSecondsMin).optional(),
+  "site": zod.string().min(listJobsResponseMetaSiteMin).max(listJobsResponseMetaSiteMax).optional(),
+  "playlistTitle": zod.string().min(listJobsResponseMetaPlaylistTitleMin).max(listJobsResponseMetaPlaylistTitleMax).optional(),
+  "playlistCount": zod.int().min(listJobsResponseMetaPlaylistCountMin).optional()
+}).optional().describe('From yt-dlp once it has read the page; control and bidi characters removed.')
 }).describe('Also the `job` event\'s data; never includes cookies.')
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
@@ -201,6 +225,22 @@ export const createJobResponseFilesItemSavedPathMin = 1;
 
 export const createJobResponseFilesMax = 1;
 
+export const createJobResponseMetaTitleMin = 1;
+export const createJobResponseMetaTitleMax = 300;
+
+export const createJobResponseMetaUploaderMin = 1;
+export const createJobResponseMetaUploaderMax = 120;
+
+export const createJobResponseMetaDurationSecondsMin = 0;
+
+export const createJobResponseMetaSiteMin = 1;
+export const createJobResponseMetaSiteMax = 120;
+
+export const createJobResponseMetaPlaylistTitleMin = 1;
+export const createJobResponseMetaPlaylistTitleMax = 120;
+
+export const createJobResponseMetaPlaylistCountMin = 0;
+
 
 
 export const CreateJobResponse = zod.object({
@@ -247,7 +287,15 @@ export const CreateJobResponse = zod.object({
   "name": zod.string().min(createJobResponseFilesItemNameMin),
   "size": zod.int().min(createJobResponseFilesItemSizeMin),
   "savedPath": zod.string().min(createJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(createJobResponseFilesMax).describe('Empty until the job completes.')
+})).max(createJobResponseFilesMax).describe('Empty until the job completes.'),
+  "meta": zod.object({
+  "title": zod.string().min(createJobResponseMetaTitleMin).max(createJobResponseMetaTitleMax).optional(),
+  "uploader": zod.string().min(createJobResponseMetaUploaderMin).max(createJobResponseMetaUploaderMax).optional(),
+  "durationSeconds": zod.int().min(createJobResponseMetaDurationSecondsMin).optional(),
+  "site": zod.string().min(createJobResponseMetaSiteMin).max(createJobResponseMetaSiteMax).optional(),
+  "playlistTitle": zod.string().min(createJobResponseMetaPlaylistTitleMin).max(createJobResponseMetaPlaylistTitleMax).optional(),
+  "playlistCount": zod.int().min(createJobResponseMetaPlaylistCountMin).optional()
+}).optional().describe('From yt-dlp once it has read the page; control and bidi characters removed.')
 }).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**
@@ -301,6 +349,22 @@ export const getJobResponseFilesItemSavedPathMin = 1;
 
 export const getJobResponseFilesMax = 1;
 
+export const getJobResponseMetaTitleMin = 1;
+export const getJobResponseMetaTitleMax = 300;
+
+export const getJobResponseMetaUploaderMin = 1;
+export const getJobResponseMetaUploaderMax = 120;
+
+export const getJobResponseMetaDurationSecondsMin = 0;
+
+export const getJobResponseMetaSiteMin = 1;
+export const getJobResponseMetaSiteMax = 120;
+
+export const getJobResponseMetaPlaylistTitleMin = 1;
+export const getJobResponseMetaPlaylistTitleMax = 120;
+
+export const getJobResponseMetaPlaylistCountMin = 0;
+
 
 
 export const GetJobResponse = zod.object({
@@ -347,7 +411,15 @@ export const GetJobResponse = zod.object({
   "name": zod.string().min(getJobResponseFilesItemNameMin),
   "size": zod.int().min(getJobResponseFilesItemSizeMin),
   "savedPath": zod.string().min(getJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(getJobResponseFilesMax).describe('Empty until the job completes.')
+})).max(getJobResponseFilesMax).describe('Empty until the job completes.'),
+  "meta": zod.object({
+  "title": zod.string().min(getJobResponseMetaTitleMin).max(getJobResponseMetaTitleMax).optional(),
+  "uploader": zod.string().min(getJobResponseMetaUploaderMin).max(getJobResponseMetaUploaderMax).optional(),
+  "durationSeconds": zod.int().min(getJobResponseMetaDurationSecondsMin).optional(),
+  "site": zod.string().min(getJobResponseMetaSiteMin).max(getJobResponseMetaSiteMax).optional(),
+  "playlistTitle": zod.string().min(getJobResponseMetaPlaylistTitleMin).max(getJobResponseMetaPlaylistTitleMax).optional(),
+  "playlistCount": zod.int().min(getJobResponseMetaPlaylistCountMin).optional()
+}).optional().describe('From yt-dlp once it has read the page; control and bidi characters removed.')
 }).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**
@@ -410,6 +482,22 @@ export const cancelJobResponseFilesItemSavedPathMin = 1;
 
 export const cancelJobResponseFilesMax = 1;
 
+export const cancelJobResponseMetaTitleMin = 1;
+export const cancelJobResponseMetaTitleMax = 300;
+
+export const cancelJobResponseMetaUploaderMin = 1;
+export const cancelJobResponseMetaUploaderMax = 120;
+
+export const cancelJobResponseMetaDurationSecondsMin = 0;
+
+export const cancelJobResponseMetaSiteMin = 1;
+export const cancelJobResponseMetaSiteMax = 120;
+
+export const cancelJobResponseMetaPlaylistTitleMin = 1;
+export const cancelJobResponseMetaPlaylistTitleMax = 120;
+
+export const cancelJobResponseMetaPlaylistCountMin = 0;
+
 
 
 export const CancelJobResponse = zod.object({
@@ -456,7 +544,15 @@ export const CancelJobResponse = zod.object({
   "name": zod.string().min(cancelJobResponseFilesItemNameMin),
   "size": zod.int().min(cancelJobResponseFilesItemSizeMin),
   "savedPath": zod.string().min(cancelJobResponseFilesItemSavedPathMin).nullable().describe('Relative to the kind\'s save folder, or null when not saved.')
-})).max(cancelJobResponseFilesMax).describe('Empty until the job completes.')
+})).max(cancelJobResponseFilesMax).describe('Empty until the job completes.'),
+  "meta": zod.object({
+  "title": zod.string().min(cancelJobResponseMetaTitleMin).max(cancelJobResponseMetaTitleMax).optional(),
+  "uploader": zod.string().min(cancelJobResponseMetaUploaderMin).max(cancelJobResponseMetaUploaderMax).optional(),
+  "durationSeconds": zod.int().min(cancelJobResponseMetaDurationSecondsMin).optional(),
+  "site": zod.string().min(cancelJobResponseMetaSiteMin).max(cancelJobResponseMetaSiteMax).optional(),
+  "playlistTitle": zod.string().min(cancelJobResponseMetaPlaylistTitleMin).max(cancelJobResponseMetaPlaylistTitleMax).optional(),
+  "playlistCount": zod.int().min(cancelJobResponseMetaPlaylistCountMin).optional()
+}).optional().describe('From yt-dlp once it has read the page; control and bidi characters removed.')
 }).describe('Also the `job` event\'s data; never includes cookies.')
 
 /**

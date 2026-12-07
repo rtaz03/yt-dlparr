@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { Progress } from "@/api/client.ts";
 import {
   formatBytes,
+  formatDuration,
   formatEta,
   jobTitle,
   optionsSummary,
+  playlistLine,
   progressLine,
   progressValueText,
   savedLocation,
+  sourceLine,
 } from "./format.ts";
 
 const p: Progress = {
@@ -114,6 +117,76 @@ describe("jobTitle", () => {
     expect(jobTitle("https://vimeo.com/76979871", [])).toBe(
       "vimeo.com/76979871",
     );
+  });
+
+  it("prefers the title from the job's meta", () => {
+    expect(
+      jobTitle("https://vimeo.com/1", [{ name: "a [x].mp3" }], {
+        title: "Big Buck Bunny",
+      }),
+    ).toBe("Big Buck Bunny");
+  });
+
+  it("falls back when the meta has no title", () => {
+    expect(jobTitle("https://vimeo.com/1", [], { site: "Vimeo" })).toBe(
+      "vimeo.com/1",
+    );
+  });
+});
+
+describe("formatDuration", () => {
+  it.each<[number, string]>([
+    [0, "0:00"],
+    [5, "0:05"],
+    [754, "12:34"],
+    [3599, "59:59"],
+    [3600, "1:00:00"],
+    [3723, "1:02:03"],
+    [36_000, "10:00:00"],
+  ])("%d s reads %s", (s, want) => {
+    expect(formatDuration(s)).toBe(want);
+  });
+});
+
+describe("sourceLine", () => {
+  it("joins the site, channel and duration", () => {
+    expect(
+      sourceLine({
+        site: "YouTube",
+        uploader: "Blender",
+        durationSeconds: 754,
+      }),
+    ).toBe("YouTube · Blender · 12:34");
+  });
+
+  it("drops the parts that are missing", () => {
+    expect(sourceLine({ site: "Vimeo", durationSeconds: 3723 })).toBe(
+      "Vimeo · 1:02:03",
+    );
+    expect(sourceLine({ uploader: "Blender" })).toBe("Blender");
+    expect(sourceLine({ title: "Only a title" })).toBeNull();
+    expect(sourceLine(undefined)).toBeNull();
+  });
+});
+
+describe("playlistLine", () => {
+  it("names the playlist and counts its items", () => {
+    expect(
+      playlistLine({ playlistTitle: "Open Movies", playlistCount: 12 }),
+    ).toBe("Open Movies · 12 items");
+    expect(playlistLine({ playlistTitle: "Solo", playlistCount: 1 })).toBe(
+      "Solo · 1 item",
+    );
+  });
+
+  it("is null outside a playlist", () => {
+    expect(playlistLine({ title: "a" })).toBeNull();
+    expect(playlistLine(undefined)).toBeNull();
+  });
+
+  it("shows what it has", () => {
+    expect(playlistLine({ playlistCount: 3 })).toBe("Playlist · 3 items");
+    expect(playlistLine({ playlistTitle: "Mix" })).toBe("Mix");
   });
 });
 

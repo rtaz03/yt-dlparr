@@ -93,6 +93,9 @@ func toJob(j jobs.Job) (api.Job, error) {
 	if j.ErrorCode != "" {
 		out.ErrorCode = new(api.ErrorCode(j.ErrorCode))
 	}
+	if !j.Meta.IsZero() {
+		out.Meta = toMeta(j.Meta)
+	}
 	if j.Progress != nil {
 		p, err := toProgress(*j.Progress)
 		if err != nil {
@@ -108,6 +111,24 @@ func toJob(j jobs.Job) (api.Job, error) {
 		out.Files = append(out.Files, api.JobFile{Id: fid, Name: f.Name, Size: f.Size, SavedPath: clone(f.SavedPath)})
 	}
 	return out, nil
+}
+
+func toMeta(m ytdlp.Meta) *api.JobMeta {
+	return &api.JobMeta{
+		Title:           nonEmpty(m.Title),
+		Uploader:        nonEmpty(m.Uploader),
+		DurationSeconds: clone(m.DurationSeconds),
+		Site:            nonEmpty(m.Site),
+		PlaylistTitle:   nonEmpty(m.PlaylistTitle),
+		PlaylistCount:   clone(m.PlaylistCount),
+	}
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func toProgress(p ytdlp.Progress) (api.Progress, error) {

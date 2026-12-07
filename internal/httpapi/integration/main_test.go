@@ -171,6 +171,7 @@ type job struct {
 		Size      int64   `json:"size"`
 		SavedPath *string `json:"savedPath"`
 	} `json:"files"`
+	Meta map[string]any `json:"meta"`
 }
 
 func (e env) create(t *testing.T, body string) job {

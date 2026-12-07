@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 )
@@ -101,6 +103,8 @@ func FuzzParseLine(f *testing.F) {
 		`YTDLPARR_F "/staging/Title [x].mp3"`,
 		`YTDLPARR_F ""`,
 		`YTDLPARR_F null`,
+		`YTDLPARR_M {"title": "a\u202eb", "uploader": "c", "duration": 12.5, "extractor_key": "Youtube", "playlist_title": "d", "playlist_count": 3}`,
+		`YTDLPARR_M {"duration": 1e300, "playlist_count": -1}`,
 		`[download] 50.0% of 4.00MiB`,
 		`ERROR: [youtube] x: This video is unavailable`,
 		"",
@@ -127,6 +131,12 @@ func FuzzParseLine(f *testing.F) {
 					require.LessOrEqual(t, *n, math.MaxInt32)
 					require.GreaterOrEqual(t, *n, -math.MaxInt32)
 				}
+			}
+		case Meta:
+			for _, f := range []string{ev.Title, ev.Uploader, ev.Site, ev.PlaylistTitle} {
+				require.True(t, utf8.ValidString(f))
+				require.LessOrEqual(t, utf8.RuneCountInString(f), maxTitleRunes)
+				require.False(t, strings.ContainsFunc(f, func(r rune) bool { return unicode.IsControl(r) || isBidiControl(r) }))
 			}
 		case PostprocessEvent, nil:
 		}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -93,6 +94,10 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 		CreatedAt: at, StartedAt: &at, FinishedAt: &at, ExpiresAt: &at,
 		Files:    []jobs.File{{ID: fileID, Name: "Title [id].mp3", Size: 42, SavedPath: &saved, StagedPath: "x"}},
 		Attempts: 1,
+		Meta: ytdlp.Meta{
+			Title: "Title", Uploader: "Artist", DurationSeconds: new(754), Site: "YouTube",
+			PlaylistTitle: "Mix", PlaylistCount: new(12),
+		},
 		Progress: &ytdlp.Progress{
 			JobID: jobID, Phase: "downloading", Percent: new(42.1), DownloadedBytes: new(int64(1)),
 			TotalBytes: new(int64(2)), Speed: new(int64(3)), ETA: new(int64(4)), Pass: 1,
@@ -105,6 +110,32 @@ func TestEveryJobFieldIsMapped(t *testing.T) {
 	assert.Equal(t, api.Ytdlp, *got.ErrorCode)
 	assert.InDelta(t, 3.0, *got.Progress.Speed, 0)
 	assert.Equal(t, 4, *got.Progress.Eta)
+	assert.Equal(t, &api.JobMeta{
+		Title: new("Title"), Uploader: new("Artist"), DurationSeconds: new(754), Site: new("YouTube"),
+		PlaylistTitle: new("Mix"), PlaylistCount: new(12),
+	}, got.Meta)
+}
+
+func TestJobMetaFieldsMatchByJSONName(t *testing.T) {
+	names := func(typ reflect.Type) []string {
+		var out []string
+		for f := range typ.Fields() {
+			out = append(out, jsonName(f))
+		}
+		return out
+	}
+	assert.ElementsMatch(t, names(reflect.TypeFor[api.JobMeta]()), names(reflect.TypeFor[ytdlp.Meta]()))
+}
+
+func TestJobMetaLeavesOutMissingParts(t *testing.T) {
+	j := sampleJob()
+	j.Meta = ytdlp.Meta{Title: "Title"}
+	got, err := toJob(j)
+	require.NoError(t, err)
+	assert.Equal(t, &api.JobMeta{Title: new("Title")}, got.Meta)
+	raw, err := json.Marshal(got.Meta)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"title":"Title"}`, string(raw))
 }
 
 func TestJobNullsAndEmptyFiles(t *testing.T) {
@@ -114,6 +145,10 @@ func TestJobNullsAndEmptyFiles(t *testing.T) {
 	assert.Nil(t, got.ErrorCode)
 	assert.Nil(t, got.Phase)
 	assert.Nil(t, got.Progress)
+	assert.Nil(t, got.Meta)
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"meta"`)
 	assert.NotNil(t, got.Files)
 	assert.Empty(t, got.Files)
 }

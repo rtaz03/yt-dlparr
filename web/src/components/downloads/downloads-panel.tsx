@@ -53,7 +53,9 @@ function useStateChanges(jobs: Job[]): string {
     for (const j of jobs) {
       const prev = last.current.get(j.id);
       if (prev !== undefined && prev !== j.state) {
-        changed.push(`${jobTitle(j.url, j.files)}: ${stateLabel[j.state]}.`);
+        changed.push(
+          `${jobTitle(j.url, j.files, j.meta)}: ${stateLabel[j.state]}.`,
+        );
       }
     }
     last.current = new Map(jobs.map((j) => [j.id, j.state]));

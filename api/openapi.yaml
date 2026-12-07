@@ -471,6 +471,16 @@ components:
           type: [string, "null"]
           minLength: 1
           description: Relative to the kind's save folder, or null when not saved.
+    JobMeta:
+      type: object
+      description: From yt-dlp once it has read the page; control and bidi characters removed.
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        uploader: { type: string, minLength: 1, maxLength: 120 }
+        durationSeconds: { type: integer, minimum: 0 }
+        site: { type: string, minLength: 1, maxLength: 120 }
+        playlistTitle: { type: string, minLength: 1, maxLength: 120 }
+        playlistCount: { type: integer, minimum: 0 }
     Job:
       type: object
       description: Also the `job` event's data; never includes cookies.
@@ -525,6 +535,7 @@ components:
           maxItems: 1
           description: Empty until the job completes.
           items: { $ref: "#/components/schemas/JobFile" }
+        meta: { $ref: "#/components/schemas/JobMeta" }
     JobRemoved:
       type: object
       description: The `job-removed` event's data.

@@ -69,6 +69,12 @@ rf_rewrite() {
     }' "$@"
 }
 
+# rf_redact_meta: in YTDLPARR_M lines, the uploader becomes "Test Uploader",
+# since the fixtures never carry a real channel name (rf_check refuses one).
+rf_redact_meta() {
+  perl -pe 's/^(\d+\t\d+\tYTDLPARR_M .*?"uploader": )"(?:[^"\\]|\\.)*"/$1"Test Uploader"/'
+}
+
 # rf_encode: "<ms>\t<fd>\t<line>" lines become fixture objects
 # {"ms":<ms>,"fd":<fd>,"line":"<line>"}.
 rf_encode() {
@@ -85,7 +91,7 @@ rf_encode() {
 
 # rf_assemble <stdout-stamped> <stderr-stamped> <exit> <path>...: merges the
 # two streams by time (stdout first on a tie), rewrites every form of each
-# path to {{STAGING}}, and ends with {"exit":<exit>}.
+# path to {{STAGING}}, redacts the uploader, and ends with {"exit":<exit>}.
 rf_assemble() {
   local out="$1" err="$2" code="$3" p
   shift 3
@@ -93,7 +99,7 @@ rf_assemble() {
   for p in "$@"; do
     while IFS= read -r f; do paths+=("$f"); done < <(rf_forms "$p")
   done
-  sort -s -t "$(printf '\t')" -k1,1n "$out" "$err" | rf_rewrite ${paths[@]+"${paths[@]}"} | rf_encode
+  sort -s -t "$(printf '\t')" -k1,1n "$out" "$err" | rf_rewrite ${paths[@]+"${paths[@]}"} | rf_redact_meta | rf_encode
   printf '{"exit":%d}\n' "$code"
 }
 
@@ -207,6 +213,7 @@ rf_argv() {
     '--progress-template=download:YTDLPARR_P {"status":%(progress.status|null)j,"downloaded":%(progress.downloaded_bytes|null)j,"total":%(progress.total_bytes|null)j,"estimate":%(progress.total_bytes_estimate|null)j,"speed":%(progress.speed|null)j,"eta":%(progress.eta|null)j,"frag":%(progress.fragment_index|null)j,"frags":%(progress.fragment_count|null)j,"format":%(info.format_id|null)j}'
     '--progress-template=postprocess:YTDLPARR_PP {"status":%(progress.status|null)j,"pp":%(progress.postprocessor|null)j}'
     '--print=after_move:YTDLPARR_F %(filepath)j'
+    '--print=before_dl:YTDLPARR_M %(.{title,uploader,duration,extractor_key,playlist_title,playlist_count})j'
   )
   case "$1" in
     audio) RF_ARGV+=(-x --audio-format=mp3) ;;

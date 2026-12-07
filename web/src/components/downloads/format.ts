@@ -3,7 +3,7 @@
 
 import { formatDistanceStrict } from "date-fns";
 import type { Options, Progress } from "@/api/client.ts";
-import type { JobKind } from "@/api/gen/api.schemas.ts";
+import type { JobKind, JobMeta } from "@/api/gen/api.schemas.ts";
 import {
   audioFormats,
   labelOf,
@@ -85,11 +85,53 @@ export function optionsSummary(kind: JobKind, o: Options): string {
   return `Video · ${quality} ${container}`;
 }
 
-/** The file's name without its extension, else the URL without its scheme. */
-export function jobTitle(url: string, files: readonly { name: string }[]) {
+/**
+ * The title yt-dlp reported, else the file's name without its extension,
+ * else the URL without its scheme.
+ */
+export function jobTitle(
+  url: string,
+  files: readonly { name: string }[],
+  meta?: JobMeta,
+) {
+  if (meta?.title) return meta.title;
   const name = files[0]?.name;
   if (name) return name.replace(/\.[A-Za-z0-9]{1,5}$/, "");
   return url.replace(/^https?:\/\//i, "");
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** "12:34", or "1:02:03" from an hour. */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = pad2(s % 60);
+  return h > 0 ? `${h}:${pad2(m)}:${rest}` : `${m}:${rest}`;
+}
+
+/** "YouTube · Blender · 12:34", without the parts yt-dlp didn't report. */
+export function sourceLine(meta: JobMeta | undefined): string | null {
+  if (!meta) return null;
+  const parts = [meta.site, meta.uploader];
+  if (meta.durationSeconds !== undefined) {
+    parts.push(formatDuration(meta.durationSeconds));
+  }
+  const shown = parts.filter((p): p is string => Boolean(p));
+  return shown.length > 0 ? shown.join(" · ") : null;
+}
+
+/** "Open Movies · 12 items" for an item of a playlist, else null. */
+export function playlistLine(meta: JobMeta | undefined): string | null {
+  if (!meta) return null;
+  const { playlistTitle, playlistCount } = meta;
+  if (!playlistTitle && playlistCount === undefined) return null;
+  const parts = [playlistTitle ?? "Playlist"];
+  if (playlistCount !== undefined) {
+    parts.push(`${playlistCount} ${playlistCount === 1 ? "item" : "items"}`);
+  }
+  return parts.join(" · ");
 }
 
 export function savedLocation(folder: string | null, savedPath: string) {

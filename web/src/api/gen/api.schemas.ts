@@ -264,6 +264,36 @@ export interface JobFile {
 }
 
 /**
+ * From yt-dlp once it has read the page; control and bidi characters removed.
+ */
+export interface JobMeta {
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  title?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  uploader?: string;
+  /** @minimum 0 */
+  durationSeconds?: number;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  site?: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  playlistTitle?: string;
+  /** @minimum 0 */
+  playlistCount?: number;
+}
+
+/**
  * Also the `job` event's data; never includes cookies.
  */
 export interface Job {
@@ -296,6 +326,7 @@ export interface Job {
      * @maxItems 1
      */
   files: JobFile[];
+  meta?: JobMeta;
 }
 
 export interface CreateJobRequest {

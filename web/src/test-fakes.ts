@@ -53,11 +53,13 @@ export class FakeEventSource implements EventSourceLike {
 
 /**
  * A job from Orval's faker factory with `patch` on top. Anything a test
- * checks it sets here; the rest is random (seeded per test in test-msw.ts).
- * Nothing it holds is shared with `patch`.
+ * checks it sets here; the rest is random (seeded per test in test-msw.ts),
+ * except `meta`, which is left out unless `patch` sets it, since it replaces
+ * the title. Nothing it holds is shared with `patch`.
  */
 export function job(patch: Partial<Job> = {}): Job {
-  return structuredClone(getGetJobResponseMock(patch));
+  const { meta, ...rest } = getGetJobResponseMock(patch);
+  return structuredClone(patch.meta === undefined ? rest : { ...rest, meta });
 }
 
 /** One cookies.txt entry for `domain` with a fixed expiry and value. */

@@ -225,6 +225,11 @@ func (m *Manager) onEvent(id string, ev ytdlp.Event) {
 			e.lastProgress = now
 			m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
 		}
+	case ytdlp.Meta:
+		if e.rec.Meta.IsZero() && !ev.IsZero() {
+			e.rec.Meta = ev.Clone()
+			m.putLocked(e)
+		}
 	case ytdlp.PostprocessEvent:
 		m.setPhaseLocked(e, PhasePostprocessing)
 		if e.progress != nil {

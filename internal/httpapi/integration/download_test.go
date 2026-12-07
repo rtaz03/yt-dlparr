@@ -24,6 +24,9 @@ func TestAudioJobEndsInADownload(t *testing.T) {
 	assert.Equal(t, name, f.Name)
 	require.NotNil(t, f.SavedPath)
 	assert.Equal(t, "Music/"+name, *f.SavedPath)
+	assert.Equal(t, map[string]any{
+		"title": "Short Test Video 7 At 15 Seconds", "uploader": "Test Uploader", "durationSeconds": 15.0, "site": "YouTube",
+	}, j.Meta)
 
 	saved, err := os.ReadFile(filepath.Join(e.audioDir, "Music", name))
 	require.NoError(t, err)
@@ -78,4 +81,5 @@ func TestFailedJobCarriesYtDlpsError(t *testing.T) {
 	require.NotNil(t, j.Error)
 	assert.Contains(t, *j.Error, "ERROR:")
 	assert.Empty(t, j.Files)
+	assert.Nil(t, j.Meta, "the job failed before yt-dlp read the page")
 }

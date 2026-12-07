@@ -2,14 +2,17 @@ import { DownloadIcon } from "lucide-react";
 import { Progress as ProgressPrimitive } from "radix-ui";
 import { memo, type ReactNode, useId } from "react";
 import { fileUrl, type Job, type Progress } from "@/api/client.ts";
+import type { JobMeta } from "@/api/gen/api.schemas.ts";
 import type { HistoryRecord } from "@/lib/history.ts";
 import {
   formatBytes,
   jobTitle,
   optionsSummary,
+  playlistLine,
   progressLine,
   progressValueText,
   savedLocation,
+  sourceLine,
 } from "./format.ts";
 
 export type SaveFolders = { video: string | null; audio: string | null };
@@ -51,16 +54,20 @@ function Action({
 
 function CardShell({
   title,
+  source,
   meta,
   badge,
   children,
 }: {
   title: string;
+  source?: JobMeta;
   meta: string;
   badge: ReactNode;
   children?: ReactNode;
 }) {
   const titleId = useId();
+  const from = sourceLine(source);
+  const playlist = playlistLine(source);
   return (
     <article
       aria-labelledby={titleId}
@@ -68,9 +75,23 @@ function CardShell({
     >
       <div className="flex justify-between gap-2">
         <div className="min-w-0">
-          <div id={titleId} className="font-medium [overflow-wrap:anywhere]">
+          <div
+            id={titleId}
+            title={title}
+            className="line-clamp-2 font-medium [overflow-wrap:anywhere]"
+          >
             {title}
           </div>
+          {from && (
+            <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {from}
+            </div>
+          )}
+          {playlist && (
+            <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {playlist}
+            </div>
+          )}
           <div className="text-xs text-muted-foreground">{meta}</div>
         </div>
         {badge}
@@ -131,7 +152,7 @@ export const JobCard = memo(function JobCard({
   onRetry,
   onRemove,
 }: JobCardProps) {
-  const title = jobTitle(job.url, job.files);
+  const title = jobTitle(job.url, job.files, job.meta);
   const summary = optionsSummary(job.kind, job.options);
   const folder = saveFolders?.[job.kind] ?? null;
 
@@ -139,6 +160,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        source={job.meta}
         meta={`${summary} · waiting for a slot`}
         badge={<StateBadge tone="neutral">Queued</StateBadge>}
       >
@@ -157,6 +179,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        source={job.meta}
         meta={summary}
         badge={<StateBadge tone="neutral">{phaseLabel[phase]}</StateBadge>}
       >
@@ -176,6 +199,7 @@ export const JobCard = memo(function JobCard({
     return (
       <CardShell
         title={title}
+        source={job.meta}
         meta={file ? `${summary} · ${formatBytes(file.size)}` : summary}
         badge={<StateBadge tone="done">Done</StateBadge>}
       >
@@ -202,6 +226,7 @@ export const JobCard = memo(function JobCard({
   return (
     <CardShell
       title={title}
+      source={job.meta}
       meta={summary}
       badge={
         <StateBadge tone={failed ? "failed" : "neutral"}>
@@ -246,7 +271,8 @@ export const ExpiredCard = memo(function ExpiredCard({
   const saved = record.files.find((f) => f.savedPath)?.savedPath;
   return (
     <CardShell
-      title={jobTitle(record.url, record.files)}
+      title={jobTitle(record.url, record.files, record.meta)}
+      source={record.meta}
       meta={`${optionsSummary(record.kind, record.options)} · expired`}
       badge={<StateBadge tone="neutral">Expired</StateBadge>}
     >

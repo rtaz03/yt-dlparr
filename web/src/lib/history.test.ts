@@ -49,6 +49,27 @@ describe("toRecord", () => {
     });
   });
 
+  it("keeps the job's meta, so a reload keeps the title", () => {
+    const meta = {
+      title: "Song",
+      uploader: "Band",
+      durationSeconds: 754,
+      site: "YouTube",
+      playlistTitle: "Mix",
+      playlistCount: 3,
+    };
+    expect(toRecord(job({ meta })).meta).toEqual(meta);
+  });
+
+  it("copies only the meta fields it knows", () => {
+    const meta = { title: "Song", extra: "x" } as Job["meta"];
+    expect(toRecord(job({ meta })).meta).toEqual({ title: "Song" });
+  });
+
+  it("has no meta before yt-dlp reports it", () => {
+    expect(toRecord(job({ meta: undefined }))).not.toHaveProperty("meta");
+  });
+
   it("never keeps cookie text, even if it reaches the options", () => {
     const leaky = job({
       options: { useCookies: true, cookies: "secret" } as Job["options"],
@@ -76,6 +97,12 @@ describe("history store", () => {
     const [r] = await listHistory();
     expect(r?.state).toBe("completed");
     expect(r?.files).toHaveLength(1);
+  });
+
+  it("stores the meta with the record", async () => {
+    await recordJob(job({ meta: { title: "Song", site: "Vimeo" } }));
+    const [r] = await listHistory();
+    expect(r?.meta).toEqual({ title: "Song", site: "Vimeo" });
   });
 });
 

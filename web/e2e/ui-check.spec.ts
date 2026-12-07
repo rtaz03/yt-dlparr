@@ -116,6 +116,50 @@ const panelJobs: Record<string, Record<string, unknown>> = {
       },
     ],
   },
+  "downloading-meta": {
+    url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+    kind: "video",
+    options: { videoQuality: "1080", videoContainer: "mp4" },
+    state: "running",
+    phase: "downloading",
+    progress: {
+      jobId: baseJob.id,
+      phase: "downloading",
+      percent: 37.5,
+      downloadedBytes: 375_000_000,
+      totalBytes: 1_000_000_000,
+      speed: 12_400_000,
+      eta: 50,
+      pass: 1,
+    },
+    meta: {
+      title:
+        "Big Buck Bunny 60fps 4K: the official Blender Foundation open movie, remastered with a new score and extended credits for its anniversary",
+      uploader: "Blender",
+      durationSeconds: 634,
+      site: "YouTube",
+    },
+  },
+  "done-playlist": {
+    state: "completed",
+    finishedAt: "2026-12-06T10:04:00Z",
+    files: [
+      {
+        id: "00000000-0000-4000-8000-000000000002",
+        name: "Rainy Window [x7Qp2LmA9Zc].mp3",
+        size: 61_200_000,
+        savedPath: "Rainy Window [x7Qp2LmA9Zc].mp3",
+      },
+    ],
+    meta: {
+      title: "Rainy Window (lo-fi mix)",
+      uploader: "Open Sound Archive",
+      durationSeconds: 4321,
+      site: "Bandcamp",
+      playlistTitle: "Late Night Rain",
+      playlistCount: 12,
+    },
+  },
   failed: {
     url: "https://example.com/watch/private-clip",
     kind: "video",

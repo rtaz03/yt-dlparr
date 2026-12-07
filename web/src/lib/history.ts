@@ -12,7 +12,7 @@ import {
   type UseStore,
 } from "idb-keyval";
 import type { Job, JobState, Options } from "@/api/client.ts";
-import type { JobKind } from "@/api/gen/api.schemas.ts";
+import type { JobKind, JobMeta } from "@/api/gen/api.schemas.ts";
 
 export type HistoryFile = {
   name: string;
@@ -30,6 +30,7 @@ export type HistoryRecord = {
   files: HistoryFile[];
   createdAt: string;
   finishedAt: string | null;
+  meta?: JobMeta;
 };
 
 const optionKeys = [
@@ -50,6 +51,23 @@ const optionKeys = [
   "downloadToBrowser",
 ] as const satisfies readonly (keyof Options)[];
 
+const metaKeys = [
+  "title",
+  "uploader",
+  "durationSeconds",
+  "site",
+  "playlistTitle",
+  "playlistCount",
+] as const satisfies readonly (keyof JobMeta)[];
+
+function pickMeta(m: JobMeta): JobMeta {
+  const out: Record<string, unknown> = {};
+  for (const k of metaKeys) {
+    if (m[k] !== undefined) out[k] = m[k];
+  }
+  return out as JobMeta;
+}
+
 function pickOptions(o: Options): Options {
   const out: Record<string, unknown> = {};
   for (const k of optionKeys) {
@@ -59,7 +77,7 @@ function pickOptions(o: Options): Options {
 }
 
 export function toRecord(job: Job): HistoryRecord {
-  return {
+  const record: HistoryRecord = {
     id: job.id,
     url: job.url,
     kind: job.kind,
@@ -74,6 +92,8 @@ export function toRecord(job: Job): HistoryRecord {
     createdAt: job.createdAt,
     finishedAt: job.finishedAt,
   };
+  if (job.meta) record.meta = pickMeta(job.meta);
+  return record;
 }
 
 export function newestFirst<T extends { id: string; createdAt: string }>(

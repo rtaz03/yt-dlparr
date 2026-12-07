@@ -307,6 +307,9 @@ type Job struct {
 	Id         openapi_types.UUID `json:"id"`
 	Kind       JobKind            `json:"kind"`
 
+	// Meta From yt-dlp once it has read the page; control and bidi characters removed.
+	Meta *JobMeta `json:"meta,omitempty"`
+
 	// Options Mirrored field for field by the web form; a job's `options` have the defaults applied.
 	Options Options `json:"options"`
 
@@ -332,6 +335,16 @@ type JobFile struct {
 
 // JobKind defines model for JobKind.
 type JobKind string
+
+// JobMeta From yt-dlp once it has read the page; control and bidi characters removed.
+type JobMeta struct {
+	DurationSeconds *int    `json:"durationSeconds,omitempty"`
+	PlaylistCount   *int    `json:"playlistCount,omitempty"`
+	PlaylistTitle   *string `json:"playlistTitle,omitempty"`
+	Site            *string `json:"site,omitempty"`
+	Title           *string `json:"title,omitempty"`
+	Uploader        *string `json:"uploader,omitempty"`
+}
 
 // JobPhase defines model for JobPhase.
 type JobPhase string

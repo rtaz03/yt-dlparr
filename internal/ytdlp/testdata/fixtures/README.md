@@ -8,7 +8,7 @@ One JSON object per line: `{"ms": <offset since start>, "fd": 1|2, "line": "<tex
 
 ## Recorded
 
-`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default job's argv for the scenario's kind under the server's minimal environment: audio is `-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`, video is `--format-sort=vcodec:h264,ext:mp4:m4a --merge-output-format=mp4 --remux-video=mp4 --embed-thumbnail --embed-metadata --embed-chapters`. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
+`just record-fixtures` (`scripts/record-fixtures.sh`) records these with yt-dlp **2026.12.06** (the pinned official binary, SHA-256 checked), running the default job's argv for the scenario's kind under the server's minimal environment: audio is `-x --audio-format=mp3 --embed-thumbnail --embed-metadata --embed-chapters`, video is `--format-sort=vcodec:h264,ext:mp4:m4a --merge-output-format=mp4 --remux-video=mp4 --embed-thumbnail --embed-metadata --embed-chapters`. Recording needs the network, a local `ffmpeg` and `deno`, and never runs in CI. The recorder replaces the uploader in the `YTDLPARR_M` metadata line with `Test Uploader`, then refuses output that contains a home-directory path, the temporary folder, or any uploader or channel name from the video's metadata.
 
 | Scenario | Source URL | Licence | Outcome |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 | `progress-stderr` | Progress on stderr, one file, exit 0 |
 | `untagged-failure` | Untagged lines only, exit 2 |
 | `no-file` | No output and no file, exit 101 (as a `--max-filesize` skip) |
-| `slow` | 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
+| `slow` | A metadata line, 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
 
 ## Built into the fake
 

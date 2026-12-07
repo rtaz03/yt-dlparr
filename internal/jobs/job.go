@@ -63,6 +63,7 @@ type Record struct {
 	ExpiresAt  *time.Time    `json:"expiresAt"`
 	Files      []File        `json:"files"`
 	Attempts   int           `json:"attempts"`
+	Meta       ytdlp.Meta    `json:"meta,omitzero"`
 }
 
 type Job struct {
@@ -77,6 +78,7 @@ func (r Record) Clone() Record {
 	c.StartedAt = clonePtr(r.StartedAt)
 	c.FinishedAt = clonePtr(r.FinishedAt)
 	c.ExpiresAt = clonePtr(r.ExpiresAt)
+	c.Meta = r.Meta.Clone()
 	if r.Files != nil {
 		c.Files = make([]File, len(r.Files))
 		for i, f := range r.Files {

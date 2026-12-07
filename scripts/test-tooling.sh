@@ -177,6 +177,11 @@ got="$(printf '7\t1\tsay "hi" \\ back\ttab\n9\t2\tcaf\xc3\xa9\n' | rf_encode)"
 want="$(printf '{"ms":7,"fd":1,"line":"say \\"hi\\" \\\\ back\\ttab"}\n{"ms":9,"fd":2,"line":"caf\xc3\xa9"}')"
 expect_eq "rf_encode writes one fixture object per line" "$want" "$got"
 
+meta_in=$'1\t1\tYTDLPARR_M {"title": "T", "uploader": "Some \\"One\\" \\u00e9", "duration": 15}\n2\t1\tYTDLPARR_F "uploader": "keep"'
+meta_want=$'1\t1\tYTDLPARR_M {"title": "T", "uploader": "Test Uploader", "duration": 15}\n2\t1\tYTDLPARR_F "uploader": "keep"'
+got="$(printf '%s\n' "$meta_in" | rf_redact_meta)"
+expect_eq "rf_redact_meta replaces the uploader in metadata lines only" "$meta_want" "$got"
+
 printf '5\t1\tout late\n' >"$tmp/rf1"
 printf '0\t1\tout early\n' >>"$tmp/rf1"
 printf '5\t2\terr tie\n3\t2\terr mid\n' >"$tmp/rf2"

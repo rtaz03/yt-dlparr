@@ -8,10 +8,11 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 - `YTDLPARR_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`). At `debug` the log carries yt-dlp's output for each job, never cookies.
 - The example `compose.yaml` takes its user from `PUID` and `PGID` in the shell or a `.env` file, defaulting to 1000:1000.
-- A stall timeout: a download that shows no progress for `YTDLPARR_STALL_TIMEOUT` (default `10m`) is stopped and fails with "The download stopped making progress." (`errorCode: stalled`). Silent post-processing doesn't count.
+- A stall timeout: a download that shows no progress for `YTDLPARR_STALL_TIMEOUT` (default `10m`) is stopped and fails with "The download stopped making progress." (`errorCode: stalled`). Silent post-processing doesn't count. Left unset with a `YTDLPARR_JOB_TIMEOUT` of `10m` or less, it is off.
 - `YTDLPARR_SOCKET_TIMEOUT` (default `20s`) and `YTDLPARR_RETRIES` (default `10`) tune yt-dlp's own retries, which now wait 1 s, doubling up to 30 s, between tries.
 - `YTDLPARR_PROXY` sends yt-dlp's traffic through a proxy; it never appears in the log, errors or `/api/info`. `YTDLPARR_LIMIT_RATE` caps each download's speed.
 - `/api/info` reports `eventsRetryMs`, the wait before the page reopens a dropped event stream.
+- Each download card shows the video's title, site, channel and length (and the playlist it came from) as soon as yt-dlp reads the page, and keeps them in the browser's history. Jobs carry them as `meta` in the API.
 
 ### Changed
 

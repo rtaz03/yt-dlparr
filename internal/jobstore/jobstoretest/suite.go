@@ -41,6 +41,17 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		assert.Equal(t, r, got)
 	})
 
+	t.Run("a record without meta keeps it nil", func(t *testing.T) {
+		s := newStore(t)
+		r := FullRecord(idA, base)
+		r.Meta = jobs.Record{}.Meta
+		require.NoError(t, s.Put(ctx, r))
+		got, err := s.Get(ctx, idA)
+		require.NoError(t, err)
+		assert.True(t, got.Meta.IsZero())
+		assert.Equal(t, r, got)
+	})
+
 	t.Run("get unknown is ErrNotFound", func(t *testing.T) {
 		s := newStore(t)
 		_, err := s.Get(ctx, "00000000-0000-4000-8000-0000000000ff")
@@ -180,6 +191,13 @@ func FullRecord(id string, createdAt time.Time) jobs.Record {
 		}},
 		Attempts: 1,
 	}
+	m := &r.Meta
+	m.Title = "Title"
+	m.Uploader = "Artist"
+	m.DurationSeconds = new(754)
+	m.Site = "YouTube"
+	m.PlaylistTitle = "Mix"
+	m.PlaylistCount = new(12)
 	o := &r.Options
 	o.AudioOnly = true
 	o.VideoQuality = "best"
@@ -211,6 +229,9 @@ func mutate(r *jobs.Record) {
 	*r.ExpiresAt = r.ExpiresAt.Add(time.Hour)
 	*r.Files[0].SavedPath = "changed"
 	r.Files[0].Name = "changed"
+	r.Meta.Title = "changed"
+	*r.Meta.DurationSeconds = 1
+	*r.Meta.PlaylistCount = 1
 }
 
 func ids(rs []jobs.Record) []string {

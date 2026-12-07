@@ -10,10 +10,12 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 // All tests share one server, so the panel also lists other tests' jobs:
 // URLs carry a per-test folder (the scenario is only the last segment) and
 // cards are found by title. The tests in this file run in order in one
-// worker, so a completed card (titled by its file) is the newest one.
+// worker, so a completed card (titled by the fixture's metadata) is the
+// newest one.
 test.describe.configure({ mode: "default" });
 
-const stem = "Short Test Video 7 At 15 Seconds [almHxrDJeuE]";
+const fixtureTitle = "Short Test Video 7 At 15 Seconds";
+const stem = `${fixtureTitle} [almHxrDJeuE]`;
 const videoName = `${stem}.mp4`;
 const audioName = `${stem}.mp3`;
 const media = (name: string) => `fake media for ${name}\n`;
@@ -179,8 +181,9 @@ test("a download with the default options reaches the browser and the save folde
 
   await expect(page.getByText(`Downloaded ${videoName}.`)).toBeVisible();
   await openPanel(page);
-  const done = card(page, stem).first();
+  const done = card(page, fixtureTitle).first();
   await expect(done).toContainText("Done");
+  await expect(done).toContainText("YouTube · Test Uploader · 0:15");
   await expect(done).toContainText("Video · Best quality MP4");
   await expect(done).toContainText(`Saved to ${e2eDir("video", videoName)}`);
   await expect(
@@ -250,7 +253,7 @@ test("a video download with options from every Advanced tab", async ({
   const file = await download;
   expect(await readFile(await file.path(), "utf8")).toBe(media(videoName));
   await openPanel(page);
-  const done = card(page, stem).first();
+  const done = card(page, fixtureTitle).first();
   await expect(done).toContainText("Done");
   await expect(done).toContainText("Video · 1080p MKV");
   await expect(done).not.toContainText("Saved to");
@@ -260,7 +263,7 @@ test("cancelling a running download", async ({ page }) => {
   await open(page);
   await submit(page, "https://fixtures.invalid/e2e-cancel/slow");
   await openPanel(page);
-  const running = card(page, "fixtures.invalid/e2e-cancel/slow");
+  const running = card(page, "Slow Download");
   await expect(running).toContainText("Downloading");
   await expect(
     running.getByRole("progressbar", { name: "Download progress" }),
@@ -272,9 +275,7 @@ test("cancelling a running download", async ({ page }) => {
   await running.getByRole("button", { name: "Cancel" }).click();
   await expect(running).toContainText("Cancelled");
   await expect(running.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(
-    page.getByText("Cancelled fixtures.invalid/e2e-cancel/slow."),
-  ).toBeVisible();
+  await expect(page.getByText("Cancelled Slow Download.")).toBeVisible();
 });
 
 test("a failed download shows yt-dlp's error and retries", async ({ page }) => {
@@ -340,7 +341,7 @@ test("retrying an expired job from this browser's history", async ({
   });
   const file = await download;
   expect(await readFile(await file.path(), "utf8")).toBe(media(audioName));
-  await expect(card(page, stem).first()).toContainText("Done");
+  await expect(card(page, fixtureTitle).first()).toContainText("Done");
 });
 
 test("Clear history forgets the jobs the server no longer holds", async ({
@@ -383,7 +384,7 @@ test("cookies are sent with a job and never shown or kept", async ({
   const file = await download;
   expect(await readFile(await file.path(), "utf8")).toBe(media(audioName));
   await openPanel(page);
-  const done = card(page, stem).first();
+  const done = card(page, fixtureTitle).first();
   await expect(done).toContainText("Done");
   await expect(done).toContainText("Audio · MP3");
 
