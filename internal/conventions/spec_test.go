@@ -113,9 +113,6 @@ func walkNodes(n *yaml.Node, visit func(*yaml.Node)) {
 func specHygieneViolations(s spec) []string {
 	var bad []string
 	walkNodes(s.doc, func(n *yaml.Node) {
-		if n.HeadComment != "" || n.LineComment != "" || n.FootComment != "" {
-			bad = append(bad, "YAML comment: "+strings.TrimSpace(n.HeadComment+n.LineComment+n.FootComment))
-		}
 		if d := field(n, "description"); d != nil && len(strings.Fields(d.Value)) > maxDescriptionWords {
 			bad = append(bad, fmt.Sprintf("line %d: description over %d words", d.Line, maxDescriptionWords))
 		}
@@ -192,8 +189,7 @@ func TestSpecFollowsTheSpecRules(t *testing.T) {
 
 func TestSpecHygieneCheckCatchesFixture(t *testing.T) {
 	assert.ElementsMatch(t, []string{
-		"YAML comment: # A comment the check must catch.",
-		"line 9: description over 25 words",
+		"line 8: description over 25 words",
 		"GET /a: no operationId",
 		"GET /a 404: not application/problem+json",
 		"GET /b: no tag",

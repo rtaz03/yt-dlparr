@@ -74,7 +74,7 @@ Commits are one line in the [Conventional Commits](https://www.conventionalcommi
 feat(jobs): retry a failed job from the history panel
 ```
 
-Scopes: `api`, `jobs`, `ytdlp`, `files`, `config`, `web`, `docker`, `ci`, `docs`, `plans`, `agents`, `tooling`, `deps`. commitlint rejects anything else, including a body or a `Co-Authored-By` trailer.
+The allowed scopes are in `tools/commitlint.config.mjs`. commitlint rejects anything else, including a body or a `Co-Authored-By` trailer.
 
 Commit with your GitHub no-reply address, and keep personal information out of the repository: no real names, other accounts or absolute paths from your machine. `scripts/check-private.sh` catches home-directory paths in files and commit messages.
 
@@ -100,7 +100,6 @@ Open a pull request against `main`. Before asking for review:
 - `just check` passes.
 - New behaviour has tests that were seen failing first.
 - The design, README and docs match what you built. User-facing docs follow [Diátaxis](https://diataxis.fr/): how-to guides in `docs/how-to/`, explanations in `docs/explanation/`.
-- User-facing messages are at most 25 words, one or two sentences, ending with a period.
 - Cookies never reach jobs, responses, events, logs, errors or served files.
 
 Reviewers look at correctness against the design's contracts, security (argv, path containment, cookies, the `Host` check), test quality, and, for the web app, accessibility to WCAG 2.2 AA. Releases are covered in [How to release yt-dlparr](docs/how-to/release.md).

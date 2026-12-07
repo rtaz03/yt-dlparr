@@ -9,11 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-var (
-	xssSinks     = regexp.MustCompile(`\.(innerHTML|outerHTML)\b|\binsertAdjacentHTML\b|\bdocument\.write(ln)?\b|\bnew\s+Function\b|(^|[^\w.])eval\s*\(|\.eval\s*\(|\bdangerouslySetInnerHTML\b|\bsrc[Dd]oc\b`)
-	lineComment  = regexp.MustCompile(`(^|[^:])//.*$`)
-	blockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-)
+var xssSinks = regexp.MustCompile(`\.(innerHTML|outerHTML)\b|\binsertAdjacentHTML\b|\bdocument\.write(ln)?\b|\bnew\s+Function\b|(^|[^\w.])eval\s*\(|\.eval\s*\(|\bdangerouslySetInnerHTML\b|\bsrc[Dd]oc\b`)
 
 func isWebTest(rel string) bool {
 	return strings.HasSuffix(rel, ".test.ts") || strings.HasSuffix(rel, ".test.tsx")
@@ -27,11 +23,7 @@ func xssViolations(t *testing.T, root string) []string {
 	})
 	var bad []string
 	for _, rel := range files {
-		src := blockComment.ReplaceAllStringFunc(string(readFile(t, root, rel)), func(c string) string {
-			return strings.Repeat("\n", strings.Count(c, "\n"))
-		})
-		for i, line := range strings.Split(src, "\n") {
-			line = lineComment.ReplaceAllString(line, "$1")
+		for i, line := range strings.Split(string(readFile(t, root, rel)), "\n") {
 			if m := xssSinks.FindString(line); m != "" {
 				bad = append(bad, fmt.Sprintf("%s:%d: %s", rel, i+1, strings.TrimLeft(m, " (=")))
 			}

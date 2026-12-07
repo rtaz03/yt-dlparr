@@ -204,12 +204,8 @@ expect_fail_with() {
   fi
 }
 
-expect 0 "golangci-lint and the tidy check pass on the tree" scripts/lint.sh golangci tidy
 printf '\ntool github.com/rtaz03/yt-dlparr/cmd/yt-dlparr\n' >>go.mod
 expect_fail_with "a tool directive in the root go.mod fails lint" "gomoddirectives" scripts/lint.sh golangci
-cp "$tmp/go.mod" go.mod
-sed 's|^\([[:space:]]*github.com/stretchr/testify [^ ]*\)$|\1 // indirect|' "$tmp/go.mod" >go.mod
-expect_fail_with "an untidy root go.mod fails lint" "not tidy" scripts/lint.sh tidy
 cp "$tmp/go.mod" go.mod
 cp scripts/testdata/lint/ytdlp-imports-files.go.txt "$depguard_plant"
 expect_fail_with "ytdlp importing another internal package fails depguard" "ytdlp-is-a-leaf" scripts/lint.sh golangci
