@@ -41,6 +41,10 @@ smoke_owner_mode_ok() {
   [[ "$1" == "1000:1000 644" ]]
 }
 
+smoke_root_tree_ok() {
+  [[ "$1" == 0 && -z "$2" ]]
+}
+
 smoke_tmp_root() {
   echo "${SMOKE_TMPDIR:-${TMPDIR:-/tmp}}"
 }
@@ -100,6 +104,10 @@ smoke_licences_missing() {
   for file in "${SMOKE_LICENCE_FILES[@]}"; do
     [[ -s "$1/$file" ]] || echo "$file"
   done
+}
+
+smoke_pinned_ytdlp() {
+  sed -n 's/^ARG YTDLP_VERSION=//p' "$1" | head -n 1
 }
 
 smoke_running() {
@@ -278,7 +286,7 @@ smoke_main() {
   echo "smoke: ${SMOKE_IMAGE}$( ((SMOKE_FULL)) && echo ' (full)')"
   if ! docker run --pull never --platform "$SMOKE_PLATFORM" --detach --name "$smoke_name" \
     --read-only \
-    --tmpfs /tmp:exec,mode=1777,size=512m \
+    --tmpfs /tmp:noexec,nosuid,mode=1777,size=64m \
     --cap-drop ALL \
     --stop-timeout 15 \
     --security-opt no-new-privileges \
@@ -337,6 +345,23 @@ smoke_main() {
     smoke_ok "the image ships its ${#SMOKE_LICENCE_FILES[@]} licence files in /usr/share/licenses/yt-dlparr"
   else
     smoke_fail "the image ships its licence files in /usr/share/licenses/yt-dlparr (missing or empty: $(tr '\n' ' ' <<<"$missing"))"
+  fi
+
+  local tree tree_status=0
+  tree="$(smoke_helper find /proc/1/root/opt/yt-dlp ! -user 0 -o -perm /022 2>&1)" || tree_status=$?
+  if smoke_root_tree_ok "$tree_status" "$tree"; then
+    smoke_ok "everything under /opt/yt-dlp is owned by root and not writable by group or others"
+  else
+    smoke_fail "everything under /opt/yt-dlp is owned by root and not writable by group or others (status ${tree_status}: $(head -n 5 <<<"$tree" | tr '\n' ' '))"
+  fi
+
+  local pinned ran
+  pinned="$(smoke_pinned_ytdlp docker/Dockerfile)"
+  ran="$(docker exec "$smoke_name" yt-dlp --version 2>&1 || true)"
+  if [[ -n "$pinned" && "$ran" == "$pinned" ]]; then
+    smoke_ok "yt-dlp --version is ${pinned} with a read-only root and a noexec /tmp"
+  else
+    smoke_fail "yt-dlp --version is ${pinned:-the pinned version} with a read-only root and a noexec /tmp (got '${ran}')"
   fi
 
   if ((SMOKE_FULL)); then

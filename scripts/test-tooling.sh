@@ -176,7 +176,6 @@ expect 1 "rf_check fails when the temp root remains" rf_check "$tmp/root.jsonl" 
 printf '{"ms":0,"fd":2,"line":"by SOMEBODY here"}\n' >"$tmp/name.jsonl"
 expect 1 "rf_check fails when a forbidden name appears, in any case" rf_check "$tmp/name.jsonl" /var/t/rec -- Somebody
 
-# generate.sh --check (regenerates; slow, so run once per case)
 expect 0 "the drift check passes on the committed generated code" scripts/generate.sh --check
 printf '// hand edit\n' >>"$drift_go"
 cp "$drift_go" "$tmp/edited.go"
@@ -191,8 +190,6 @@ printf '// hand edit\n' >>"$drift_ts"
 expect 1 "the drift check fails when the generated web client is edited" scripts/generate.sh --check
 cp "$tmp/gen/api.schemas.ts" "$drift_ts"
 
-# lint boundaries (each case must fail for its own reason, named by the pattern)
-# expect_fail_with <description> <pattern> <command...>
 expect_fail_with() {
   local desc="$1" pattern="$2" out
   shift 2
@@ -212,9 +209,6 @@ cp scripts/testdata/lint/ytdlp-imports-files.go.txt "$depguard_plant"
 expect_fail_with "ytdlp importing another internal package fails depguard" "ytdlp-is-a-leaf" scripts/lint.sh golangci
 rm -f "$depguard_plant"
 
-# lint_case <fixture in scripts/testdata/lint> <file to plant> <pattern> <description>:
-# plants the fixture, lints only its folder and expects output matching the
-# pattern (a depguard rule name, or a forbidigo message).
 lint_case() {
   local fixture="$1" dest="$2" rule="$3" desc="$4"
   mkdir -p "$(dirname "$dest")"
@@ -253,11 +247,9 @@ TS
 expect_fail_with "a message missing from the catalogs fails lingui check sync" "FAIL sync" scripts/lint.sh lingui
 rm -f "$lingui_plant"
 
-# smoke.sh argument handling (sourced; no Docker)
 # shellcheck source=scripts/smoke.sh
 source scripts/smoke.sh
 
-# smoke_args <args...>: prints "<full> <image>" from smoke_parse_args, or "error <status>".
 smoke_args() {
   local status=0
   smoke_parse_args "$@" 2>/dev/null || status=$?
@@ -279,6 +271,9 @@ expect 0 "smoke_owner_mode_ok accepts 1000:1000 and 644" smoke_owner_mode_ok "10
 expect 1 "smoke_owner_mode_ok rejects another owner" smoke_owner_mode_ok "0:0 644"
 expect 1 "smoke_owner_mode_ok rejects another mode" smoke_owner_mode_ok "1000:1000 600"
 expect 1 "smoke_owner_mode_ok rejects empty output" smoke_owner_mode_ok ""
+expect 0 "smoke_root_tree_ok accepts a find that ran and printed nothing" smoke_root_tree_ok 0 ""
+expect 1 "smoke_root_tree_ok rejects a file not owned by root or writable by group or others" smoke_root_tree_ok 0 "/proc/1/root/opt/yt-dlp/_internal/x.so"
+expect 1 "smoke_root_tree_ok rejects a find that failed" smoke_root_tree_ok 1 ""
 
 smoke_json='{"streams": [{"codec_name": "h264"}, {"codec_name": "mov_text"}], "format": {"duration": "494.2"}}'
 expect 0 "smoke_media_ok accepts media matching every pattern" smoke_media_ok "$smoke_json" '"codec_name": "mov_text"' '"duration": "4[0-9]{2}\.'
@@ -297,7 +292,6 @@ expect_eq "smoke's temp folder defaults to TMPDIR" /var/t "$(SMOKE_TMPDIR='' TMP
 expect_eq "smoke's temp folder defaults to /tmp without TMPDIR" /tmp "$(SMOKE_TMPDIR='' TMPDIR='' smoke_tmp_root)"
 expect_eq "SMOKE_TMPDIR overrides smoke's temp folder" /srv/smoke "$(SMOKE_TMPDIR=/srv/smoke TMPDIR=/var/t smoke_tmp_root)"
 
-# smoke_curl_args <args...>: prints the argv smoke_curl passes to curl.
 smoke_curl_args() {
   curl() { echo "$*"; }
   smoke_curl "$@"
@@ -307,8 +301,6 @@ expect_eq "smoke_curl bounds every request" "--max-time 10 --connect-timeout 5 -
 expect 1 "smoke.sh calls curl only through smoke_curl" grep -nE '(^|[^_[:alnum:]])curl[[:space:]]+-' scripts/smoke.sh
 expect_eq "every docker run in smoke.sh has --pull never" "$(grep -c 'docker run -' scripts/smoke.sh)" "$(grep -c 'docker run --pull never' scripts/smoke.sh)"
 
-# The image has no shell: smoke reads files with docker cp and runs uid and
-# stat checks in a helper container on distroless's pinned :debug image.
 expect_eq "smoke's helper joins the container's PID and network namespaces as 1000:1000, read-only, with no capabilities" \
   "--rm --pid container:box --network container:box --volumes-from box:ro --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges" \
   "$(smoke_helper_args box | tr '\n' ' ' | sed 's/ $//')"
@@ -338,6 +330,9 @@ expect_eq "smoke_licences_missing finds every licence file in a copied folder" "
 rm "$tmp/licences/SOURCES"
 expect_eq "smoke_licences_missing names empty and missing licence files" "deno/LICENSE.md SOURCES" \
   "$(smoke_licences_missing "$tmp/licences" | tr '\n' ' ' | sed 's/ $//')"
+
+expect_eq "smoke_pinned_ytdlp reads the Dockerfile's yt-dlp version" "2026.12.06" \
+  "$(smoke_pinned_ytdlp scripts/testdata/renovate/bad-digests.Dockerfile)"
 
 stages=scripts/testdata/dockerfile/stages.txt
 expect_eq "dockerfile-image prints the image a stage starts from, whatever the keywords' case" \
@@ -397,6 +392,12 @@ sed 's/^FROM distroless AS app$/FROM distroless-debug AS app/' docker/Dockerfile
 expect 0 "df_runtime_problems refuses distroless's :debug image as the runtime's base" \
   grep -q '^runtime starts from gcr.io/distroless/cc-debian13:debug@' <(df_runtime_problems "$tmp/Dockerfile.debug-base")
 
+expect_eq "the app takes yt-dlp's onedir tree, its symlink and licences from the ytdlp stage alone" \
+  "COPY --link --from=ytdlp /out/ /" \
+  "$(awk '/^FROM distroless AS app$/,/^FROM app AS debug$/' docker/Dockerfile | grep -E -- '--from=ytdlp')"
+expect 0 "the ytdlp stage links yt-dlp to the onedir build's executable" \
+  grep -qF "ln -s \"/opt/yt-dlp/\${ytdlp}\" /out/usr/local/bin/yt-dlp" docker/Dockerfile
+
 expect 0 "FFmpeg's runtime checks run on the distroless base" grep -qx 'FROM distroless AS ffmpeg-checked' docker/Dockerfile
 expect 0 "the runtime checks see the added .debs as the runtime does" \
   grep -qx 'COPY --link --from=runtime-debs /rootfs/ /' <(awk '/^FROM distroless AS ffmpeg-checked$/,/^RUN /' docker/Dockerfile)
@@ -406,6 +407,58 @@ expect 0 "the hardening check takes FFmpeg from its build" grep -qx 'FROM ffmpeg
 expect_eq "the app copies ffmpeg and ffprobe from ffmpeg-checked alone" \
   "COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/" \
   "$(awk '/^FROM distroless AS app$/,/^FROM app AS debug$/' docker/Dockerfile | grep -E -- '--from=ffmpeg[a-z-]* /out/( |$|ff)')"
+
+rn_digest_problems() {
+  node - "$1" "$2" <<'JS'
+const fs = require("node:fs");
+const [renovatePath, dockerfilePath] = process.argv.slice(2);
+const renovate = JSON.parse(fs.readFileSync(renovatePath, "utf8"));
+const dockerfile = fs.readFileSync(dockerfilePath, "utf8");
+const owners = { YTDLP: "yt-dlp/yt-dlp", DENO: "denoland/deno" };
+const seen = new Map();
+for (const manager of renovate.customManagers ?? []) {
+  const files = (manager.managerFilePatterns ?? []).map((p) => new RegExp(p.slice(1, -1)));
+  if (!files.some((re) => re.test("docker/Dockerfile"))) continue;
+  for (const source of manager.matchStrings ?? []) {
+    for (const match of dockerfile.matchAll(new RegExp(source, "g"))) {
+      const digest = match.groups?.currentDigest;
+      if (!digest) continue;
+      const arg = match[0].match(new RegExp(`ARG ([A-Z0-9_]+)=${digest}`))?.[1] ?? `?${digest}`;
+      const hits = seen.get(arg) ?? [];
+      hits.push(match.groups.depName ?? "?");
+      seen.set(arg, hits);
+    }
+  }
+}
+const problems = [];
+for (const [, arg, prefix] of dockerfile.matchAll(/^ARG ((YTDLP|DENO)_SHA256_[A-Z0-9_]+)=/gm)) {
+  const hits = seen.get(arg) ?? [];
+  if (hits.length !== 1) problems.push(`${arg} matches ${hits.length} times, not once`);
+  else if (hits[0] !== owners[prefix]) problems.push(`${arg} matches as ${hits[0]}, not ${owners[prefix]}`);
+  seen.delete(arg);
+}
+for (const arg of seen.keys()) problems.push(`${arg} matches but is not a yt-dlp or Deno digest`);
+if (problems.length) console.log(problems.join("\n"));
+JS
+}
+expect_eq "Renovate updates every yt-dlp and Deno digest in the Dockerfile once, as its own dependency" "" \
+  "$(rn_digest_problems .github/renovate.json docker/Dockerfile)"
+expect_eq "rn_digest_problems names unmatched, doubled and misattributed digests" \
+  "$(cat scripts/testdata/renovate/bad-digests.problems.txt)" \
+  "$(rn_digest_problems scripts/testdata/renovate/bad-digests.json scripts/testdata/renovate/bad-digests.Dockerfile)"
+
+tmp_mount_problems() {
+  local file want=/tmp:noexec,nosuid,mode=1777,size=64m
+  for file in "$@"; do
+    grep -q -- "$want" "$file" || echo "$file has no $want"
+    grep -no -- '/tmp:[^ "]*' "$file" | grep -v -- ":${want}\$" | sed "s|^|$file:|; s|\$| is not $want|" || true
+  done
+}
+expect_eq "compose, run-image, smoke and CI mount /tmp small and noexec" "" \
+  "$(tmp_mount_problems docker/compose.yaml scripts/run-image.sh scripts/smoke.sh .github/workflows/image.yaml)"
+expect_eq "tmp_mount_problems names an exec /tmp and a file without the mount" \
+  "$(cat scripts/testdata/tmpfs/problems.txt)" \
+  "$(tmp_mount_problems scripts/testdata/tmpfs/exec.yaml scripts/testdata/tmpfs/none.sh)"
 
 # shellcheck source=scripts/mutate.sh
 source scripts/mutate.sh
@@ -659,6 +712,16 @@ expect_eq "sbom puts the added packages inside the image" \
 expect_eq "sbom gives each added package a purl and a licence" \
   "pkg:generic/ffmpeg@9.1 LGPL-2.1-or-later;pkg:github/yt-dlp/yt-dlp@2026.12.06 Unlicense" \
   "$(jq -r '[.packages[] | select(.SPDXID | startswith("SPDXRef-Package-")) | "\(.externalRefs[0].referenceLocator) \(.licenseDeclared)"] | sort | join(";")' "$tmp/sbom-out.json" 2>/dev/null)"
+jq '.packages += [{SPDXID: "SPDXRef-py", name: "yt_dlp", versionInfo: "2026.12.6"}]' "$tmp/sbom-syft.json" >"$tmp/sbom-syft-ytdlp.json"
+sb_complete "$tmp/sbom-syft-ytdlp.json" "$tmp/sbom-dockerfile" >"$tmp/sbom-out-ytdlp.json" 2>/dev/null || true
+expect_eq "sbom keeps the yt-dlp Syft lists at the pinned version, so it appears once" \
+  "deno 2.9.8;ffmpeg 9.1;yt-dlparr 1.2.3;yt_dlp 2026.12.6" \
+  "$(jq -r '[.packages[] | "\(.name) \(.versionInfo)"] | sort | join(";")' "$tmp/sbom-out-ytdlp.json" 2>/dev/null)"
+jq '.packages += [{SPDXID: "SPDXRef-py", name: "yt-dlp", versionInfo: "2025.01.01"}]' "$tmp/sbom-syft.json" >"$tmp/sbom-syft-old.json"
+sb_complete "$tmp/sbom-syft-old.json" "$tmp/sbom-dockerfile" >"$tmp/sbom-out-old.json" 2>/dev/null || true
+expect_eq "sbom adds the pinned yt-dlp when Syft lists another version" \
+  "deno 2.9.8;ffmpeg 9.1;yt-dlp 2025.01.01;yt-dlp 2026.12.06;yt-dlparr 1.2.3" \
+  "$(jq -r '[.packages[] | "\(.name) \(.versionInfo)"] | sort | join(";")' "$tmp/sbom-out-old.json" 2>/dev/null)"
 sed '/DENO/d' "$tmp/sbom-dockerfile" >"$tmp/sbom-dockerfile-short"
 expect_fail_with "sbom fails when the Dockerfile lacks a pinned version" "DENO_VERSION" \
   sb_complete "$tmp/sbom-syft.json" "$tmp/sbom-dockerfile-short"

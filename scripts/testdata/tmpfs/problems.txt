@@ -1,0 +1,3 @@
+scripts/testdata/tmpfs/exec.yaml has no /tmp:noexec,nosuid,mode=1777,size=64m
+scripts/testdata/tmpfs/exec.yaml:4:/tmp:exec,mode=1777,size=512m is not /tmp:noexec,nosuid,mode=1777,size=64m
+scripts/testdata/tmpfs/none.sh has no /tmp:noexec,nosuid,mode=1777,size=64m

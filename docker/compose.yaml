@@ -49,10 +49,7 @@ services:
       # - ./media:/media
     read_only: true
     tmpfs:
-      # exec: the one-file yt-dlp unpacks itself into /tmp and runs from there,
-      # about 90 MiB per running job; 512m fits the default two jobs with room.
-      # With more jobs, size it at about 100 MiB per job plus 100 MiB.
-      - /tmp:exec,mode=1777,size=512m
+      - /tmp:noexec,nosuid,mode=1777,size=64m
     cap_drop:
       - ALL
     security_opt:

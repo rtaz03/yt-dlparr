@@ -34,9 +34,12 @@ sb_complete() {
         copyrightText: "NOASSERTION",
         externalRefs: [{referenceCategory: "PACKAGE-MANAGER", referenceType: "purl", referenceLocator: $purl}]
       };
+    def key:
+      (.name | ascii_downcase | gsub("_"; "-")) + " "
+      + ((.versionInfo // "") | ltrimstr("v") | split(".") | map(if test("^[0-9]+$") then tonumber | tostring else . end) | join("."));
     . as $doc
     | ([.relationships[] | select(.spdxElementId == "SPDXRef-DOCUMENT" and .relationshipType == "DESCRIBES") | .relatedSpdxElement][0]) as $root
-    | ([.packages[].name | ascii_downcase]) as $have
+    | ([.packages[] | key]) as $have
     | [
         pkg("yt-dlp"; $ytdlp; "pkg:github/yt-dlp/yt-dlp@" + $ytdlp; "Unlicense";
           "https://github.com/yt-dlp/yt-dlp/releases/tag/" + $ytdlp),
@@ -45,7 +48,7 @@ sb_complete() {
         pkg("ffmpeg"; $ffmpeg; "pkg:generic/ffmpeg@" + $ffmpeg; "LGPL-2.1-or-later";
           "https://ffmpeg.org/releases/ffmpeg-" + $ffmpeg + ".tar.xz")
       ]
-    | map(select(.name as $n | $have | index($n) | not)) as $missing
+    | map(select(key as $k | $have | index($k) | not)) as $missing
     | $doc
     | .packages += $missing
     | .relationships += [$missing[] | {spdxElementId: $root, relationshipType: "CONTAINS", relatedSpdxElement: .SPDXID}]

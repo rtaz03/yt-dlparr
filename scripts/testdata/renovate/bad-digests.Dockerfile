@@ -1,0 +1,13 @@
+# renovate: datasource=github-release-attachments depName=yt-dlp/yt-dlp versioning=loose
+ARG YTDLP_VERSION=2026.12.06
+ARG YTDLP_SHA256_AMD64=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ARG YTDLP_SHA256_ARM64=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ARG YTDLP_SHA256_TARBALL=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+ARG YTDLP_SHA256_ZIP_AMD64=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+# renovate: datasource=github-release-attachments depName=denoland/deno-fork versioning=semver
+ARG DENO_VERSION=2.9.8
+ARG DENO_SHA256_AMD64=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+ARG DENO_SHA256_ARM64=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+# renovate: datasource=github-release-attachments depName=example/other versioning=semver
+ARG OTHER_VERSION=1.0.0
+ARG OTHER_SHA256_AMD64=0000000000000000000000000000000000000000000000000000000000000000

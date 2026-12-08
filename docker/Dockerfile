@@ -3,11 +3,9 @@
 
 # renovate: datasource=github-release-attachments depName=yt-dlp/yt-dlp versioning=loose
 ARG YTDLP_VERSION=2026.12.06
-ARG YTDLP_SHA256_AMD64=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046
-ARG YTDLP_SHA256_ARM64=08f4e51c5b8ed97db1a9ee4b0a30d4865472223f8ebb8684dc343f726e2cac31
+ARG YTDLP_SHA256_AMD64=a8ecb0d968723bfadfe7df1f68153ac9e95f61beec5382b0f5059081b66969f3
+ARG YTDLP_SHA256_ARM64=8e6009b3e511786531c1a34d33f8d6e0b77ac2821a2d345a5052010e6de1d71b
 ARG YTDLP_SHA256_TARBALL=cab73de8438ec1e56bd7bc50d7924e56cce46a75927cd58c5ea9ca8ad0676e4f
-ARG YTDLP_SHA256_ZIP_AMD64=a8ecb0d968723bfadfe7df1f68153ac9e95f61beec5382b0f5059081b66969f3
-ARG YTDLP_SHA256_ZIP_ARM64=8e6009b3e511786531c1a34d33f8d6e0b77ac2821a2d345a5052010e6de1d71b
 # renovate: datasource=github-release-attachments depName=denoland/deno versioning=semver
 ARG DENO_VERSION=2.9.8
 ARG DENO_SHA256_AMD64=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
@@ -97,39 +95,29 @@ ARG TARGETARCH
 ARG YTDLP_VERSION
 ARG YTDLP_SHA256_AMD64
 ARG YTDLP_SHA256_ARM64
+ARG YTDLP_SHA256_TARBALL
 RUN case "$TARGETARCH" in \
       amd64) ytdlp=yt-dlp_linux sum="$YTDLP_SHA256_AMD64" ;; \
       arm64) ytdlp=yt-dlp_linux_aarch64 sum="$YTDLP_SHA256_ARM64" ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
- && curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$ytdlp" \
-      "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/${ytdlp}" \
- && printf '%s  %s\n' "$sum" "$ytdlp" | sha256sum -c - \
- && mkdir /out \
- && install -m 0755 "$ytdlp" /out/yt-dlp
-
-FROM fetch AS ytdlp-licences
-ARG TARGETARCH
-ARG YTDLP_VERSION
-ARG YTDLP_SHA256_TARBALL
-ARG YTDLP_SHA256_ZIP_AMD64
-ARG YTDLP_SHA256_ZIP_ARM64
-RUN case "$TARGETARCH" in \
-      amd64) zip=yt-dlp_linux.zip sum="$YTDLP_SHA256_ZIP_AMD64" ;; \
-      arm64) zip=yt-dlp_linux_aarch64.zip sum="$YTDLP_SHA256_ZIP_ARM64" ;; \
-      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
  && base="https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}" \
- && for file in yt-dlp.tar.gz "$zip"; do \
+ && for file in yt-dlp.tar.gz "${ytdlp}.zip"; do \
       curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$file" "$base/$file"; \
     done \
- && printf '%s  %s\n' "$YTDLP_SHA256_TARBALL" yt-dlp.tar.gz "$sum" "$zip" | sha256sum -c - \
- && mkdir /out \
- && tar -xzOf yt-dlp.tar.gz yt-dlp/LICENSE >/out/LICENSE \
- && unzip -p "$zip" _internal/THIRD_PARTY_LICENSES.txt >/out/THIRD_PARTY_LICENSES.txt \
- && test -s /out/LICENSE \
- && test -s /out/THIRD_PARTY_LICENSES.txt \
- && chmod 0644 /out/LICENSE /out/THIRD_PARTY_LICENSES.txt
+ && printf '%s  %s\n' "$YTDLP_SHA256_TARBALL" yt-dlp.tar.gz "$sum" "${ytdlp}.zip" | sha256sum -c - \
+ && licences=/out/usr/share/licenses/yt-dlparr/yt-dlp \
+ && mkdir -p /out/opt/yt-dlp /out/usr/local/bin "$licences" \
+ && unzip -q "${ytdlp}.zip" -d /out/opt/yt-dlp \
+ && test -f "/out/opt/yt-dlp/${ytdlp}" \
+ && chmod -R a+rX,go-w /out/opt/yt-dlp \
+ && chmod 0755 "/out/opt/yt-dlp/${ytdlp}" \
+ && ln -s "/opt/yt-dlp/${ytdlp}" /out/usr/local/bin/yt-dlp \
+ && tar -xzOf yt-dlp.tar.gz yt-dlp/LICENSE >"$licences/LICENSE" \
+ && cp /out/opt/yt-dlp/_internal/THIRD_PARTY_LICENSES.txt "$licences/THIRD_PARTY_LICENSES.txt" \
+ && test -s "$licences/LICENSE" \
+ && test -s "$licences/THIRD_PARTY_LICENSES.txt" \
+ && chmod 0644 "$licences/LICENSE" "$licences/THIRD_PARTY_LICENSES.txt"
 
 FROM fetch AS deno-licence
 ARG DENO_VERSION
@@ -291,12 +279,11 @@ FROM distroless AS app
 COPY --link --from=runtime-debs /rootfs/ /
 COPY --link --from=ffmpeg-checked /out/ /usr/local/bin/
 COPY --link --from=deno /out/deno /usr/local/bin/deno
-COPY --link --from=ytdlp /out/yt-dlp /usr/local/bin/yt-dlp
+COPY --link --from=ytdlp /out/ /
 COPY --link --from=server /out/yt-dlparr /usr/local/bin/yt-dlparr
 COPY --link --chmod=0644 LICENSE /usr/share/licenses/yt-dlparr/LICENSE
 COPY --link --from=go-notices /out/THIRD_PARTY_NOTICES.go.txt /usr/share/licenses/yt-dlparr/
 COPY --link --from=web /src/web/dist/third-party-notices.txt /usr/share/licenses/yt-dlparr/third-party-notices.web.txt
-COPY --link --from=ytdlp-licences /out/ /usr/share/licenses/yt-dlparr/yt-dlp/
 COPY --link --from=deno-licence /out/ /usr/share/licenses/yt-dlparr/deno/
 COPY --link --from=ffmpeg /out/COPYING.LGPLv2.1 /out/LICENSE.md /usr/share/licenses/yt-dlparr/ffmpeg/
 COPY --link --from=sources /sources/SOURCES /usr/share/licenses/yt-dlparr/SOURCES

@@ -24,7 +24,6 @@ audio44=(-f lavfi -i sine=frequency=440:sample_rate=44100:duration=6)
 dash=(-movflags +frag_keyframe+empty_moov+default_base_moof)
 h264=(-c:v libx264 -preset ultrafast -crf 40 -g 25 -pix_fmt yuv420p)
 
-# Separate video and audio, as YouTube serves them for a merge.
 f "${video[@]}" -c:v libvpx-vp9 -b:v 60k -deadline realtime -cpu-used 8 -an "${bitexact[@]}" video-vp9.webm
 f "${audio48[@]}" -c:a libopus -b:a 24k "${bitexact[@]}" audio-opus.webm
 f "${audio48[@]}" -c:a libvorbis -q:a 0 "${bitexact[@]}" audio-vorbis.webm
@@ -33,15 +32,12 @@ f "${video[@]}" -c:v libaom-av1 -usage realtime -cpu-used 8 -crf 50 -b:v 0 -g 25
 f "${audio44[@]}" -c:a aac -b:a 32k "${dash[@]}" "${bitexact[@]}" audio-aac.m4a
 f "${audio48[@]}" -c:a ac3 -b:a 64k "${bitexact[@]}" audio-ac3.mp4
 
-# HLS: the TS stream yt-dlp saves from native HLS (fixed up to mp4), a
-# playlist with its segments, and HEVC in TS.
 f "${video[@]}" "${audio44[@]}" "${h264[@]}" -c:a aac -b:a 32k -f mpegts "${bitexact[@]}" hls-native.mp4
 f "${video[@]}" "${audio44[@]}" "${h264[@]}" -c:a aac -b:a 32k "${bitexact[@]}" \
   -f hls -hls_time 3 -hls_playlist_type vod -hls_segment_filename "playlist-%d.ts" playlist.m3u8
 f -f lavfi -i testsrc=size=320x180:rate=25:duration=2 -c:v libx265 -preset ultrafast -crf 40 \
   -x265-params log-level=error -an -f mpegts "${bitexact[@]}" video-hevc.ts
 
-# Thumbnails as YouTube serves them (WebP) and as other sites do (JPEG).
 f -f lavfi -i testsrc=size=320x180:rate=1:duration=1 -frames:v 1 -c:v libwebp "${bitexact[@]}" thumbnail.webp
 f -f lavfi -i testsrc=size=320x180:rate=1:duration=1 -frames:v 1 "${bitexact[@]}" thumbnail.jpg
 

@@ -14,7 +14,7 @@ fi
 
 exec docker run --rm ${tty[@]+"${tty[@]}"} \
   --read-only \
-  --tmpfs /tmp:exec,mode=1777,size=512m \
+  --tmpfs /tmp:noexec,nosuid,mode=1777,size=64m \
   --cap-drop ALL \
   --security-opt no-new-privileges \
   --stop-timeout 15 \

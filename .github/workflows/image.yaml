@@ -102,7 +102,7 @@ jobs:
         timeout-minutes: 5
         run: |
           docker run --pull never --detach --name arm64 --platform linux/arm64 \
-            --read-only --tmpfs /tmp:exec,mode=1777 --cap-drop ALL \
+            --read-only --tmpfs /tmp:noexec,nosuid,mode=1777,size=64m --cap-drop ALL \
             --security-opt no-new-privileges --publish 127.0.0.1:8080:8080 \
             --tmpfs /data:uid=1000,gid=1000 \
             --tmpfs /media/video:uid=1000,gid=1000 \
@@ -353,7 +353,6 @@ jobs:
             exit 1
           fi
 
-      # A re-run refreshes its own draft; a published release is left alone.
       - name: Create or refresh the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,5 @@
+YTDLP_SHA256_ARM64 matches 2 times, not once
+YTDLP_SHA256_ZIP_AMD64 matches 0 times, not once
+DENO_SHA256_AMD64 matches as denoland/deno-fork, not denoland/deno
+DENO_SHA256_ARM64 matches 2 times, not once
+OTHER_SHA256_AMD64 matches but is not a yt-dlp or Deno digest
