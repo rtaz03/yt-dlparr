@@ -153,11 +153,11 @@ func TestStallResetsOnEveryLine(t *testing.T) {
 	timers[0].fn()
 	timers[1].fn()
 	timers[2].fn()
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateRunning, j.State, "a timer replaced by a later line does nothing when it fires")
 
-	_, err = h.m.Cancel(t.Context(), id)
+	_, err = h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateCancelled, h.waitTerminal(t, id).State)
 	assert.True(t, timers[3].stopped.Load(), "the run's end stops the timer")
@@ -177,7 +177,7 @@ func TestStallPausesDuringPostprocessing(t *testing.T) {
 	for _, tm := range log.stalls() {
 		tm.fn()
 	}
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateRunning, j.State)
 

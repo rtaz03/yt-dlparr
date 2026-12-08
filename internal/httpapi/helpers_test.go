@@ -69,7 +69,7 @@ func newFakeJobs() *fakeJobs {
 	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}, events: make(chan jobs.Event, 64)}
 }
 
-func (f *fakeJobs) Create(ctx context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
+func (f *fakeJobs) Create(ctx context.Context, _ jobs.Viewer, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.creates = append(f.creates, createCall{url: url, o: o, cookies: cookies, requestID: logattr.RequestIDFrom(ctx)})
@@ -83,7 +83,7 @@ func (f *fakeJobs) Create(ctx context.Context, url string, o ytdlp.Options, cook
 	return j, nil
 }
 
-func (f *fakeJobs) List(context.Context) []jobs.Job {
+func (f *fakeJobs) List(context.Context, jobs.Viewer) []jobs.Job {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]jobs.Job, 0, len(f.jobs))
@@ -93,7 +93,7 @@ func (f *fakeJobs) List(context.Context) []jobs.Job {
 	return out
 }
 
-func (f *fakeJobs) Get(_ context.Context, id string) (jobs.Job, error) {
+func (f *fakeJobs) Get(_ context.Context, _ jobs.Viewer, id string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	j, ok := f.jobs[id]
@@ -103,7 +103,7 @@ func (f *fakeJobs) Get(_ context.Context, id string) (jobs.Job, error) {
 	return j, nil
 }
 
-func (f *fakeJobs) FilePath(_ context.Context, jID, fID string) (string, error) {
+func (f *fakeJobs) FilePath(_ context.Context, _ jobs.Viewer, jID, fID string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.pathErr != nil {
@@ -116,7 +116,7 @@ func (f *fakeJobs) FilePath(_ context.Context, jID, fID string) (string, error) 
 	return p, nil
 }
 
-func (f *fakeJobs) Cancel(_ context.Context, id string) (jobs.Job, error) {
+func (f *fakeJobs) Cancel(_ context.Context, _ jobs.Viewer, id string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancels = append(f.cancels, id)
@@ -131,7 +131,7 @@ func (f *fakeJobs) Cancel(_ context.Context, id string) (jobs.Job, error) {
 	return j, nil
 }
 
-func (f *fakeJobs) Delete(_ context.Context, id string) error {
+func (f *fakeJobs) Delete(_ context.Context, _ jobs.Viewer, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deletes = append(f.deletes, id)
@@ -145,7 +145,7 @@ func (f *fakeJobs) Delete(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeJobs) Subscribe() (<-chan jobs.Event, func()) {
+func (f *fakeJobs) Subscribe(jobs.Viewer) (<-chan jobs.Event, func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.subscribes++

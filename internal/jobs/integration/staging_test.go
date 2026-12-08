@@ -72,7 +72,7 @@ func publishThroughStaging(t *testing.T, split bool) (*lifecycle, jobs.Job, []li
 		require.NoError(t, err)
 		d.Publisher = files.Publisher{Link: rec.link, RootLink: rec.rootLink}
 	})
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)

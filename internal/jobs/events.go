@@ -19,12 +19,14 @@ type Event struct {
 	Job       *Job
 	Progress  *ytdlp.Progress
 	RemovedID string
+	Owner     string
 }
 
 const subscriberBuffer = 64
 
 type subscriber struct {
-	ch chan Event
+	ch     chan Event
+	viewer Viewer
 }
 
 type broadcaster struct {
@@ -33,8 +35,8 @@ type broadcaster struct {
 	closed bool
 }
 
-func (b *broadcaster) subscribe() (<-chan Event, func()) {
-	s := &subscriber{ch: make(chan Event, subscriberBuffer)}
+func (b *broadcaster) subscribe(v Viewer) (<-chan Event, func()) {
+	s := &subscriber{ch: make(chan Event, subscriberBuffer), viewer: v}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -56,6 +58,9 @@ func (b *broadcaster) publish(ev Event) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for s := range b.subs {
+		if !s.viewer.Sees(ev.Owner) {
+			continue
+		}
 		select {
 		case s.ch <- ev:
 		default:

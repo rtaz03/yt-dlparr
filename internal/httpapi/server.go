@@ -14,13 +14,13 @@ import (
 )
 
 type JobService interface {
-	Create(ctx context.Context, url string, o ytdlp.Options, cookies string) (jobs.Job, error)
-	List(ctx context.Context) []jobs.Job
-	Get(ctx context.Context, id string) (jobs.Job, error)
-	FilePath(ctx context.Context, jobID, fileID string) (string, error)
-	Cancel(ctx context.Context, id string) (jobs.Job, error)
-	Delete(ctx context.Context, id string) error
-	Subscribe() (<-chan jobs.Event, func())
+	Create(ctx context.Context, v jobs.Viewer, url string, o ytdlp.Options, cookies string) (jobs.Job, error)
+	List(ctx context.Context, v jobs.Viewer) []jobs.Job
+	Get(ctx context.Context, v jobs.Viewer, id string) (jobs.Job, error)
+	FilePath(ctx context.Context, v jobs.Viewer, jobID, fileID string) (string, error)
+	Cancel(ctx context.Context, v jobs.Viewer, id string) (jobs.Job, error)
+	Delete(ctx context.Context, v jobs.Viewer, id string) error
+	Subscribe(v jobs.Viewer) (<-chan jobs.Event, func())
 }
 
 type Info struct {

@@ -29,7 +29,7 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 		writeUnavailable(w, r, s.retryAfter, errTooManyDownloads)
 		return
 	}
-	p, err := s.jobs.FilePath(r.Context(), jobID.String(), fileID.String())
+	p, err := s.jobs.FilePath(r.Context(), jobs.Anyone, jobID.String(), fileID.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		writeProblem(w, r, http.StatusNotFound, errNoFile)

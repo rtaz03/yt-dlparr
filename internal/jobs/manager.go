@@ -171,7 +171,7 @@ func New(ctx context.Context, d Deps) (*Manager, error) {
 	return m, nil
 }
 
-func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, cookieText string) (Job, error) {
+func (m *Manager) Create(ctx context.Context, v Viewer, rawURL string, o ytdlp.Options, cookieText string) (Job, error) {
 	env := ytdlp.Env{VideoDir: m.d.VideoDir != "", AudioDir: m.d.AudioDir != "", CookiesAvailable: cookieText != ""}
 	fields := o.Validate(env)
 	url, err := ytdlp.ValidateURL(rawURL)
@@ -226,6 +226,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 		State:     StateQueued,
 		CreatedAt: m.d.Now(),
 		Files:     []File{},
+		Owner:     v.User,
 	}, requestID: logattr.RequestIDFrom(ctx)}
 	m.jobs[e.rec.ID] = e
 	m.logCreated(e)
@@ -235,7 +236,7 @@ func (m *Manager) Create(ctx context.Context, rawURL string, o ytdlp.Options, co
 	m.dispatchLocked() //nolint:contextcheck // runs derive from the manager's lifetime context, not the request's
 	m.unlock(ctx)
 	if didEvict {
-		m.log.InfoContext(ctx, "job evicted", slog.String(logattr.JobID, evicted.ID))
+		m.log.InfoContext(ctx, "job evicted", ownedAttrs(evicted.ID, evicted.Owner)...)
 		m.removeStaging(evicted.ID)
 		m.removeCookies(evicted.ID, evicted.Options.UseCookies)
 	}
@@ -358,9 +359,9 @@ func saveSetting(k ytdlp.Kind) string {
 	return "YTDLPARR_VIDEO_DIR"
 }
 
-func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
+func (m *Manager) Cancel(ctx context.Context, v Viewer, id string) (Job, error) {
 	m.mu.Lock()
-	e, ok := m.jobs[id]
+	e, ok := m.visibleLocked(v, id)
 	if !ok {
 		m.release()
 		return Job{}, ErrNotFound
@@ -402,9 +403,9 @@ func (m *Manager) Cancel(ctx context.Context, id string) (Job, error) {
 	return Job{}, ErrConflict
 }
 
-func (m *Manager) Delete(ctx context.Context, id string) error {
+func (m *Manager) Delete(ctx context.Context, v Viewer, id string) error {
 	m.mu.Lock()
-	e, ok := m.jobs[id]
+	e, ok := m.visibleLocked(v, id)
 	if !ok {
 		m.release()
 		return ErrNotFound
@@ -426,13 +427,18 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (m *Manager) Subscribe() (<-chan Event, func()) {
-	return m.events.subscribe()
+func (m *Manager) Subscribe(v Viewer) (<-chan Event, func()) {
+	return m.events.subscribe(v)
 }
 
-func (m *Manager) List(_ context.Context) []Job {
+func (m *Manager) List(_ context.Context, v Viewer) []Job {
 	m.mu.Lock()
-	es := slices.Collect(maps.Values(m.jobs))
+	var es []*entry
+	for _, e := range m.jobs {
+		if v.Sees(e.rec.Owner) {
+			es = append(es, e)
+		}
+	}
 	slices.SortFunc(es, func(a, b *entry) int {
 		return cmp.Or(b.rec.CreatedAt.Compare(a.rec.CreatedAt), cmp.Compare(b.rec.ID, a.rec.ID))
 	})
@@ -444,19 +450,27 @@ func (m *Manager) List(_ context.Context) []Job {
 	return out
 }
 
-func (m *Manager) Get(_ context.Context, id string) (Job, error) {
+func (m *Manager) Get(_ context.Context, v Viewer, id string) (Job, error) {
 	m.mu.Lock()
 	defer m.release()
-	e, ok := m.jobs[id]
+	e, ok := m.visibleLocked(v, id)
 	if !ok {
 		return Job{}, ErrNotFound
 	}
 	return e.job(), nil
 }
 
-func (m *Manager) FilePath(_ context.Context, jobID, fileID string) (string, error) {
+func (m *Manager) visibleLocked(v Viewer, id string) (*entry, bool) {
+	e, ok := m.jobs[id]
+	if !ok || !v.Sees(e.rec.Owner) {
+		return nil, false
+	}
+	return e, true
+}
+
+func (m *Manager) FilePath(_ context.Context, v Viewer, jobID, fileID string) (string, error) {
 	m.mu.Lock()
-	e, ok := m.jobs[jobID]
+	e, ok := m.visibleLocked(v, jobID)
 	var f File
 	var kind ytdlp.Kind
 	if ok {
@@ -578,14 +592,14 @@ func (m *Manager) putLocked(e *entry) {
 	e.staged++
 	m.pending = append(m.pending, write{e: e, seq: e.staged, rec: e.rec.Clone()})
 	job := e.job()
-	m.events.publish(Event{Kind: EventJob, Job: &job})
+	m.events.publish(Event{Kind: EventJob, Job: &job, Owner: e.rec.Owner})
 }
 
 func (m *Manager) removeLocked(e *entry) {
 	delete(m.jobs, e.rec.ID)
 	e.staged++
 	m.pending = append(m.pending, write{e: e, seq: e.staged, rec: Record{ID: e.rec.ID}, del: true})
-	m.events.publish(Event{Kind: EventRemoved, RemovedID: e.rec.ID})
+	m.events.publish(Event{Kind: EventRemoved, RemovedID: e.rec.ID, Owner: e.rec.Owner})
 }
 
 func (m *Manager) release() {
@@ -682,7 +696,18 @@ func (m *Manager) jobAttrs(e *entry, attrs ...any) []any {
 	if e.requestID != "" {
 		out = append(out, slog.String(logattr.RequestID, e.requestID))
 	}
+	if e.rec.Owner != "" {
+		out = append(out, slog.String(logattr.User, e.rec.Owner))
+	}
 	return append(out, attrs...)
+}
+
+func ownedAttrs(id, owner string) []any {
+	out := []any{slog.String(logattr.JobID, id)}
+	if owner != "" {
+		out = append(out, slog.String(logattr.User, owner))
+	}
+	return out
 }
 
 func (m *Manager) logCreated(e *entry) {

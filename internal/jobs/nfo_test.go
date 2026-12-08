@@ -104,7 +104,7 @@ func TestVideoJobStagesAnNFOBesideTheFile(t *testing.T) {
 	assert.Nil(t, j.Files[1].SavedPath)
 	assert.Equal(t, int64(len(wantNFO(t))), j.Files[1].Size)
 
-	p, err := h.m.FilePath(t.Context(), id, j.Files[1].ID)
+	p, err := h.m.FilePath(t.Context(), jobs.Anyone, id, j.Files[1].ID)
 	require.NoError(t, err)
 	assert.Equal(t, nfoName, filepath.Base(p))
 	got, err := os.ReadFile(p) //nolint:gosec // the path comes from the manager under test

@@ -317,7 +317,7 @@ func newHarness(t *testing.T, r jobs.Runner, tweaks ...func(*jobs.Deps)) *harnes
 
 func (h *harness) create(t *testing.T, o ytdlp.Options) jobs.Job {
 	t.Helper()
-	j, err := h.m.Create(t.Context(), testURL, o, "")
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, o, "")
 	require.NoError(t, err)
 	return j
 }
@@ -327,7 +327,7 @@ func (h *harness) wait(t *testing.T, id string, ok func(jobs.Job) bool) jobs.Job
 	var j jobs.Job
 	require.Eventually(t, func() bool {
 		var err error
-		j, err = h.m.Get(t.Context(), id)
+		j, err = h.m.Get(t.Context(), jobs.Anyone, id)
 		return err == nil && ok(j)
 	}, waitFor, tick)
 	return j
@@ -430,7 +430,7 @@ func TestCompletedAudioJob(t *testing.T) {
 	assert.Equal(t, j.Record, stored)
 	assert.Equal(t, []string{id}, h.stager.removedIDs(), "staging is removed after publishing")
 
-	path, err := h.m.FilePath(t.Context(), id, f.ID)
+	path, err := h.m.FilePath(t.Context(), jobs.Anyone, id, f.ID)
 	require.NoError(t, err)
 	want, err := filepath.EvalSymlinks(filepath.Join(h.audioDir, stagedName))
 	require.NoError(t, err)
@@ -685,7 +685,7 @@ func TestNotSavedToServerStaysInStaging(t *testing.T) {
 	assert.Empty(t, h.stager.removedIDs())
 	assert.Equal(t, []string{"queued", "running/downloading", "running/postprocessing", "completed"}, h.flushedPuts(t, id))
 
-	path, err := h.m.FilePath(t.Context(), id, j.Files[0].ID)
+	path, err := h.m.FilePath(t.Context(), jobs.Anyone, id, j.Files[0].ID)
 	require.NoError(t, err)
 	want, err := filepath.EvalSymlinks(filepath.Join(h.stagingDir, id, stagedName))
 	require.NoError(t, err)
@@ -712,17 +712,17 @@ func TestFilePathErrors(t *testing.T) {
 	j := h.waitTerminal(t, h.create(t, audioOptions()).ID)
 	require.Equal(t, jobs.StateCompleted, j.State)
 
-	_, err := h.m.FilePath(ctx, "no-such-job", j.Files[0].ID)
+	_, err := h.m.FilePath(ctx, jobs.Anyone, "no-such-job", j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrNotFound)
-	_, err = h.m.FilePath(ctx, j.ID, "no-such-file")
+	_, err = h.m.FilePath(ctx, jobs.Anyone, j.ID, "no-such-file")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
 
 	require.NoError(t, os.Remove(filepath.Join(h.audioDir, stagedName)))
-	_, err = h.m.FilePath(ctx, j.ID, j.Files[0].ID)
+	_, err = h.m.FilePath(ctx, jobs.Anyone, j.ID, j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrMissing)
 
 	require.NoError(t, os.Mkdir(filepath.Join(h.audioDir, stagedName), 0o750))
-	_, err = h.m.FilePath(ctx, j.ID, j.Files[0].ID)
+	_, err = h.m.FilePath(ctx, jobs.Anyone, j.ID, j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrMissing, "a folder in the file's place")
 }
 
@@ -738,7 +738,7 @@ func TestFilePathRefusesEscape(t *testing.T) {
 	require.NoError(t, os.Remove(saved))
 	require.NoError(t, os.Symlink(outside, saved))
 
-	_, err := h.m.FilePath(ctx, j.ID, j.Files[0].ID)
+	_, err := h.m.FilePath(ctx, jobs.Anyone, j.ID, j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrMissing)
 }
 
@@ -751,7 +751,7 @@ func TestFilePathRefusesAJobIDThatLeavesStaging(t *testing.T) {
 	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
 	require.FileExists(t, filepath.Join(filepath.Dir(h.stagingDir), stagedName))
 
-	_, err := h.m.FilePath(t.Context(), j.ID, j.Files[0].ID)
+	_, err := h.m.FilePath(t.Context(), jobs.Anyone, j.ID, j.Files[0].ID)
 	require.ErrorIs(t, err, jobs.ErrMissing)
 }
 
@@ -764,21 +764,21 @@ func TestFilePathWhileRunning(t *testing.T) {
 	defer close(block)
 	j := h.create(t, audioOptions())
 
-	_, err := h.m.FilePath(t.Context(), j.ID, "any")
+	_, err := h.m.FilePath(t.Context(), jobs.Anyone, j.ID, "any")
 	assert.ErrorIs(t, err, jobs.ErrNotFound)
 }
 
 func TestCreateValidation(t *testing.T) {
 	h := newHarness(t, succeed())
 
-	_, err := h.m.Create(t.Context(), "ftp://example.com/x", ytdlp.Options{SubtitleLangs: "!"}, "")
+	_, err := h.m.Create(t.Context(), jobs.Anyone, "ftp://example.com/x", ytdlp.Options{SubtitleLangs: "!"}, "")
 
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
 	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeURLNotHTTP}, verr.Fields["url"])
 	assert.Equal(t, "Enter a full http:// or https:// URL.", verr.Fields["url"].Detail())
 	assert.Contains(t, verr.Fields, "subtitleLangs", "option errors are reported with the URL error")
-	assert.Empty(t, h.m.List(t.Context()))
+	assert.Empty(t, h.m.List(t.Context(), jobs.Anyone))
 	all, err := h.store.List(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, all)
@@ -790,7 +790,7 @@ func TestCreateValidationUsesSaveFolders(t *testing.T) {
 	o := audioOptions()
 	o.SaveToServer = &yes
 
-	_, err := h.m.Create(t.Context(), testURL, o, "")
+	_, err := h.m.Create(t.Context(), jobs.Anyone, testURL, o, "")
 
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
@@ -799,7 +799,7 @@ func TestCreateValidationUsesSaveFolders(t *testing.T) {
 
 func TestCreateTrimsURL(t *testing.T) {
 	h := newHarness(t, succeed())
-	j, err := h.m.Create(t.Context(), "  "+testURL+"\n", audioOptions(), "")
+	j, err := h.m.Create(t.Context(), jobs.Anyone, "  "+testURL+"\n", audioOptions(), "")
 	require.NoError(t, err)
 	assert.Equal(t, testURL, j.URL)
 }
@@ -834,7 +834,7 @@ func TestMaxConcurrentAndFIFO(t *testing.T) {
 	<-entered
 	<-entered
 	for i, want := range []jobs.State{jobs.StateRunning, jobs.StateRunning, jobs.StateQueued, jobs.StateQueued} {
-		j, err := h.m.Get(t.Context(), ids[i])
+		j, err := h.m.Get(t.Context(), jobs.Anyone, ids[i])
 		require.NoError(t, err)
 		assert.Equal(t, want, j.State, "job %d", i)
 	}
@@ -875,7 +875,7 @@ func TestListBreaksCreatedAtTiesByIDDescending(t *testing.T) {
 	}
 
 	var got []string
-	for _, j := range h.m.List(t.Context()) {
+	for _, j := range h.m.List(t.Context(), jobs.Anyone) {
 		got = append(got, j.ID)
 	}
 	assert.Equal(t, []string{"job-c", "job-b", "job-a"}, got)
@@ -903,15 +903,15 @@ func TestListNewestFirstAndGet(t *testing.T) {
 	}
 
 	var got []string
-	for _, j := range h.m.List(ctx) {
+	for _, j := range h.m.List(ctx, jobs.Anyone) {
 		got = append(got, j.ID)
 	}
 	assert.Equal(t, []string{ids[2], ids[1], ids[0]}, got)
 
-	j, err := h.m.Get(ctx, ids[1])
+	j, err := h.m.Get(ctx, jobs.Anyone, ids[1])
 	require.NoError(t, err)
 	assert.Equal(t, ids[1], j.ID)
-	_, err = h.m.Get(ctx, "unknown")
+	_, err = h.m.Get(ctx, jobs.Anyone, "unknown")
 	assert.ErrorIs(t, err, jobs.ErrNotFound)
 }
 
@@ -924,7 +924,7 @@ func TestReturnedJobsAreCopies(t *testing.T) {
 	*j.Options.SaveToServer = false
 	j.Files[0].Name = "changed"
 
-	again, err := h.m.Get(ctx, j.ID)
+	again, err := h.m.Get(ctx, jobs.Anyone, j.ID)
 	require.NoError(t, err)
 	assert.Equal(t, stagedName, *again.Files[0].SavedPath)
 	assert.True(t, *again.Options.SaveToServer)
@@ -946,7 +946,7 @@ func TestEventJobsAreCopies(t *testing.T) {
 		*ev.Job.Options.SaveToServer = false
 		break
 	}
-	again, err := h.m.Get(t.Context(), id)
+	again, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, stagedName, *again.Files[0].SavedPath)
 	assert.True(t, *again.Options.SaveToServer)
@@ -961,14 +961,14 @@ func TestConcurrentCreateListGet(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			for range 5 {
-				j, err := h.m.Create(ctx, testURL, audioOptions(), "")
+				j, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 				if err != nil {
 					assert.Failf(t, "create failed", "%v", err)
 					return
 				}
 				idc <- j.ID
-				_ = h.m.List(ctx)
-				_, err = h.m.Get(ctx, j.ID)
+				_ = h.m.List(ctx, jobs.Anyone)
+				_, err = h.m.Get(ctx, jobs.Anyone, j.ID)
 				assert.NoError(t, err)
 			}
 		})
@@ -978,7 +978,7 @@ func TestConcurrentCreateListGet(t *testing.T) {
 	for id := range idc {
 		assert.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
 	}
-	assert.Len(t, h.m.List(ctx), 40)
+	assert.Len(t, h.m.List(ctx, jobs.Anyone), 40)
 }
 
 func TestShutdownRequeuesRunningJobsBecauseAttemptsCountCrashRecoveriesOnly(t *testing.T) {
@@ -997,7 +997,7 @@ func TestShutdownRequeuesRunningJobsBecauseAttemptsCountCrashRecoveriesOnly(t *t
 
 	require.NoError(t, h.m.Shutdown(ctx))
 
-	j, err := h.m.Get(ctx, running)
+	j, err := h.m.Get(ctx, jobs.Anyone, running)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateQueued, j.State)
 	assert.Zero(t, j.Attempts, "a clean shutdown keeps attempts")
@@ -1008,11 +1008,11 @@ func TestShutdownRequeuesRunningJobsBecauseAttemptsCountCrashRecoveriesOnly(t *t
 	assert.Equal(t, []string{"queued", "running/downloading", "queued"}, h.store.of(running))
 	assert.Equal(t, []string{running}, h.stager.removedIDs())
 
-	q, err := h.m.Get(ctx, queued)
+	q, err := h.m.Get(ctx, jobs.Anyone, queued)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateQueued, q.State, "nothing is dispatched during shutdown")
 
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrShuttingDown)
 	require.NoError(t, h.m.Shutdown(ctx), "a second Shutdown is harmless")
 }
@@ -1064,7 +1064,7 @@ func TestLateProgressNeverMovesPostprocessingBack(t *testing.T) {
 
 	id := h.create(t, audioOptions()).ID
 	<-paused
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	require.NotNil(t, j.Phase)
 	assert.Equal(t, jobs.PhasePostprocessing, *j.Phase, "a late progress line of the same pass")
@@ -1121,8 +1121,8 @@ func TestStoreWritesDoNotHoldTheJobLock(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = h.m.List(t.Context())
-		j, err := h.m.Get(t.Context(), id)
+		_ = h.m.List(t.Context(), jobs.Anyone)
+		j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 		assert.NoError(t, err)
 		if assert.NotNil(t, j.Phase) {
 			assert.Equal(t, jobs.PhasePostprocessing, *j.Phase)
@@ -1186,7 +1186,7 @@ func TestRetryShowsInProgressUntilTheNextProgressLine(t *testing.T) {
 		<-step
 		return ytdlp.Result{ExitCode: 1}
 	}))
-	events, unsubscribe := h.m.Subscribe()
+	events, unsubscribe := h.m.Subscribe(jobs.Anyone)
 	defer unsubscribe()
 
 	id := h.create(t, audioOptions()).ID

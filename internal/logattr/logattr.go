@@ -49,6 +49,7 @@ const (
 	URL           = "url"
 	URLHost       = "url_host"
 	UseCookies    = "use_cookies"
+	User          = "user"
 	Version       = "version"
 	YtDlpVersion  = "ytdlp_version"
 )

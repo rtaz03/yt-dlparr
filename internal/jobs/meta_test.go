@@ -76,7 +76,7 @@ func TestMetaIsCopiedOut(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	j := h.waitTerminal(t, id)
 	*j.Meta.DurationSeconds = 1
-	again, err := h.m.Get(t.Context(), id)
+	again, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, 754, *again.Meta.DurationSeconds)
 }

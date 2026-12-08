@@ -29,7 +29,7 @@ const (
 
 func (h *harness) subscribe(t *testing.T) <-chan jobs.Event {
 	t.Helper()
-	ch, stop := h.m.Subscribe()
+	ch, stop := h.m.Subscribe(jobs.Anyone)
 	t.Cleanup(stop)
 	return ch
 }
@@ -101,7 +101,7 @@ func TestCancelQueuedJob(t *testing.T) {
 	queued := h.create(t, audioOptions()).ID
 	events := h.subscribe(t)
 
-	j, err := h.m.Cancel(ctx, queued)
+	j, err := h.m.Cancel(ctx, jobs.Anyone, queued)
 	require.NoError(t, err)
 
 	assert.Equal(t, jobs.StateCancelled, j.State)
@@ -113,10 +113,10 @@ func TestCancelQueuedJob(t *testing.T) {
 	ev := nextJobEvent(t, events, queued)
 	assert.Equal(t, jobs.StateCancelled, ev.State)
 
-	_, err = h.m.Cancel(ctx, queued)
+	_, err = h.m.Cancel(ctx, jobs.Anyone, queued)
 	require.ErrorIs(t, err, jobs.ErrConflict)
 
-	_, err = h.m.Cancel(ctx, first)
+	_, err = h.m.Cancel(ctx, jobs.Anyone, first)
 	require.NoError(t, err)
 	h.waitTerminal(t, first)
 	assert.Equal(t, int32(1), b.calls.Load(), "a cancelled queued job never runs")
@@ -127,13 +127,13 @@ func TestCancelRunningJobIsARequest(t *testing.T) {
 	b := newBlocker()
 	h := newHarness(t, b.runner())
 	ctx := t.Context()
-	created, err := h.m.Create(ctx, testURL, cookiesOptions(), validCookies)
+	created, err := h.m.Create(ctx, jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	id := created.ID
 	b.wait(t)
 	events := h.subscribe(t)
 
-	j, err := h.m.Cancel(ctx, id)
+	j, err := h.m.Cancel(ctx, jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateRunning, j.State, "the job stays running until the process exits")
 
@@ -184,7 +184,7 @@ func TestShutdownStopsACopyAndFailsTheJob(t *testing.T) {
 	<-pub.entered
 
 	require.NoError(t, h.m.Shutdown(t.Context()), "the copy stops instead of outliving the shutdown")
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateFailed, j.State, "a requeue would download again, so the job fails as a crash while saving would")
 	assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode)
@@ -200,7 +200,7 @@ func TestCancelWhileSavingWaitsForThePublish(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	<-pub.entered
 
-	j, err := h.m.Cancel(t.Context(), id)
+	j, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	require.NotNil(t, j.Phase)
 	assert.Equal(t, jobs.PhaseSaving, *j.Phase)
@@ -219,11 +219,11 @@ func TestCancelAndDeleteConflicts(t *testing.T) {
 	b.wait(t)
 	queued := h.create(t, audioOptions()).ID
 
-	require.ErrorIs(t, h.m.Delete(ctx, running), jobs.ErrConflict)
-	require.ErrorIs(t, h.m.Delete(ctx, queued), jobs.ErrConflict)
-	_, err := h.m.Cancel(ctx, "unknown")
+	require.ErrorIs(t, h.m.Delete(ctx, jobs.Anyone, running), jobs.ErrConflict)
+	require.ErrorIs(t, h.m.Delete(ctx, jobs.Anyone, queued), jobs.ErrConflict)
+	_, err := h.m.Cancel(ctx, jobs.Anyone, "unknown")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
-	require.ErrorIs(t, h.m.Delete(ctx, "unknown"), jobs.ErrNotFound)
+	require.ErrorIs(t, h.m.Delete(ctx, jobs.Anyone, "unknown"), jobs.ErrNotFound)
 }
 
 func TestCancelAfterCompletionStands(t *testing.T) {
@@ -231,9 +231,9 @@ func TestCancelAfterCompletionStands(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	h.waitTerminal(t, id)
 
-	_, err := h.m.Cancel(t.Context(), id)
+	_, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.ErrorIs(t, err, jobs.ErrConflict)
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateCompleted, j.State)
 }
@@ -247,15 +247,15 @@ func TestDeleteRemovesStagingButNeverSavedFiles(t *testing.T) {
 		require.FileExists(t, filepath.Join(h.stagingDir, id, stagedName))
 		events := h.subscribe(t)
 
-		require.NoError(t, h.m.Delete(t.Context(), id))
+		require.NoError(t, h.m.Delete(t.Context(), jobs.Anyone, id))
 
 		ev := nextEvent(t, events)
 		assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: id}, ev)
-		_, err := h.m.Get(t.Context(), id)
+		_, err := h.m.Get(t.Context(), jobs.Anyone, id)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
-		_, err = h.m.FilePath(t.Context(), id, j.Files[0].ID)
+		_, err = h.m.FilePath(t.Context(), jobs.Anyone, id, j.Files[0].ID)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
-		require.ErrorIs(t, h.m.Delete(t.Context(), id), jobs.ErrNotFound)
+		require.ErrorIs(t, h.m.Delete(t.Context(), jobs.Anyone, id), jobs.ErrNotFound)
 		h.flushedPuts(t, id)
 		assert.NoDirExists(t, filepath.Join(h.stagingDir, id))
 		_, err = h.store.Get(t.Context(), id)
@@ -266,7 +266,7 @@ func TestDeleteRemovesStagingButNeverSavedFiles(t *testing.T) {
 		id := h.create(t, audioOptions()).ID
 		require.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
 
-		require.NoError(t, h.m.Delete(t.Context(), id))
+		require.NoError(t, h.m.Delete(t.Context(), jobs.Anyone, id))
 
 		assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
 	})
@@ -352,9 +352,9 @@ func TestExpiryRemovesFinishedJobs(t *testing.T) {
 	h.ticks <- time.Time{}
 
 	assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: old}, nextEvent(t, events))
-	_, err := h.m.Get(t.Context(), old)
+	_, err := h.m.Get(t.Context(), jobs.Anyone, old)
 	require.ErrorIs(t, err, jobs.ErrNotFound)
-	_, err = h.m.Get(t.Context(), young)
+	_, err = h.m.Get(t.Context(), jobs.Anyone, young)
 	require.NoError(t, err)
 	h.flushedPuts(t, old)
 	assert.NoDirExists(t, filepath.Join(h.stagingDir, old))
@@ -371,13 +371,13 @@ func TestQueueFull(t *testing.T) {
 	b.wait(t)
 	queued := h.create(t, audioOptions()).ID
 
-	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrQueueFull)
-	assert.Len(t, h.m.List(ctx), 2)
+	assert.Len(t, h.m.List(ctx, jobs.Anyone), 2)
 
-	_, err = h.m.Cancel(ctx, queued)
+	_, err = h.m.Cancel(ctx, jobs.Anyone, queued)
 	require.NoError(t, err)
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.NoError(t, err, "only queued jobs count")
 }
 
@@ -408,33 +408,33 @@ func TestLowDisk(t *testing.T) {
 	notSaved.SaveToServer = new(false)
 
 	set(99, 1000)
-	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrLowDisk, "data folder")
 
 	set(1000, 99)
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrLowDisk, "save folder")
-	_, err = h.m.Create(ctx, testURL, notSaved, "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, notSaved, "")
 	require.NoError(t, err, "the save folder only counts when saving")
 
 	set(100, 100)
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.NoError(t, err)
 
 	mu.Lock()
 	free[h.stagingDir] = 99
 	mu.Unlock()
-	_, err = h.m.Create(ctx, testURL, notSaved, "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, notSaved, "")
 	require.ErrorIs(t, err, jobs.ErrLowDisk, "staging folder")
 
 	mu.Lock()
 	free[h.stagingDir] = 100
 	delete(free, h.dataDir)
 	mu.Unlock()
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.Error(t, err)
 	require.NotErrorIs(t, err, jobs.ErrLowDisk)
-	assert.Len(t, h.m.List(ctx), 2)
+	assert.Len(t, h.m.List(ctx, jobs.Anyone), 2)
 }
 
 func TestCookiesAreWrittenForTheRunAndRemoved(t *testing.T) {
@@ -456,7 +456,7 @@ func TestCookiesAreWrittenForTheRunAndRemoved(t *testing.T) {
 	})
 	events := h.subscribe(t)
 
-	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	created, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	j := h.waitTerminal(t, created.ID)
 
@@ -475,7 +475,7 @@ func TestCookiesFileExistsBeforeCreateReturns(t *testing.T) {
 	h.create(t, audioOptions())
 	b.wait(t)
 
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	info, err := os.Stat(cookiePath(h, j.ID))
 	require.NoError(t, err)
@@ -484,7 +484,7 @@ func TestCookiesFileExistsBeforeCreateReturns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), dir.Mode().Perm())
 
-	_, err = h.m.Cancel(t.Context(), j.ID)
+	_, err = h.m.Cancel(t.Context(), jobs.Anyone, j.ID)
 	require.NoError(t, err)
 	assert.NoFileExists(t, cookiePath(h, j.ID), "removed when a queued job is cancelled")
 }
@@ -493,7 +493,7 @@ func TestCookiesRemovedWhenTheJobEndsWithoutRunning(t *testing.T) {
 	h := newHarness(t, succeed())
 	h.stager.err = errors.New("no space left on device")
 
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateFailed, h.waitTerminal(t, j.ID).State)
 	assert.NoFileExists(t, cookiePath(h, j.ID))
@@ -504,7 +504,7 @@ func TestCookiesRemovedOnShutdown(t *testing.T) {
 	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1 })
 	h.create(t, audioOptions())
 	b.wait(t)
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 
 	require.NoError(t, h.m.Shutdown(t.Context()))
@@ -515,7 +515,7 @@ func TestCookiesValidation(t *testing.T) {
 	h := newHarness(t, succeed())
 	ctx := t.Context()
 
-	_, err := h.m.Create(ctx, testURL, cookiesOptions(), invalidCookies)
+	_, err := h.m.Create(ctx, jobs.Anyone, testURL, cookiesOptions(), invalidCookies)
 	var verr *jobs.ValidationError
 	require.ErrorAs(t, err, &verr)
 	assert.Equal(t, ytdlp.UserError{Code: ytdlp.CodeCookiesBadLine, Params: ytdlp.Params{"line": ytdlp.Number(1)}}, verr.Fields["cookies"])
@@ -525,15 +525,15 @@ func TestCookiesValidation(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(fields), cookieSentinel)
 
-	_, err = h.m.Create(ctx, testURL, audioOptions(), validCookies)
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), validCookies)
 	require.ErrorAs(t, err, &verr)
 	assert.Contains(t, verr.Fields, "useCookies")
 
-	_, err = h.m.Create(ctx, testURL, cookiesOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, cookiesOptions(), "")
 	require.ErrorAs(t, err, &verr)
 	assert.Contains(t, verr.Fields, "useCookies")
 
-	assert.Empty(t, h.m.List(ctx))
+	assert.Empty(t, h.m.List(ctx, jobs.Anyone))
 	assert.NoDirExists(t, filepath.Join(h.dataDir, "cookies"))
 	assert.NotContains(t, h.logs.String(), cookieSentinel)
 }
@@ -659,7 +659,7 @@ func TestRetryChangesBypassTheThrottle(t *testing.T) {
 func TestSlowSubscriberIsDisconnected(t *testing.T) {
 	b := newBlocker()
 	h := newHarness(t, b.runner(), func(d *jobs.Deps) { d.MaxConcurrent = 1; d.MaxQueued = 100 })
-	slow, _ := h.m.Subscribe()
+	slow, _ := h.m.Subscribe(jobs.Anyone)
 	fast := h.subscribe(t)
 
 	for range 65 {
@@ -676,7 +676,7 @@ func TestSlowSubscriberIsDisconnected(t *testing.T) {
 
 func TestUnsubscribeClosesTheChannel(t *testing.T) {
 	h := newHarness(t, succeed())
-	ch, stop := h.m.Subscribe()
+	ch, stop := h.m.Subscribe(jobs.Anyone)
 	stop()
 	stop()
 	_, ok := <-ch
@@ -685,12 +685,12 @@ func TestUnsubscribeClosesTheChannel(t *testing.T) {
 
 func TestShutdownClosesSubscribers(t *testing.T) {
 	h := newHarness(t, succeed())
-	ch, stop := h.m.Subscribe()
+	ch, stop := h.m.Subscribe(jobs.Anyone)
 	defer stop()
 	require.NoError(t, h.m.Shutdown(t.Context()))
 	for range ch {
 	}
-	late, lateStop := h.m.Subscribe()
+	late, lateStop := h.m.Subscribe(jobs.Anyone)
 	defer lateStop()
 	_, ok := <-late
 	assert.False(t, ok)
@@ -711,15 +711,15 @@ func TestLifecycleStress(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			for range 10 {
-				j, err := h.m.Create(ctx, testURL, audioOptions(), "")
+				j, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 				if err != nil {
 					assert.Failf(t, "create failed", "%v", err)
 					return
 				}
-				_, _ = h.m.Cancel(ctx, j.ID)
-				_ = h.m.List(ctx)
-				_ = h.m.Delete(ctx, j.ID)
-				ch, stop := h.m.Subscribe()
+				_, _ = h.m.Cancel(ctx, jobs.Anyone, j.ID)
+				_ = h.m.List(ctx, jobs.Anyone)
+				_ = h.m.Delete(ctx, jobs.Anyone, j.ID)
+				ch, stop := h.m.Subscribe(jobs.Anyone)
 				stop()
 				for range ch {
 				}
@@ -727,18 +727,18 @@ func TestLifecycleStress(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	for _, j := range h.m.List(ctx) {
+	for _, j := range h.m.List(ctx, jobs.Anyone) {
 		h.waitTerminal(t, j.ID)
 	}
 	require.NoError(t, h.m.Shutdown(ctx))
 	<-drained
-	for _, j := range h.m.List(ctx) {
+	for _, j := range h.m.List(ctx, jobs.Anyone) {
 		assert.True(t, j.State.Terminal(), "job %s is %s", j.ID, j.State)
 	}
 	entries, err := os.ReadDir(h.stagingDir)
 	if err == nil {
 		for _, e := range entries {
-			_, gerr := h.m.Get(ctx, e.Name())
+			_, gerr := h.m.Get(ctx, jobs.Anyone, e.Name())
 			require.NoError(t, gerr, "staging %s belongs to a held job", e.Name())
 		}
 	}
@@ -762,13 +762,13 @@ func TestCancelAfterASuccessfulRunWinsWhenNotSaving(t *testing.T) {
 		d.JobTimeout = time.Hour
 		d.AfterFunc = func(time.Duration, func()) func() bool {
 			return func() bool {
-				_, err := h.m.Cancel(t.Context(), ran)
+				_, err := h.m.Cancel(t.Context(), jobs.Anyone, ran)
 				assert.NoError(t, err)
 				return true
 			}
 		}
 	})
-	created, err := h.m.Create(t.Context(), testURL, browserOnlyOptions(), "")
+	created, err := h.m.Create(t.Context(), jobs.Anyone, testURL, browserOnlyOptions(), "")
 	require.NoError(t, err)
 
 	j := h.waitTerminal(t, created.ID)
@@ -792,7 +792,7 @@ func TestErrorsHideTheCookiesPath(t *testing.T) {
 		text := "ERROR: can't load " + p + " or " + filepath.Join(resolved, filepath.Base(p))
 		return ytdlp.Result{ExitCode: 1, ErrorText: text}
 	}))
-	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	created, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 
 	j := h.waitTerminal(t, created.ID)
@@ -809,7 +809,7 @@ func TestShutdownRemovesCookiesEvenWhenARunOutlivesIt(t *testing.T) {
 		return ytdlp.Result{ExitCode: -1, Err: context.Canceled}
 	}))
 	t.Cleanup(func() { close(release) })
-	created, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	created, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	<-started
 	require.FileExists(t, cookiePath(h, created.ID))
@@ -834,7 +834,7 @@ func TestCookiePathErrorFailsTheJobWithoutRunning(t *testing.T) {
 		return ytdlp.Result{}
 	}), func(d *jobs.Deps) { d.Cookies = unsafeCookiePath{d.Cookies} })
 
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	done := h.waitTerminal(t, j.ID)
 	assert.Equal(t, jobs.StateFailed, done.State)
@@ -859,10 +859,10 @@ func TestMaxJobsEvictsTheOldestFinishedJob(t *testing.T) {
 	newest := h.create(t, audioOptions()).ID
 
 	assert.Equal(t, jobs.Event{Kind: jobs.EventRemoved, RemovedID: ids[0]}, nextEvent(t, events))
-	_, err := h.m.Get(ctx, ids[0])
+	_, err := h.m.Get(ctx, jobs.Anyone, ids[0])
 	require.ErrorIs(t, err, jobs.ErrNotFound)
 	for _, id := range append(ids[1:], newest) {
-		_, err := h.m.Get(ctx, id)
+		_, err := h.m.Get(ctx, jobs.Anyone, id)
 		require.NoError(t, err, id)
 	}
 	assert.Contains(t, h.stager.removedIDs(), ids[0], "the evicted job's staging folder goes with it")
@@ -895,15 +895,15 @@ func TestMaxJobsRefusesOnlyWhenEveryJobIsActive(t *testing.T) {
 	b.wait(t)
 	queued := h.create(t, audioOptions()).ID
 
-	_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrTooManyJobs)
-	assert.Len(t, h.m.List(ctx), 2)
+	assert.Len(t, h.m.List(ctx, jobs.Anyone), 2)
 
-	_, err = h.m.Cancel(ctx, queued)
+	_, err = h.m.Cancel(ctx, jobs.Anyone, queued)
 	require.NoError(t, err)
-	_, err = h.m.Create(ctx, testURL, audioOptions(), "")
+	_, err = h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.NoError(t, err, "a finished job makes room")
-	_, err = h.m.Get(ctx, queued)
+	_, err = h.m.Get(ctx, jobs.Anyone, queued)
 	require.ErrorIs(t, err, jobs.ErrNotFound)
-	assert.Len(t, h.m.List(ctx), 2)
+	assert.Len(t, h.m.List(ctx, jobs.Anyone), 2)
 }

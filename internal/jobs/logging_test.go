@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestJobLifecycleLogsOneRecordPerEvent(t *testing.T) {
 	c := &testutil.LogCapture{}
 	h := newHarness(t, succeed(), capturing(c))
 	ctx := logattr.WithRequestID(t.Context(), "req-1")
-	j, err := h.m.Create(ctx, testURL, audioOptions(), "")
+	j, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 	require.NoError(t, err)
 	require.Equal(t, jobs.StateCompleted, h.waitTerminal(t, j.ID).State)
 
@@ -133,7 +134,7 @@ func TestCancelLogsTheRequestAndTheResult(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	b.wait(t)
 
-	_, err := h.m.Cancel(t.Context(), id)
+	_, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	require.Equal(t, jobs.StateCancelled, h.waitTerminal(t, id).State)
 
@@ -180,7 +181,7 @@ func TestExpiryAndDeleteLogTheJob(t *testing.T) {
 	h.waitTerminal(t, gone)
 	h.waitTerminal(t, kept)
 
-	require.NoError(t, h.m.Delete(t.Context(), kept))
+	require.NoError(t, h.m.Delete(t.Context(), jobs.Anyone, kept))
 	assert.Equal(t, kept, one(t, c, "job deleted").Attrs[logattr.JobID])
 
 	h.clock.Advance(2 * time.Hour)
@@ -220,7 +221,7 @@ func TestLowFreeSpaceLogsTheSetting(t *testing.T) {
 		d.MinFreeSpace = 1 << 30
 		d.FreeSpace = func(string) (uint64, error) { return 1 << 20, nil }
 	})
-	_, err := h.m.Create(t.Context(), testURL, audioOptions(), "")
+	_, err := h.m.Create(t.Context(), jobs.Anyone, testURL, audioOptions(), "")
 	require.ErrorIs(t, err, jobs.ErrLowDisk)
 
 	low := one(t, c, "free space below minimum")
@@ -279,7 +280,7 @@ func TestJobURLIsLoggedOnlyAsAHostAtInfo(t *testing.T) {
 	for _, level := range []slog.Level{slog.LevelInfo, slog.LevelDebug} {
 		c := &testutil.LogCapture{Level: level}
 		h := newHarness(t, succeed(), capturing(c))
-		j, err := h.m.Create(t.Context(), raw, audioOptions(), "")
+		j, err := h.m.Create(t.Context(), jobs.Anyone, raw, audioOptions(), "")
 		require.NoError(t, err)
 		h.waitTerminal(t, j.ID)
 
@@ -299,7 +300,7 @@ func TestCookieTextNeverReachesTheLog(t *testing.T) {
 	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + sentinel + "\n"
 	c := &testutil.LogCapture{}
 	h := newHarness(t, succeed(), capturing(c))
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), text)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), text)
 	require.NoError(t, err)
 	h.waitTerminal(t, j.ID)
 
@@ -317,8 +318,49 @@ func TestTheRunContextCarriesTheRequestID(t *testing.T) {
 		seen <- logattr.RequestIDFrom(ctx)
 		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
 	}))
-	j, err := h.m.Create(logattr.WithRequestID(t.Context(), "req-7"), testURL, audioOptions(), "")
+	j, err := h.m.Create(logattr.WithRequestID(t.Context(), "req-7"), jobs.Anyone, testURL, audioOptions(), "")
 	require.NoError(t, err)
 	h.waitTerminal(t, j.ID)
 	assert.Equal(t, "req-7", <-seen, "yt-dlp's debug lines carry the request that created the job")
+}
+
+func TestJobLinesCarryTheOwnerOnlyWhenSet(t *testing.T) {
+	c := &testutil.LogCapture{}
+	h := newHarness(t, succeed(), capturing(c), func(d *jobs.Deps) { d.StagingTTL = time.Hour; d.MaxJobs = 3 })
+	deleted := h.createAs(t, owner, audioOptions()).ID
+	expired := h.createAs(t, owner, audioOptions()).ID
+	ownerless := h.createAs(t, jobs.Anyone, audioOptions()).ID
+	for _, id := range []string{deleted, expired, ownerless} {
+		h.waitTerminal(t, id)
+	}
+	require.NoError(t, h.m.Delete(t.Context(), owner, deleted))
+	h.clock.Advance(2 * time.Hour)
+	h.ticks <- time.Time{}
+	require.Eventually(t, func() bool { return len(c.Find("job expired")) == 2 }, waitFor, tick)
+
+	evicted := h.createAs(t, owner, audioOptions()).ID
+	h.waitTerminal(t, evicted)
+	for range 3 {
+		h.waitTerminal(t, h.createAs(t, jobs.Anyone, audioOptions()).ID)
+	}
+	eventually(t, c, "job evicted")
+
+	owned := map[string]bool{deleted: true, expired: true, evicted: true}
+	seen := map[string]bool{}
+	for _, r := range c.Records() {
+		id, ok := r.Attrs[logattr.JobID]
+		if !ok || !strings.HasPrefix(r.Message, "job ") {
+			continue
+		}
+		user, hasUser := r.Attrs[logattr.User]
+		if owned[id] {
+			assert.Equal(t, "owner", user, "%s", r)
+			seen[r.Message] = true
+		} else {
+			assert.False(t, hasUser, "%s", r)
+		}
+	}
+	for _, msg := range []string{"job created", "job started", "job phase", "job completed", "job deleted", "job expired", "job evicted"} {
+		assert.True(t, seen[msg], "an owned %q line", msg)
+	}
 }

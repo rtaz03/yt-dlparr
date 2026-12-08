@@ -55,7 +55,7 @@ func (s *strictServer) GetInfo(context.Context, api.GetInfoRequestObject) (api.G
 }
 
 func (s *strictServer) ListJobs(ctx context.Context, _ api.ListJobsRequestObject) (api.ListJobsResponseObject, error) {
-	out, err := toJobs(s.d.Jobs.List(ctx))
+	out, err := toJobs(s.d.Jobs.List(ctx, jobs.Anyone))
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestOb
 	if err := validateCookies(cookieText); err != nil {
 		return invalid(ctx, s.cookieFields(req.Body.Url, o, err)), nil
 	}
-	j, err := s.d.Jobs.Create(ctx, req.Body.Url, o, cookieText)
+	j, err := s.d.Jobs.Create(ctx, jobs.Anyone, req.Body.Url, o, cookieText)
 	switch {
 	case err == nil:
 	case errors.Is(err, jobs.ErrShuttingDown):
@@ -119,7 +119,7 @@ func invalid(ctx context.Context, fields ytdlp.FieldErrors) api.CreateJob400Appl
 }
 
 func (s *strictServer) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {
-	j, err := s.d.Jobs.Get(ctx, req.JobId.String())
+	j, err := s.d.Jobs.Get(ctx, jobs.Anyone, req.JobId.String())
 	if errors.Is(err, jobs.ErrNotFound) {
 		return api.GetJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
 	}
@@ -138,7 +138,7 @@ func (s *strictServer) GetJobFile(context.Context, api.GetJobFileRequestObject) 
 }
 
 func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestObject) (api.CancelJobResponseObject, error) {
-	j, err := s.d.Jobs.Cancel(ctx, req.JobId.String())
+	j, err := s.d.Jobs.Cancel(ctx, jobs.Anyone, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		return api.CancelJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
@@ -155,7 +155,7 @@ func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestOb
 }
 
 func (s *strictServer) DeleteJob(ctx context.Context, req api.DeleteJobRequestObject) (api.DeleteJobResponseObject, error) {
-	err := s.d.Jobs.Delete(ctx, req.JobId.String())
+	err := s.d.Jobs.Delete(ctx, jobs.Anyone, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		return api.DeleteJob204Response{}, nil

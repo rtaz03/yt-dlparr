@@ -31,7 +31,7 @@ func pp(status, name string) ytdlp.PostprocessEvent {
 
 func collectProgress(t *testing.T, h *harness) func() []ytdlp.Progress {
 	t.Helper()
-	events, unsubscribe := h.m.Subscribe()
+	events, unsubscribe := h.m.Subscribe(jobs.Anyone)
 	var (
 		mu  sync.Mutex
 		got []ytdlp.Progress
@@ -184,7 +184,7 @@ func TestMergeEstimatesItsProgressFromTheGrowingFile(t *testing.T) {
 	run.emit(t, pp("started", "Merger"))
 	waitSignal(t, st.started, "the merge started no sampling")
 
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, ytdlp.StepMerge, j.Progress.Step)
 	assert.Nil(t, j.Progress.StepPercent, "nothing measured yet")
@@ -201,7 +201,7 @@ func TestMergeEstimatesItsProgressFromTheGrowingFile(t *testing.T) {
 
 	run.emit(t, pp("finished", "Merger"))
 	waitSignal(t, st.stopped, "the finished merge kept sampling")
-	j, err = h.m.Get(t.Context(), id)
+	j, err = h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.InDelta(t, 100.0, *j.Progress.StepPercent, 0)
 	assert.Contains(t, j.Progress.DoneSteps, ytdlp.StepMerge)
@@ -214,7 +214,7 @@ func TestMergeEstimatesItsProgressFromTheGrowingFile(t *testing.T) {
 		assert.Equal(t, filepath.Join(h.stagingDir, id), d, "only the job's own staging folder is sampled")
 	}
 
-	_, err = h.m.Cancel(t.Context(), id)
+	_, err = h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	h.waitTerminal(t, id)
 }
@@ -228,7 +228,7 @@ func TestTranscodesHaveNoEstimate(t *testing.T) {
 
 	run.emit(t, downloadEvents[2])
 	run.emit(t, pp("started", "ExtractAudio"))
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, ytdlp.StepExtractAudio, j.Progress.Step)
 	assert.Nil(t, j.Progress.StepPercent)
@@ -238,7 +238,7 @@ func TestTranscodesHaveNoEstimate(t *testing.T) {
 	default:
 	}
 
-	_, err = h.m.Cancel(t.Context(), id)
+	_, err = h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	h.waitTerminal(t, id)
 }
@@ -253,7 +253,7 @@ func TestTheRunsEndStopsSampling(t *testing.T) {
 
 	run.emit(t, pp("started", "EmbedThumbnail"))
 	waitSignal(t, st.started, "embedding started no sampling")
-	_, err := h.m.Cancel(t.Context(), id)
+	_, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	waitSignal(t, st.stopped, "a cancelled run kept sampling")
 	assert.Equal(t, jobs.StateCancelled, h.waitTerminal(t, id).State)

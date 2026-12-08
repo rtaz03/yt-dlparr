@@ -57,7 +57,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
 		s.log.WarnContext(ctx, "event stream read deadline not cleared", slog.Any(logattr.Err, err))
 	}
-	events, unsubscribe := s.jobs.Subscribe()
+	events, unsubscribe := s.jobs.Subscribe(jobs.Anyone)
 	defer unsubscribe()
 	ticks, stop := s.ticker(s.ping)
 	defer stop()

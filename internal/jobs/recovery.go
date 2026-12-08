@@ -32,11 +32,12 @@ func (m *Manager) recover(ctx context.Context) error {
 	})
 	now := m.d.Now()
 
-	var expired, clean []string
+	var expired []Record
+	var clean []string
 	m.mu.Lock()
 	for _, r := range recs {
 		if r.ExpiresAt != nil && !now.Before(*r.ExpiresAt) {
-			expired = append(expired, r.ID)
+			expired = append(expired, r)
 			continue
 		}
 		e := &entry{rec: r.Clone()}
@@ -53,12 +54,12 @@ func (m *Manager) recover(ctx context.Context) error {
 	}
 	m.unlock(ctx)
 
-	for _, id := range expired {
-		m.log.InfoContext(ctx, "job expired", slog.String(logattr.JobID, id))
-		if err := m.d.Store.Delete(ctx, id); err != nil {
-			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+	for _, r := range expired {
+		m.log.InfoContext(ctx, "job expired", ownedAttrs(r.ID, r.Owner)...)
+		if err := m.d.Store.Delete(ctx, r.ID); err != nil {
+			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logattr.JobID, r.ID), slog.Any(logattr.Err, err))
 		}
-		m.removeStaging(id)
+		m.removeStaging(r.ID)
 	}
 	for _, id := range clean {
 		m.removeStaging(id)
@@ -129,6 +130,7 @@ func (m *Manager) expire(ctx context.Context) {
 	now := m.d.Now()
 	type gone struct {
 		id         string
+		owner      string
 		useCookies bool
 	}
 	var removed []gone
@@ -136,13 +138,13 @@ func (m *Manager) expire(ctx context.Context) {
 	for _, id := range slices.Sorted(maps.Keys(m.jobs)) {
 		e := m.jobs[id]
 		if e.rec.State.Terminal() && e.rec.ExpiresAt != nil && !now.Before(*e.rec.ExpiresAt) {
-			removed = append(removed, gone{id: id, useCookies: e.rec.Options.UseCookies})
+			removed = append(removed, gone{id: id, owner: e.rec.Owner, useCookies: e.rec.Options.UseCookies})
 			m.removeLocked(e)
 		}
 	}
 	m.unlock(ctx)
 	for _, g := range removed {
-		m.log.InfoContext(ctx, "job expired", slog.String(logattr.JobID, g.id))
+		m.log.InfoContext(ctx, "job expired", ownedAttrs(g.id, g.owner)...)
 		m.removeStaging(g.id)
 		m.removeCookies(g.id, g.useCookies)
 	}

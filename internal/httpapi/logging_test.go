@@ -138,7 +138,7 @@ func TestRefusedHostIsLoggedAtMost255Bytes(t *testing.T) {
 
 type panickingJobs struct{ *fakeJobs }
 
-func (panickingJobs) List(context.Context) []jobs.Job { panic("boom") }
+func (panickingJobs) List(context.Context, jobs.Viewer) []jobs.Job { panic("boom") }
 
 func TestPanicsAreRecoveredAndLoggedWithAStack(t *testing.T) {
 	h := newHarness(t, func(d *Deps) { d.Jobs = panickingJobs{newFakeJobs()} })

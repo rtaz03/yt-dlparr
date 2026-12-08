@@ -86,7 +86,7 @@ func TestStartupRecovery(t *testing.T) {
 
 	get := func(id string) jobs.Job {
 		t.Helper()
-		j, err := h.m.Get(ctx, id)
+		j, err := h.m.Get(ctx, jobs.Anyone, id)
 		require.NoError(t, err, id)
 		return j
 	}
@@ -122,7 +122,7 @@ func TestStartupRecovery(t *testing.T) {
 
 	assert.Equal(t, done, get("done").Record, "finished jobs are kept unchanged")
 	assert.FileExists(t, filepath.Join(h.stagingDir, "done", "partial.webm.part"))
-	_, err := h.m.Get(ctx, "expired")
+	_, err := h.m.Get(ctx, jobs.Anyone, "expired")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
 	_, err = mem.Get(ctx, "expired")
 	require.ErrorIs(t, err, jobs.ErrNotFound)
@@ -164,7 +164,7 @@ func TestStartupRecoveryGivesAStoredFailureWithoutAMessageOne(t *testing.T) {
 		"text":  {Code: ytdlp.CodeYtdlpError},
 		"coded": coded.ErrorMessage,
 	} {
-		j, err := h.m.Get(t.Context(), id)
+		j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 		require.NoError(t, err, id)
 		assert.Equal(t, want, j.ErrorMessage, id)
 	}
@@ -230,7 +230,7 @@ func TestStartupRecoveryFailsJobsWhoseStoredRequestIsInvalid(t *testing.T) {
 
 	h.waitTerminal(t, "good")
 	for _, id := range []string{"bad-url", "bad-options", "credentials"} {
-		j, err := h.m.Get(t.Context(), id)
+		j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 		require.NoError(t, err, id)
 		assert.Equal(t, jobs.StateFailed, j.State, id)
 		assert.Equal(t, jobs.ErrorCodeInterrupted, j.ErrorCode, id)
@@ -261,7 +261,7 @@ func TestStartupRecoveryRunsAStoredVideoJobWhenTheVideoFolderIsConfigured(t *tes
 	}), func(d *jobs.Deps) { d.Store = mem; d.VideoDir = t.TempDir() })
 
 	h.waitTerminal(t, "video")
-	j, err := h.m.Get(t.Context(), "video")
+	j, err := h.m.Get(t.Context(), jobs.Anyone, "video")
 	require.NoError(t, err)
 	assert.Equal(t, jobs.ErrorCodeYtdlp, j.ErrorCode, "the stored request was valid, so yt-dlp ran")
 }

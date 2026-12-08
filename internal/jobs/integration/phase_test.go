@@ -57,9 +57,9 @@ func TestPhasesFollowTheDownloadNotThePostProcessorOrder(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = m.Shutdown(t.Context()) })
 
-			events, unsubscribe := m.Subscribe()
+			events, unsubscribe := m.Subscribe(jobs.Anyone)
 			t.Cleanup(unsubscribe)
-			created, err := m.Create(t.Context(), "https://fixtures.invalid/"+tt.scenario, tt.opts, "")
+			created, err := m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/"+tt.scenario, tt.opts, "")
 			require.NoError(t, err)
 			j := waitTerminal(t, events, created.ID)
 			require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)

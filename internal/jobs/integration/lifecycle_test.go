@@ -79,7 +79,7 @@ func (l *lifecycle) wait(t *testing.T, id string, ok func(jobs.Job) bool) jobs.J
 	var j jobs.Job
 	require.Eventually(t, func() bool {
 		var err error
-		j, err = l.m.Get(t.Context(), id)
+		j, err = l.m.Get(t.Context(), jobs.Anyone, id)
 		return err == nil && ok(j)
 	}, 30*time.Second, 20*time.Millisecond)
 	return j
@@ -91,11 +91,11 @@ func downloading(j jobs.Job) bool { return j.Progress != nil }
 
 func TestCancelSlowDownload(t *testing.T) {
 	l := newLifecycle(t, nil)
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	l.wait(t, created.ID, downloading)
 
-	_, err = l.m.Cancel(t.Context(), created.ID)
+	_, err = l.m.Cancel(t.Context(), jobs.Anyone, created.ID)
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -106,7 +106,7 @@ func TestCancelSlowDownload(t *testing.T) {
 
 func TestTimeoutSlowDownload(t *testing.T) {
 	l := newLifecycle(t, func(d *jobs.Deps) { d.JobTimeout = time.Hour })
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/slow", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	l.wait(t, created.ID, downloading)
 
@@ -150,7 +150,7 @@ func withStallTimers(s *stallTimers) func(*jobs.Deps) {
 func TestStallKillsASilentDownload(t *testing.T) {
 	timers := &stallTimers{}
 	l := newLifecycle(t, withStallTimers(timers))
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/hang", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/hang", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	l.wait(t, created.ID, downloading)
 	timers.fireAll()
@@ -165,7 +165,7 @@ func TestStallKillsASilentDownload(t *testing.T) {
 func TestStallWaitsForSilentPostprocessing(t *testing.T) {
 	timers := &stallTimers{}
 	l := newLifecycle(t, withStallTimers(timers))
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow-pp", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/slow-pp", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	extracting, _ := ytdlp.PostprocessStep("ExtractAudio")
 	l.wait(t, created.ID, func(j jobs.Job) bool { return j.Progress != nil && j.Progress.Step == extracting })
@@ -179,7 +179,7 @@ func TestCookiesReachYtDlpAndAreRemoved(t *testing.T) {
 	l := newLifecycle(t, nil)
 	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\t" + cookieSentinel + "\n"
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -192,7 +192,7 @@ func TestCookieWarningsStayOutOfTheError(t *testing.T) {
 	l := newLifecycle(t, nil)
 	text := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tSID\t" + cookieSentinel + "\n"
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-warning", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/cookies-warning", ytdlp.Options{AudioOnly: true, UseCookies: true}, text)
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -205,7 +205,7 @@ func TestCookieWarningsStayOutOfTheError(t *testing.T) {
 func TestCookiesCheckFailsWithoutCookies(t *testing.T) {
 	l := newLifecycle(t, nil)
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/cookies-check", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -216,7 +216,7 @@ func TestCookiesCheckFailsWithoutCookies(t *testing.T) {
 func TestNoFileWithSizeLimit(t *testing.T) {
 	l := newLifecycle(t, func(d *jobs.Deps) { d.MaxFilesize = "50M" })
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -228,7 +228,7 @@ func TestNoFileWithSizeLimit(t *testing.T) {
 func TestLiveStreamThroughASOCKSProxyIsRefused(t *testing.T) {
 	l := newLifecycle(t, func(d *jobs.Deps) { d.Network = ytdlp.Network{Proxied: true, SOCKS: true} })
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/live-skipped", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/live-skipped", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -243,7 +243,7 @@ func TestSizeLimitSkipThroughASOCKSProxyKeepsItsMessage(t *testing.T) {
 		d.Network = ytdlp.Network{Proxied: true, SOCKS: true}
 	})
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/no-file", ytdlp.Options{AudioOnly: true}, "")
 	require.NoError(t, err)
 	j := l.wait(t, created.ID, terminal)
 
@@ -263,10 +263,10 @@ func TestMergeProgressIsEstimatedFromTheGrowingFile(t *testing.T) {
 			return tk.C, tk.Stop
 		}
 	})
-	events, unsubscribe := l.m.Subscribe()
+	events, unsubscribe := l.m.Subscribe(jobs.Anyone)
 	defer unsubscribe()
 
-	created, err := l.m.Create(t.Context(), "https://fixtures.invalid/slow-merge", ytdlp.Options{}, "")
+	created, err := l.m.Create(t.Context(), jobs.Anyone, "https://fixtures.invalid/slow-merge", ytdlp.Options{}, "")
 	require.NoError(t, err)
 
 	var estimates []float64

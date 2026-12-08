@@ -83,14 +83,14 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		var j jobs.Job
 		require.Eventually(t, func() bool {
 			var err error
-			j, err = m.Get(ctx, id)
+			j, err = m.Get(ctx, jobs.Anyone, id)
 			return err == nil && j.State.Terminal()
 		}, 30*time.Second, 20*time.Millisecond)
 		return j
 	}
 
 	t.Run("audio", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/audio", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -102,7 +102,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 		assert.Equal(t, "Music/"+name, *j.Files[0].SavedPath)
 		assert.NoDirExists(t, filepath.Join(dataDir, "staging", j.ID))
 
-		path, err := m.FilePath(ctx, j.ID, j.Files[0].ID)
+		path, err := m.FilePath(ctx, jobs.Anyone, j.ID, j.Files[0].ID)
 		require.NoError(t, err)
 		info, err := os.Stat(filepath.Join(audioDir, "Music", name))
 		require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	})
 
 	t.Run("failure", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/failure", ytdlp.Options{AudioOnly: true}, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/failure", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -131,7 +131,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	})
 
 	t.Run("staging path hidden in error", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/destination-failure", ytdlp.Options{AudioOnly: true}, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/destination-failure", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -155,7 +155,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	const outsideText = "The file landed outside its download folder and was deleted. Check the server's filename templates."
 
 	t.Run("file escaping a template folder", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/escape", ytdlp.Options{AudioOnly: true}, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/escape", ytdlp.Options{AudioOnly: true}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -167,7 +167,7 @@ func TestIntegrationWithFakeYtDlp(t *testing.T) {
 	})
 
 	t.Run("file escaping the job folder", func(t *testing.T) {
-		created, err := m.Create(ctx, "https://fixtures.invalid/escape", ytdlp.Options{}, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/escape", ytdlp.Options{}, "")
 		require.NoError(t, err)
 		j := wait(t, created.ID)
 
@@ -212,11 +212,11 @@ func TestVideoNFOsFollowTheFilesSuffix(t *testing.T) {
 	const stem = "Short Test Video 7 At 15 Seconds [almHxrDJeuE]"
 	run := func(t *testing.T, o ytdlp.Options) jobs.Job {
 		t.Helper()
-		created, err := m.Create(ctx, "https://fixtures.invalid/video", o, "")
+		created, err := m.Create(ctx, jobs.Anyone, "https://fixtures.invalid/video", o, "")
 		require.NoError(t, err)
 		var j jobs.Job
 		require.Eventually(t, func() bool {
-			j, err = m.Get(ctx, created.ID)
+			j, err = m.Get(ctx, jobs.Anyone, created.ID)
 			return err == nil && j.State.Terminal()
 		}, 30*time.Second, 20*time.Millisecond)
 		require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
@@ -260,7 +260,7 @@ func TestVideoNFOsFollowTheFilesSuffix(t *testing.T) {
 	require.Len(t, browser.Files, 2)
 	assert.Equal(t, jobs.FileRoleNFO, browser.Files[1].Role)
 	assert.Equal(t, stem+".nfo", browser.Files[1].StagedPath)
-	p, err := m.FilePath(ctx, browser.ID, browser.Files[1].ID)
+	p, err := m.FilePath(ctx, jobs.Anyone, browser.ID, browser.Files[1].ID)
 	require.NoError(t, err)
 	staged, err := os.ReadFile(p) //nolint:gosec // the path comes from the manager under test
 	require.NoError(t, err)

@@ -369,7 +369,7 @@ func (m *Manager) showProgressLocked(e *entry, p ytdlp.Progress) {
 		return
 	}
 	e.lastProgress = now
-	m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress)})
+	m.events.publish(Event{Kind: EventProgress, Progress: cloneProgress(e.progress), Owner: e.rec.Owner})
 }
 
 func (m *Manager) setPhaseLocked(e *entry, p Phase) {

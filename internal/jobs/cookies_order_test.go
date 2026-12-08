@@ -56,7 +56,7 @@ func (g *gatedJar) await(t *testing.T) string {
 
 func assertNotEndedYet(t *testing.T, h *harness, events <-chan jobs.Event, id string) {
 	t.Helper()
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.False(t, j.State.Terminal(), "Get shows %s before the cookies file is gone", j.State)
 	for _, put := range h.store.of(id) {
@@ -76,7 +76,7 @@ func assertNotEndedYet(t *testing.T, h *harness, events <-chan jobs.Event, id st
 
 func createWithCookies(t *testing.T, h *harness) string {
 	t.Helper()
-	j, err := h.m.Create(t.Context(), testURL, cookiesOptions(), validCookies)
+	j, err := h.m.Create(t.Context(), jobs.Anyone, testURL, cookiesOptions(), validCookies)
 	require.NoError(t, err)
 	return j.ID
 }
@@ -144,7 +144,7 @@ func TestCookiesAreGoneBeforeTheJobEnds(t *testing.T) {
 			b.wait(t)
 			id := createWithCookies(t, h)
 			go func() {
-				_, err := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+				_, err := h.m.Cancel(context.WithoutCancel(t.Context()), jobs.Anyone, id)
 				assert.NoError(t, err)
 			}()
 			return h, g, id
@@ -156,7 +156,7 @@ func TestCookiesAreGoneBeforeTheJobEnds(t *testing.T) {
 			h := newHarness(t, b.runner(), gateCookies(&g))
 			id := createWithCookies(t, h)
 			b.wait(t)
-			_, err := h.m.Cancel(t.Context(), id)
+			_, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 			require.NoError(t, err)
 			return h, g, id
 		}},
@@ -236,7 +236,7 @@ func TestShutdownRemovesCookiesWithoutEndingJobs(t *testing.T) {
 	require.NoError(t, <-done)
 
 	for _, id := range []string{running, queued} {
-		j, err := h.m.Get(t.Context(), id)
+		j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 		require.NoError(t, err)
 		assert.Equal(t, jobs.StateQueued, j.State, "shutdown leaves %s for recovery", id)
 		assert.NoFileExists(t, cookiePath(h, id))
@@ -277,7 +277,7 @@ func TestCancelWhileAQueuedCancelRemovesCookies(t *testing.T) {
 	id := createWithCookies(t, h)
 	first := make(chan jobs.Job, 1)
 	go func() {
-		j, err := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+		j, err := h.m.Cancel(context.WithoutCancel(t.Context()), jobs.Anyone, id)
 		assert.NoError(t, err)
 		first <- j
 	}()
@@ -287,7 +287,7 @@ func TestCancelWhileAQueuedCancelRemovesCookies(t *testing.T) {
 
 	second := make(chan jobs.Job, 1)
 	go func() {
-		j, err := h.m.Cancel(context.WithoutCancel(t.Context()), id)
+		j, err := h.m.Cancel(context.WithoutCancel(t.Context()), jobs.Anyone, id)
 		assert.NoError(t, err, "a second cancel joins the one in flight")
 		second <- j
 	}()
@@ -333,12 +333,12 @@ func TestRequeueWithAPendingCancelEndsCancelled(t *testing.T) {
 		require.FailNow(t, "the worker never reached requeue")
 	}
 
-	_, err := h.m.Cancel(t.Context(), id)
+	_, err := h.m.Cancel(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	close(g.proceed)
 	require.NoError(t, <-done)
 
-	j, err := h.m.Get(t.Context(), id)
+	j, err := h.m.Get(t.Context(), jobs.Anyone, id)
 	require.NoError(t, err)
 	assert.Equal(t, jobs.StateCancelled, j.State, "a cancel that lands before the requeue is honoured")
 	assert.NoFileExists(t, cookiePath(h, id))

@@ -77,6 +77,7 @@ type Record struct {
 	Files        []File          `json:"files"`
 	Attempts     int             `json:"attempts"`
 	Meta         ytdlp.Meta      `json:"meta,omitzero"`
+	Owner        string          `json:"owner,omitempty"`
 }
 
 type Job struct {

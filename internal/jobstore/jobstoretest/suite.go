@@ -52,6 +52,16 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		assert.Equal(t, r, got)
 	})
 
+	t.Run("a record without an owner keeps it empty", func(t *testing.T) {
+		s := newStore(t)
+		r := FullRecord(idA, base)
+		r.Owner = ""
+		require.NoError(t, s.Put(ctx, r))
+		got, err := s.Get(ctx, idA)
+		require.NoError(t, err)
+		assert.Equal(t, r, got)
+	})
+
 	t.Run("get unknown is ErrNotFound", func(t *testing.T) {
 		s := newStore(t)
 		_, err := s.Get(ctx, "00000000-0000-4000-8000-0000000000ff")
@@ -190,6 +200,7 @@ func FullRecord(id string, createdAt time.Time) jobs.Record {
 			SavedPath: &saved, StagedPath: "Title [x].mp3",
 		}},
 		Attempts: 1,
+		Owner:    "owner",
 	}
 	m := &r.Meta
 	m.Title = "Title"

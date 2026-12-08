@@ -72,11 +72,11 @@ func (h channelHarness) run(t *testing.T, scenario string, query url.Values, o y
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	created, err := h.m.Create(t.Context(), u, o, "")
+	created, err := h.m.Create(t.Context(), jobs.Anyone, u, o, "")
 	require.NoError(t, err)
 	var j jobs.Job
 	require.Eventually(t, func() bool {
-		j, err = h.m.Get(t.Context(), created.ID)
+		j, err = h.m.Get(t.Context(), jobs.Anyone, created.ID)
 		return err == nil && j.State.Terminal()
 	}, 30*time.Second, 20*time.Millisecond)
 	require.Equal(t, jobs.StateCompleted, j.State, "error: %s", j.Error)
@@ -189,7 +189,7 @@ func TestBrowserDownloadsUseTheBasenameOnly(t *testing.T) {
 	for _, f := range browserOnly.Files {
 		assert.Nil(t, f.SavedPath)
 		assert.NotContains(t, f.Name, "/")
-		path, err := h.m.FilePath(t.Context(), browserOnly.ID, f.ID)
+		path, err := h.m.FilePath(t.Context(), jobs.Anyone, browserOnly.ID, f.ID)
 		require.NoError(t, err)
 		assert.FileExists(t, path)
 		assert.Equal(t, f.Name, filepath.Base(path))
@@ -204,7 +204,7 @@ func TestBrowserDownloadsUseTheBasenameOnly(t *testing.T) {
 	assert.Equal(t, videoStem+".mp4", both.Files[0].Name)
 	require.NotNil(t, both.Files[0].SavedPath)
 	assert.Equal(t, "Some Channel/"+videoStem+".mp4", *both.Files[0].SavedPath)
-	path, err := h.m.FilePath(t.Context(), both.ID, both.Files[0].ID)
+	path, err := h.m.FilePath(t.Context(), jobs.Anyone, both.ID, both.Files[0].ID)
 	require.NoError(t, err)
 	want, err := filepath.EvalSymlinks(filepath.Join(h.videoDir, "Some Channel", videoStem+".mp4"))
 	require.NoError(t, err)

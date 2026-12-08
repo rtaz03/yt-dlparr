@@ -22,7 +22,7 @@ const raceRounds = 20
 func assertStoreMatches(t *testing.T, h *harness, deleted []string) {
 	t.Helper()
 	ctx := t.Context()
-	for _, j := range h.m.List(ctx) {
+	for _, j := range h.m.List(ctx, jobs.Anyone) {
 		rec, err := h.store.Get(ctx, j.ID)
 		require.NoError(t, err, "job %s is not in the store", j.ID)
 		assert.Equal(t, j.State, rec.State, "job %s", j.ID)
@@ -63,7 +63,7 @@ func TestShutdownRacesCreateCancelAndDelete(t *testing.T) {
 					if (w+i)%3 == 0 {
 						o, text = cookiesOptions(), validCookies
 					}
-					j, err := h.m.Create(ctx, testURL, o, text)
+					j, err := h.m.Create(ctx, jobs.Anyone, testURL, o, text)
 					if errors.Is(err, jobs.ErrShuttingDown) {
 						return
 					}
@@ -72,11 +72,11 @@ func TestShutdownRacesCreateCancelAndDelete(t *testing.T) {
 						return
 					}
 					if i%2 == 0 {
-						if _, err := h.m.Cancel(ctx, j.ID); err != nil && !errors.Is(err, jobs.ErrConflict) {
+						if _, err := h.m.Cancel(ctx, jobs.Anyone, j.ID); err != nil && !errors.Is(err, jobs.ErrConflict) {
 							assert.Failf(t, "cancel failed", "%v", err)
 						}
 					}
-					if err := h.m.Delete(ctx, j.ID); err == nil {
+					if err := h.m.Delete(ctx, jobs.Anyone, j.ID); err == nil {
 						mu.Lock()
 						deleted = append(deleted, j.ID)
 						mu.Unlock()
@@ -95,7 +95,7 @@ func TestShutdownRacesCreateCancelAndDelete(t *testing.T) {
 		close(start)
 		wg.Wait()
 
-		for _, j := range h.m.List(ctx) {
+		for _, j := range h.m.List(ctx, jobs.Anyone) {
 			assert.NotEqual(t, jobs.StateRunning, j.State, "job %s still runs after shutdown", j.ID)
 		}
 		assertStoreMatches(t, h, deleted)
@@ -123,7 +123,7 @@ func TestCancelRacesSettleAndTimeout(t *testing.T) {
 		})
 		wg.Go(func() {
 			<-start
-			if _, err := h.m.Cancel(ctx, id); err != nil && !errors.Is(err, jobs.ErrConflict) {
+			if _, err := h.m.Cancel(ctx, jobs.Anyone, id); err != nil && !errors.Is(err, jobs.ErrConflict) {
 				assert.Failf(t, "cancel failed", "%v", err)
 			}
 		})
@@ -173,7 +173,7 @@ func TestDeleteRacesExpiry(t *testing.T) {
 		})
 		wg.Go(func() {
 			<-start
-			if err := h.m.Delete(ctx, id); err != nil && !errors.Is(err, jobs.ErrNotFound) {
+			if err := h.m.Delete(ctx, jobs.Anyone, id); err != nil && !errors.Is(err, jobs.ErrNotFound) {
 				assert.Failf(t, "delete failed", "%v", err)
 			}
 		})
@@ -188,7 +188,7 @@ func TestDeleteRacesExpiry(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, removed, "the job is removed once")
-		_, err := h.m.Get(ctx, id)
+		_, err := h.m.Get(ctx, jobs.Anyone, id)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
 		_, err = h.store.Get(ctx, id)
 		require.ErrorIs(t, err, jobs.ErrNotFound)
@@ -208,7 +208,7 @@ func TestSubscriberChurnWhileEventsClose(t *testing.T) {
 				<-start
 				for {
 					done := closed.Load()
-					ch, stop := h.m.Subscribe()
+					ch, stop := h.m.Subscribe(jobs.Anyone)
 					select {
 					case <-ch:
 					default:
@@ -225,7 +225,7 @@ func TestSubscriberChurnWhileEventsClose(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			for range 10 {
-				if _, err := h.m.Create(ctx, testURL, audioOptions(), ""); err != nil {
+				if _, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), ""); err != nil {
 					if !errors.Is(err, jobs.ErrShuttingDown) {
 						assert.Failf(t, "create failed", "%v", err)
 					}
@@ -243,7 +243,7 @@ func TestSubscriberChurnWhileEventsClose(t *testing.T) {
 		close(start)
 		wg.Wait()
 
-		late, stop := h.m.Subscribe()
+		late, stop := h.m.Subscribe(jobs.Anyone)
 		_, ok := <-late
 		assert.False(t, ok, "a subscriber after shutdown gets a closed channel")
 		stop()
@@ -269,7 +269,7 @@ func TestDoubleCancelEndsTheJobOnce(t *testing.T) {
 			for range 2 {
 				wg.Go(func() {
 					<-start
-					if _, err := h.m.Cancel(ctx, id); err != nil && !errors.Is(err, jobs.ErrConflict) {
+					if _, err := h.m.Cancel(ctx, jobs.Anyone, id); err != nil && !errors.Is(err, jobs.ErrConflict) {
 						assert.Failf(t, "cancel failed", "%v", err)
 					}
 				})
@@ -298,12 +298,12 @@ func TestDeleteWhileSavingIsAConflict(t *testing.T) {
 	id := h.create(t, audioOptions()).ID
 	<-pub.entered
 
-	require.ErrorIs(t, h.m.Delete(ctx, id), jobs.ErrConflict)
+	require.ErrorIs(t, h.m.Delete(ctx, jobs.Anyone, id), jobs.ErrConflict)
 	close(pub.release)
 
 	assert.Equal(t, jobs.StateCompleted, h.waitTerminal(t, id).State)
 	assert.FileExists(t, filepath.Join(h.audioDir, stagedName))
-	require.NoError(t, h.m.Delete(ctx, id))
+	require.NoError(t, h.m.Delete(ctx, jobs.Anyone, id))
 	assert.FileExists(t, filepath.Join(h.audioDir, stagedName), "delete never touches a saved file")
 }
 
@@ -348,7 +348,7 @@ func TestShutdownWaitsForACreateSavingCookies(t *testing.T) {
 
 	created := make(chan error, 1)
 	go func() {
-		_, err := h.m.Create(ctx, testURL, cookiesOptions(), validCookies)
+		_, err := h.m.Create(ctx, jobs.Anyone, testURL, cookiesOptions(), validCookies)
 		created <- err
 	}()
 	<-g.entered
@@ -356,7 +356,7 @@ func TestShutdownWaitsForACreateSavingCookies(t *testing.T) {
 	shut := make(chan error, 1)
 	go func() { shut <- h.m.Shutdown(ctx) }()
 	for {
-		_, err := h.m.Create(ctx, testURL, audioOptions(), "")
+		_, err := h.m.Create(ctx, jobs.Anyone, testURL, audioOptions(), "")
 		if errors.Is(err, jobs.ErrShuttingDown) {
 			break
 		}

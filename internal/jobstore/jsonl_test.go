@@ -506,3 +506,46 @@ func TestJSONLCheckWritesReportsALaterFailure(t *testing.T) {
 	require.NoError(t, s.Put(ctx, jobstoretest.FullRecord(idB, base)))
 	require.NoError(t, s.CheckWrites(ctx))
 }
+
+func TestJSONLStoresTheOwnerOnlyWhenSet(t *testing.T) {
+	ctx := t.Context()
+	path := storePath(t)
+	s := openStore(t, path)
+	owned := jobstoretest.FullRecord(idA, base)
+	ownerless := jobstoretest.FullRecord(idB, base)
+	ownerless.Owner = ""
+	require.NoError(t, s.Put(ctx, owned))
+	require.NoError(t, s.Put(ctx, ownerless))
+
+	lines := map[string]map[string]any{}
+	for line := range strings.Lines(readFile(t, path)) {
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal([]byte(line), &fields))
+		id, ok := fields["id"].(string)
+		require.True(t, ok)
+		lines[id] = fields
+	}
+	assert.Equal(t, "owner", lines[idA]["owner"])
+	assert.NotContains(t, lines[idB], "owner")
+}
+
+func TestJSONLLoadsALineWithoutAnOwnerAsOwnerless(t *testing.T) {
+	path := storePath(t)
+	r := jobstoretest.FullRecord(idA, base)
+	b, err := json.Marshal(r)
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(b, &fields))
+	delete(fields, "owner")
+	line, err := json.Marshal(fields)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(line, '\n'), 0o600))
+
+	s := openStore(t, path)
+	assert.Equal(t, LoadReport{}, s.LoadReport())
+	got, err := s.Get(t.Context(), idA)
+	require.NoError(t, err)
+	assert.Empty(t, got.Owner)
+	r.Owner = ""
+	assert.Equal(t, r, got)
+}
