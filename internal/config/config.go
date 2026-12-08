@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net"
@@ -35,6 +36,7 @@ var (
 	errStarNotAlone     = errors.New("* accepts any host, so it must be the only entry")
 	errNotLogLevel      = errors.New("is not debug, info, warn or error")
 	errNotLogFormat     = errors.New("is not text or json")
+	errNotUmask         = errors.New("is not three octal digits starting with 0, such as 022, or four with a leading 0")
 	errBelowActive      = errors.New("is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT")
 )
 
@@ -80,6 +82,7 @@ type Config struct {
 	Proxy             Secret
 	LogLevel          slog.Level
 	LogFormat         string
+	Umask             fs.FileMode
 }
 
 const envPrefix = "YTDLPARR_"
@@ -205,6 +208,14 @@ var settings = []setting{
 		},
 	},
 	{
+		env: "YTDLPARR_UMASK", show: func(c Config) any { return fmt.Sprintf("%03o", c.Umask) }, def: "022",
+		usage: "umask for saved files and the folders created for them, three octal digits starting with 0, such as 022 or 002, or four with a leading 0",
+		apply: func(c *Config, v string) (err error) {
+			c.Umask, err = parseUmask(v)
+			return err
+		},
+	},
+	{
 		env: "YTDLPARR_SOCKET_TIMEOUT", show: func(c Config) any { return c.Timings.SocketTimeout }, def: durationText(DefaultSocketTimeout),
 		usage: "passed to yt-dlp as --socket-timeout (1s to 10m)",
 		apply: func(c *Config, v string) (err error) {
@@ -298,6 +309,8 @@ func (c Config) LogValue() slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
+var umaskRE = regexp.MustCompile(`^0?0[0-7]{2}$`)
+
 var maxFilesizeRE = regexp.MustCompile(`^\d+[KMG]?$`)
 
 var sizeRE = regexp.MustCompile(`^(\d+)(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
@@ -319,6 +332,17 @@ func parseSize(v string) (uint64, error) {
 		return 0, fmt.Errorf("%q %w", v, errSizeTooBig)
 	}
 	return n * unit, nil
+}
+
+func parseUmask(v string) (fs.FileMode, error) {
+	if !umaskRE.MatchString(v) {
+		return 0, fmt.Errorf("%q %w", v, errNotUmask)
+	}
+	n, err := strconv.ParseUint(v, 8, 9)
+	if err != nil {
+		return 0, fmt.Errorf("%q %w", v, errNotUmask)
+	}
+	return fs.FileMode(n), nil
 }
 
 func parseDuration(v string) (time.Duration, error) {

@@ -89,6 +89,9 @@ func Run(ctx context.Context, e Env) int {
 		e.LogFormat.SetJSON(cfg.LogFormat == logFormatJSON)
 	}
 	tools, err := config.Check(ctx, cfg, e.LookPath, e.ToolVersion)
+	if stoppedDuringStartup(ctx, e.Log, "checks") {
+		return 0
+	}
 	if err != nil {
 		for _, err := range each(err) {
 			e.Log.ErrorContext(ctx, "startup check failed", slog.Any(logattr.Err, err))
@@ -101,6 +104,12 @@ func Run(ctx context.Context, e Env) int {
 		slog.String(logattr.DenoVersion, tools.DenoVersion), slog.Any(logattr.Config, cfg))
 	warnSplitMounts(ctx, e.Log, cfg, e.DeviceID)
 	store, err := openStore(ctx, e.Log, cfg)
+	if stoppedDuringStartup(ctx, e.Log, "store") {
+		if store != nil && shutdownStep(ctx, e.Log, "store", store.Close) != nil {
+			return 1
+		}
+		return 0
+	}
 	if err != nil {
 		e.Log.ErrorContext(ctx, "job store failed", slog.Any(logattr.Err, err))
 		return 1
@@ -123,6 +132,14 @@ func shutdownStep(ctx context.Context, log *slog.Logger, step string, run func()
 	}
 	log.InfoContext(ctx, "shutdown step", attrs...)
 	return nil
+}
+
+func stoppedDuringStartup(ctx context.Context, log *slog.Logger, step string) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	log.InfoContext(ctx, "stopped during startup", slog.String(logattr.Step, step))
+	return true
 }
 
 func openStore(ctx context.Context, log *slog.Logger, cfg config.Config) (*jobstore.JSONL, error) {
@@ -170,7 +187,7 @@ func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, too
 	manager, err := jobs.New(ctx, jobs.Deps{
 		Runner:            runner(tools.YtDlp, childEnv(e.Getenv), cfg, withComponent(root, componentYtdlp)),
 		Stager:            files.Staging{Root: staging},
-		Publisher:         files.Publisher{DataDir: cfg.DataDir},
+		Publisher:         files.Publisher{DataDir: cfg.DataDir, Modes: files.ModesFor(cfg.Umask)},
 		Store:             store,
 		Cookies:           jarFor(cfg),
 		FreeSpace:         files.FreeSpace,

@@ -38,6 +38,7 @@ type Publisher struct {
 	RootLink  func(root *os.Root, oldname, newname string) error
 	SyncDir   func(dir string) error
 	CopyChunk int64
+	Modes     Modes
 }
 
 type naming struct {
@@ -126,7 +127,7 @@ func (p Publisher) publish(ctx context.Context, staged, stagingDir, saveDir stri
 	if err := p.makeDestDir(d); err != nil {
 		return "", fmt.Errorf("publish: %w", err)
 	}
-	if err := os.Chmod(src, 0o644); err != nil { //nolint:gosec // published files are 0644 by design
+	if err := in.Chmod(p.Modes.file()); err != nil {
 		return "", fmt.Errorf("publish: %w", err)
 	}
 	if err := unchanged(src, opened); err != nil {
@@ -233,7 +234,7 @@ func unchanged(path string, opened os.FileInfo) error {
 }
 
 func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progress func(copied, total int64), src string, d dest, nm naming) (string, error) {
-	tmp, err := copyToTemp(ctx, in, d, nm.name, chunked{size: p.CopyChunk, total: size, progress: progress})
+	tmp, err := copyToTemp(ctx, in, d, nm.name, p.Modes.file(), chunked{size: p.CopyChunk, total: size, progress: progress})
 	if err != nil {
 		return "", err
 	}
@@ -258,7 +259,7 @@ func (p Publisher) viaTemp(ctx context.Context, in io.Reader, size int64, progre
 				return "", err
 			}
 		}
-		reserved, err := d.root.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		reserved, err := d.root.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, p.Modes.file())
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -291,7 +292,7 @@ func (c chunked) report(copied int64) {
 	}
 }
 
-func copyToTemp(ctx context.Context, in io.Reader, d dest, name string, chunk chunked) (_ string, err error) {
+func copyToTemp(ctx context.Context, in io.Reader, d dest, name string, mode os.FileMode, chunk chunked) (_ string, err error) {
 	path := d.path(d.tempName(name))
 	out, err := d.root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -313,7 +314,7 @@ func copyToTemp(ctx context.Context, in io.Reader, d dest, name string, chunk ch
 	if err = out.Close(); err != nil {
 		return "", err
 	}
-	if err = d.root.Chmod(path, 0o644); err != nil {
+	if err = d.root.Chmod(path, mode); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -365,7 +366,7 @@ func (p Publisher) makeDestDir(d dest) error {
 			err := d.root.Mkdir(cur, 0o755)
 			switch {
 			case err == nil:
-				if err := d.root.Chmod(cur, 0o755); err != nil {
+				if err := d.root.Chmod(cur, p.Modes.dir()); err != nil {
 					return err
 				}
 			case errors.Is(err, os.ErrExist):

@@ -216,3 +216,69 @@ func TestStartupNeverLogsTheProxy(t *testing.T) {
 		assert.NotContains(t, r.logs, sentinel)
 	}
 }
+
+func runCancelling(t *testing.T, parent context.Context, toolVersion func(context.Context, string, ...string) (string, error), deviceID func(string) (uint64, error)) runResult {
+	t.Helper()
+	data := t.TempDir()
+	envs := map[string]string{"YTDLPARR_DATA_DIR": data, "YTDLPARR_ALLOWED_HOSTS": "*"}
+	if deviceID == nil {
+		deviceID = func(string) (uint64, error) { return 1, nil }
+	}
+	var stdout, logs bytes.Buffer
+	code := Run(parent, Env{
+		Getenv:      func(k string) string { return envs[k] },
+		Stdout:      &stdout,
+		Log:         slog.New(slog.NewTextHandler(&logs, nil)),
+		LookPath:    func(name string) (string, error) { return filepath.Join("/opt", name), nil },
+		DeviceID:    deviceID,
+		ToolVersion: toolVersion,
+		Version:     "dev",
+	})
+	return runResult{code: code, stdout: stdout.String(), logs: logs.String()}
+}
+
+func TestCancelDuringChecksStopsQuietly(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{}, 3)
+	go func() {
+		select {
+		case <-started:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	r := runCancelling(t, ctx, func(ctx context.Context, _ string, _ ...string) (string, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return "", ctx.Err()
+	}, nil)
+	assert.Equal(t, 0, r.code)
+	assert.Equal(t, 1, strings.Count(r.logs, "stopped during startup"), r.logs)
+	assert.Contains(t, r.logs, "step=checks")
+	assert.NotContains(t, r.logs, "startup check failed")
+}
+
+func TestCheckTimeoutWithLiveParentStillFails(t *testing.T) {
+	r := runCancelling(t, t.Context(), func(context.Context, string, ...string) (string, error) {
+		return "", context.DeadlineExceeded
+	}, nil)
+	assert.Equal(t, 1, r.code)
+	assert.Contains(t, r.logs, "startup check failed")
+	assert.NotContains(t, r.logs, "stopped during startup")
+}
+
+func TestCancelAfterTheChecksStopsAtTheStore(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := runCancelling(t, ctx, func(context.Context, string, ...string) (string, error) { return "1.0", nil },
+		func(string) (uint64, error) {
+			cancel()
+			return 1, nil
+		})
+	assert.Equal(t, 0, r.code)
+	assert.Equal(t, 1, strings.Count(r.logs, "stopped during startup"), r.logs)
+	assert.Contains(t, r.logs, "step=store")
+	assert.NotContains(t, r.logs, "job store failed")
+	assert.Regexp(t, `msg="shutdown step" component=app step=store `, r.logs, "the store is closed")
+}

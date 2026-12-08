@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"flag"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"strings"
@@ -41,6 +42,7 @@ func TestLoadDefaults(t *testing.T) {
 		MaxJobs:           500,
 		Timings:           DefaultTimings(),
 		MinFreeSpace:      1 << 30,
+		Umask:             0o022,
 	}
 	assert.Equal(t, want, c)
 }
@@ -48,6 +50,7 @@ func TestLoadDefaults(t *testing.T) {
 func TestLoadEnv(t *testing.T) {
 	env := map[string]string{
 		"YTDLPARR_PORT":               "9000",
+		"YTDLPARR_UMASK":              "002",
 		"YTDLPARR_DATA_DIR":           "/srv/data",
 		"YTDLPARR_STAGING_DIR":        "/media/.yt-dlparr-staging",
 		"YTDLPARR_VIDEO_DIR":          "/media/video",
@@ -89,6 +92,7 @@ func TestLoadEnv(t *testing.T) {
 		MaxFilesize:       "2G",
 		LogLevel:          slog.LevelDebug,
 		LogFormat:         "text",
+		Umask:             0o002,
 	}
 	assert.Equal(t, want, c)
 }
@@ -372,7 +376,7 @@ func TestConfigLogsItsEffectiveSettings(t *testing.T) {
 	out := b.String()
 
 	for _, want := range []string{
-		"cfg.port=8080", "cfg.video_dir=/media/video", "cfg.audio_dir=\"\"", "cfg.max_jobs=60",
+		"cfg.port=8080", "cfg.umask=022", "cfg.video_dir=/media/video", "cfg.audio_dir=\"\"", "cfg.max_jobs=60",
 		"cfg.job_timeout=6h0m0s", "cfg.stall_timeout=10m0s", "cfg.min_free_space=1073741824",
 		"cfg.allowed_hosts=*", "cfg.proxy=<redacted>", "cfg.log_level=INFO", "cfg.log_format=text",
 		"cfg.video_template=\"%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s\"",
@@ -410,4 +414,34 @@ func TestLoadMaxJobs(t *testing.T) {
 
 	_, err = Load([]string{"--max-jobs=51"}, anyHost(nil))
 	require.ErrorContains(t, err, "YTDLPARR_MAX_JOBS: 51 is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT (52)")
+}
+
+func TestLoadUmask(t *testing.T) {
+	for v, want := range map[string]fs.FileMode{"022": 0o022, "0002": 0o002, "000": 0, "077": 0o077, "0000": 0, "0077": 0o077} {
+		t.Run("accepts "+v, func(t *testing.T) {
+			c, err := Load(nil, anyHost(map[string]string{"YTDLPARR_UMASK": v}))
+			require.NoError(t, err)
+			assert.Equal(t, want, c.Umask)
+		})
+	}
+	for _, v := range []string{"122", "1022", "22", "8", " 022", "0o22", "0022x", "022 ", "-022", "0802", "00022", "0122", "0777", "722"} {
+		t.Run("refuses "+v, func(t *testing.T) {
+			_, err := Load(nil, anyHost(map[string]string{"YTDLPARR_UMASK": v}))
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "YTDLPARR_UMASK")
+		})
+	}
+}
+
+func TestLoadUmaskFlagAndEmpty(t *testing.T) {
+	c, err := Load([]string{"--umask=002"}, anyHost(map[string]string{"YTDLPARR_UMASK": "077"}))
+	require.NoError(t, err)
+	assert.Equal(t, fs.FileMode(0o002), c.Umask)
+
+	c, err = Load(nil, anyHost(map[string]string{"YTDLPARR_UMASK": ""}))
+	require.NoError(t, err)
+	assert.Equal(t, fs.FileMode(0o022), c.Umask)
+
+	_, err = Load([]string{"--umask="}, anyHost(nil))
+	require.ErrorContains(t, err, "YTDLPARR_UMASK")
 }
