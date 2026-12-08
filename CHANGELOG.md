@@ -6,12 +6,16 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ### Added
 
+- `YTDLPARR_TRUSTED_PROXIES` names the sign-in proxies (host names or single IP addresses) whose user header yt-dlparr trusts, and `YTDLPARR_USER_HEADER` sets that header (default `Remote-User`). See [Signed-in users](docs/how-to/deploy.md#signed-in-users).
+- With those set, each user sees only their own jobs, events and files. Requests without a user are refused with 403, and `/api/info` reports the user.
+- The web UI shows a signed-out screen when the proxy forwards a request without a user.
 - `YTDLPARR_UMASK` sets the permissions of saved files and of the folders created for them (default `022`). Staging, `jobs.jsonl` and existing folders keep their modes.
 - At `debug`, the `yt-dlp argv` log line carries a `command` to paste into a shell. The URL's query and the proxy are hidden, and cookies are a placeholder.
 - The deploy guide gives Unraid's Extra Parameters line, its stop timeout and umask settings, and how to reproduce a job's command.
 
 ### Changed
 
+- Downgrading to 0.1.0 drops the job owners from `jobs.jsonl`, so every job then shows to everyone.
 - The image ships yt-dlp's onedir build, so it unpacks nothing at run time. The `/tmp` tmpfs is now `noexec,nosuid` and 64 MiB at any `YTDLPARR_MAX_CONCURRENT`, instead of executable and 512 MiB. Update your `compose.yaml` or Extra Parameters to match.
 - yt-dlp starts faster: about 0.15 seconds instead of 0.37.
 

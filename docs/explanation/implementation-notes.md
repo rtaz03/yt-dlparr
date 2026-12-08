@@ -43,6 +43,14 @@ The code carries no comments in any language, so the reasons that a name or a te
 - **yt-dlp age hint** (`web/src/lib/ytdlp-age.ts`). "Today" is taken late in the day so a parse at midnight still counts whole calendar days; nightly version suffixes are ignored; the hint shows at 60 days because sites change faster than that.
 - **Tooltips** (`web/src/components/form/fields.tsx`). Radix closes a tooltip on pointer down, so a tap would open it again; the info button ignores a touch that found it open.
 
+## Job owners
+
+- **A job that isn't yours is a 404, not a 403.** A 403 would tell a user that a job ID exists and belongs to someone else. Unseen and missing look the same, for reads, cancels, deletes, files and the event stream.
+- **No anonymous bucket when the feature is on.** A request with no valid user is refused with 403 `sign_in_required` right after the `Host` check, except probes and the static UI. A shared bucket for "no user" would let a proxy misconfiguration, such as one route that skips sign-in, pool every unsigned request's jobs together and show them to each other.
+- **Names, not address ranges, for the proxy.** The user header is only as trustworthy as the peer that sent it. With a published port, Docker's NAT makes outside clients arrive from the bridge gateway, so a range that includes the gateway would trust everyone. Naming the Compose service trusts exactly the proxy's addresses, and the lookup repeats every 30 s so a recreated container keeps working. A name that never resolved trusts nothing.
+- **The header value is checked strictly.** One value, no comma, printable UTF-8 up to 256 bytes, compared exactly. Owners are stored in `jobs.jsonl`, so loosening the rule later would change who owns existing jobs.
+- **`Job` has no `owner` field.** Every job a user sees is theirs, and the field would show past users' names if the feature were turned off.
+
 ## Image and release
 
 - **Dockerfile.**

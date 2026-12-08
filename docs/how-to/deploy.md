@@ -129,7 +129,7 @@ The log names any setting that fails, such as a folder that isn't writable or a 
 
 ## 4. Put it behind a reverse proxy
 
-yt-dlparr has no login. Anyone who can reach the port can start downloads and fill the disk down to `YTDLPARR_MIN_FREE_SPACE`. Jobs have no owner either: anyone who can open the page can see every job's URL and title, and cancel, delete or download any of them. On a trusted LAN that may be fine. Anywhere else, put a reverse proxy with authentication and HTTPS in front, and stop publishing the port to the network.
+yt-dlparr has no login. Anyone who can reach the port can start downloads and fill the disk down to `YTDLPARR_MIN_FREE_SPACE`. Unless you set up [signed-in users](#signed-in-users), jobs have no owner either: anyone who can open the page can see every job's URL and title, and cancel, delete or download any of them. On a trusted LAN that may be fine. Anywhere else, put a reverse proxy with authentication and HTTPS in front, and stop publishing the port to the network.
 
 Docker's published ports bypass ufw and firewalld, so a host firewall rule doesn't hide the port. Publish on loopback instead:
 
@@ -161,6 +161,47 @@ yt-dlparr.example.net {
 If the proxy runs in Docker too, put both containers on one Docker network, proxy to `yt-dlparr:8080` instead of `127.0.0.1:8080`, and remove the `ports:` section, so nothing but the proxy can reach yt-dlparr.
 
 With nginx, set up authentication with its own `auth_basic` and `auth_basic_user_file`, and add `proxy_set_header Host $http_host;` so the `Host` check sees the name and port the browser used. The default timeouts are enough: the event stream sends a keep-alive every 15 seconds, and yt-dlparr already sends `X-Accel-Buffering: no` on it.
+
+### Signed-in users
+
+If your proxy signs users in (Authelia, Authentik, oauth2-proxy and the like), yt-dlparr can show each user only their own jobs. The proxy sends the user's name in a header, and yt-dlparr believes that header only from the proxies you name.
+
+Set both settings, naming the proxy by its Compose service name:
+
+```yaml
+    environment:
+      YTDLPARR_TRUSTED_PROXIES: caddy
+      YTDLPARR_USER_HEADER: Remote-User
+```
+
+- **Name the proxy, not a network.** Address ranges are refused. Don't use the Docker gateway either: with a published port, every client then looks like the proxy and could send any user name. yt-dlparr looks the names up again every 30 seconds, so a recreated proxy container keeps working.
+- **One Docker network, no `ports:`.** Put yt-dlparr and the proxy on the same network and give yt-dlparr no `ports:` section, so only the proxy can reach it.
+- **Never bypass sign-in for `/api/`.** A route the proxy forwards without signing the user in sends no trusted name, and yt-dlparr answers it with 403.
+- **Strip the header on every route.** The proxy must overwrite or remove the user header on every route it forwards, so a client can't send its own. In Caddy, use `forward_auth` with `copy_headers`. In nginx, use `auth_request` with `auth_request_set` and `proxy_set_header`. In Traefik, use ForwardAuth with `authResponseHeaders`.
+
+The header name depends on the sign-in service:
+
+| Service | Header |
+| --- | --- |
+| Authelia | `Remote-User` (the default) |
+| Authentik | `X-authentik-username` |
+| oauth2-proxy, proxy mode | `X-Forwarded-User` |
+| oauth2-proxy, `auth_request` with `--set-xauthrequest` | `X-Auth-Request-User` |
+
+Check it from outside, without a session. A request that claims a user must reach a login redirect or a 403, never the app:
+
+```sh
+curl -i -H 'Remote-User: probe' https://yt-dlparr.example.net/api/jobs
+```
+
+What to expect:
+
+- Each user sees only their own jobs, and the events and files that go with them. Another user's job answers as if it didn't exist.
+- There is no admin. To act on someone else's job, unset `YTDLPARR_TRUSTED_PROXIES`, restart, act, and set it again. While it is unset, every job is visible to everyone.
+- Jobs made before you turn it on belong to no one. Nobody sees them, and they expire after `YTDLPARR_STAGING_TTL`.
+- Limits stay global: the queue, the number of jobs kept, concurrency and free space are shared by all users, so one user can fill the queue for the others.
+- The save folders are a shared library. This feature doesn't separate files on disk.
+- When the proxy forwards a request without a user, the page shows a signed-out screen with a Reload button.
 
 Use HTTPS whenever you use cookies: the browser sends them with every job that uses them.
 
