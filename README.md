@@ -54,8 +54,8 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_JOB_TIMEOUT` | `6h` | Running time after which a job is stopped and fails. |
 | `YTDLPARR_LIMIT_RATE` | unset | Download speed limit per job in bytes per second, such as `500K` or `5M`; unset sets no limit. |
 | `YTDLPARR_LOG_FORMAT` | `text` | `text`, or `json` for log collectors. Each request's line and any error it returns carry the same request ID, also sent as `X-Request-Id`. |
-| `YTDLPARR_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds yt-dlp's output for each job; cookies never appear in the log. |
-| `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. Each unpacks yt-dlp into `/tmp`, so size its tmpfs at about 100 MiB per job plus 100 MiB. |
+| `YTDLPARR_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds yt-dlp's output and a command to paste for each job; cookies never appear in the log. |
+| `YTDLPARR_MAX_CONCURRENT` | `2` | Jobs running at once. The `/tmp` tmpfs stays small at any value, since yt-dlp unpacks nothing there. |
 | `YTDLPARR_MAX_FILESIZE` | unset | Largest file yt-dlp downloads, such as `500M` or `2G`; unset sets no limit. HLS and DASH downloads ignore it. |
 | `YTDLPARR_MAX_JOBS` | 10 × `MAX_QUEUED` | Jobs the server holds, finished ones included. When it is full, a new job drops the oldest finished one early; only when every held job is queued or running is it refused. At least `MAX_QUEUED` + `MAX_CONCURRENT`. |
 | `YTDLPARR_MAX_QUEUED` | `50` | Queued jobs before new ones are refused. |
@@ -68,6 +68,7 @@ Set these as environment variables in `compose.yaml`. Each one is also a flag: d
 | `YTDLPARR_STAGING_DIR` | `<data dir>/staging` | Where yt-dlp downloads before a file is saved. On the same mount as the save folders, saves are instant hard links instead of copies; see [Instant saves](docs/how-to/deploy.md#instant-saves-one-media-mount). It may not be, contain or sit inside a save folder. |
 | `YTDLPARR_STAGING_TTL` | `24h` | How long a finished job, and a file that wasn't saved, stay on the server. |
 | `YTDLPARR_STALL_TIMEOUT` | `10m` | A job that shows no progress for this long is stopped and fails. From `1m` to the job timeout, and longer than yt-dlp's retries can take: (retries + 1) × (socket timeout + 30 s). Post-processing, such as converting audio, doesn't count. Left unset with a job timeout of `10m` or less, it is off, since the job timeout already stops the job. |
+| `YTDLPARR_UMASK` | `022` | Permissions of saved files and of the folders created for them: files get `0666` and folders `0777` minus this mask. Three octal digits starting with `0`, such as `002` for group-writable; `0002` is accepted too. Staging, existing folders and the data folder keep their modes. |
 | `YTDLPARR_VIDEO_DIR` | unset | Save folder for video; unset disables saving video. |
 | `YTDLPARR_VIDEO_TEMPLATE` | `%(channel,uploader\|Unknown).80B/%(title)s [%(id)s].%(ext)s` | yt-dlp output template for video, relative to the save folder. The default saves into a folder per channel. |
 
@@ -96,7 +97,7 @@ yt-dlparr is a thin front end. The real work is done by these projects, each und
 
 | Project | What it does here | Licence |
 | --- | --- | --- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads and post-processes every file; yt-dlparr runs it as a subprocess | yt-dlp's source is under the [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE). The image ships the standalone `yt-dlp_linux` (or `_aarch64`) binary, which bundles GPLv3+ code, so that binary is [GPLv3+](https://www.gnu.org/licenses/gpl-3.0.html) as shipped; see yt-dlp's [third-party licences](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads and post-processes every file; yt-dlparr runs it as a subprocess | yt-dlp's source is under the [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE). The image ships yt-dlp's `yt-dlp_linux` (or `_aarch64`) build, a folder with its own Python that bundles GPLv3+ code, so that build is [GPLv3+](https://www.gnu.org/licenses/gpl-3.0.html) as shipped; see yt-dlp's [third-party licences](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
 | [FFmpeg](https://ffmpeg.org/) | Merging, audio extraction, remuxing and embedding | [LGPL-2.1-or-later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html): the image builds a minimal FFmpeg from the signed release tarball, with only what yt-dlp needs for yt-dlparr's options, linking LAME, Opus, libxml2, OpenSSL and zlib from Debian |
 | [Deno](https://deno.com/) | JavaScript runtime yt-dlp uses for YouTube's challenges | [MIT](https://github.com/denoland/deno/blob/main/LICENSE.md) |
 | [tini](https://github.com/krallin/tini) | PID 1 in the container | [MIT](https://github.com/krallin/tini/blob/master/LICENSE) |

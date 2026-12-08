@@ -35,7 +35,13 @@ Put the project in a shared folder such as `/volume1/docker/yt-dlparr`, and use 
 
 ### Unraid
 
-Unraid's shares belong to `nobody:users` (99:100). The simplest choice is to run the container as that user, so saved files match everything else on the share: set `PUID=99` and `PGID=100` in `.env` and keep `data` under `/mnt/user/appdata/yt-dlparr`. Run the project with the Compose Manager plugin, or with `docker compose` from the terminal. Without Compose, in a Docker template, add `--user 99:100` to **Extra Parameters**.
+Unraid's shares belong to `nobody:users` (99:100). The simplest choice is to run the container as that user, so saved files match everything else on the share: set `PUID=99` and `PGID=100` in `.env` and keep `data` under `/mnt/user/appdata/yt-dlparr`. Run the project with the Compose Manager plugin, or with `docker compose` from the terminal. Without Compose, in a Docker template, add this line to **Extra Parameters**:
+
+```text
+--user 99:100 --read-only --tmpfs /tmp:noexec,nosuid,mode=1777,size=64m --cap-drop=ALL --security-opt no-new-privileges:true
+```
+
+Two more settings matter on Unraid. Set **Settings > Docker > Docker stop timeout** to at least 15 seconds: Unraid stops containers with its own 10-second default, which overrides `--stop-timeout`, and yt-dlparr may need up to about 9 seconds to stop cleanly. Set `YTDLPARR_UMASK=002` to make saved files group-writable, or `000` to match Unraid's own `0666` files and `0777` folders.
 
 ### TrueNAS SCALE
 
@@ -79,7 +85,7 @@ To save instantly, mount the parent of your library once and keep the staging fo
 
 yt-dlparr creates `.yt-dlparr-staging` at startup and only ever deletes job folders inside it. It may not be a save folder, sit inside one or contain one. Keep your media server out of it, or it may list half-downloaded files: point Jellyfin's or Plex's libraries at `/srv/media/video` and `/srv/media/audio`, not at `/srv/media`. If a library must cover the parent, add a `.ignore` file inside `.yt-dlparr-staging` for Jellyfin, or a `.plexignore` in `/srv/media` that lists `.yt-dlparr-staging/*` for Plex.
 
-Keep the rest: `read_only`, the executable `/tmp` tmpfs (yt-dlp unpacks itself there), `cap_drop`, `no-new-privileges` and `stop_grace_period: 15s`. To save only one kind, delete its mount and its `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR` line; that kind can then only be downloaded to the browser.
+Keep the rest: `read_only`, the small `noexec` `/tmp` tmpfs, `cap_drop`, `no-new-privileges` and `stop_grace_period: 15s`. To save only one kind, delete its mount and its `YTDLPARR_VIDEO_DIR` or `YTDLPARR_AUDIO_DIR` line; that kind can then only be downloaded to the browser.
 
 If yt-dlp's traffic should go through a proxy, keep `YTDLPARR_PROXY` out of `compose.yaml`, since it may hold a password. Put it in a `proxy.env` file beside `compose.yaml` that only you can read, and uncomment the example's `env_file:` lines:
 
@@ -90,7 +96,11 @@ chmod 600 proxy.env
 
 With a SOCKS proxy, live streams fail with "Live streams can't go through a SOCKS proxy.": yt-dlp hands them to FFmpeg, which ignores a SOCKS proxy and would connect from your server's own address.
 
-The example's `/tmp` tmpfs is 512 MiB. yt-dlp unpacks itself there, about 90 MiB for each running job, so with a higher `YTDLPARR_MAX_CONCURRENT` size it at about 100 MiB per job plus 100 MiB. The commented `mem_limit`, `pids_limit` and `cpus` lines cap what the container can take from the host; FFmpeg's merges and conversions use the most.
+The example's `/tmp` tmpfs is `noexec,nosuid` and 64 MiB. Nothing runs from it: the image's yt-dlp is a folder that unpacks nothing, so the size doesn't grow with `YTDLPARR_MAX_CONCURRENT`. It is only scratch space that FFmpeg or Deno may want.
+
+Saved files get `0666` and new folders under a save folder get `0777`, minus `YTDLPARR_UMASK` (default `022`, so `0644` and `0755`). Use `002` for group-writable files. The staging folders, `jobs.jsonl` and folders that already exist keep their modes, so another account on a share can't swap a file in staging before it is saved; the staged file itself takes the saved file's mode just before it is saved.
+
+The commented `mem_limit`, `pids_limit` and `cpus` lines cap what the container can take from the host; FFmpeg's merges and conversions use the most.
 
 Pin a version instead of `latest` if you want to choose when to update: `ghcr.io/rtaz03/yt-dlparr:0.1` follows 0.1 releases, `:0.1.0` never changes.
 
@@ -115,7 +125,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The log names any setting that fails, such as a folder that isn't writable or a missing `YTDLPARR_ALLOWED_HOSTS`. If a page answers "This host name isn't allowed", add the name in the browser's address bar to `YTDLPARR_ALLOWED_HOSTS`. For more detail, such as yt-dlp's own output for each job, set `YTDLPARR_LOG_LEVEL: debug`; cookies never appear in the log. Once `docker compose ps` shows it healthy, open `http://<host>:8080`.
+The log names any setting that fails, such as a folder that isn't writable or a missing `YTDLPARR_ALLOWED_HOSTS`. If a page answers "This host name isn't allowed", add the name in the browser's address bar to `YTDLPARR_ALLOWED_HOSTS`. For more detail, such as yt-dlp's own output for each job, set `YTDLPARR_LOG_LEVEL: debug`; cookies never appear in the log. To rerun a job's yt-dlp command by hand, see [Reproduce a job's yt-dlp command](#9-reproduce-a-jobs-yt-dlp-command). Once `docker compose ps` shows it healthy, open `http://<host>:8080`.
 
 ## 4. Put it behind a reverse proxy
 
@@ -209,3 +219,21 @@ docker run --rm -it --pid "container:$c" --network "container:$c" \
 In its busybox shell, `ps` lists yt-dlparr and any yt-dlp, FFmpeg and Deno it runs, `wget -qO- 'http://127.0.0.1:8080/readyz?verbose'` shows each readiness check, and `ls /proc/1/root/` shows the container's own files. Leave with `exit`; the helper is removed and yt-dlparr keeps running.
 
 Docker Desktop's `docker debug` gives a similar shell, but only Docker Desktop has it.
+
+## 9. Reproduce a job's yt-dlp command
+
+To run a failed job's yt-dlp by hand, log it as JSON at debug level. In `compose.yaml`:
+
+```yaml
+    environment:
+      YTDLPARR_LOG_LEVEL: debug
+      YTDLPARR_LOG_FORMAT: json
+```
+
+Run `docker compose up -d` to apply the settings, start a job, then print the command of its `yt-dlp argv` line:
+
+```sh
+docker compose logs --no-log-prefix yt-dlparr | jq -r 'select(.msg == "yt-dlp argv") | .command'
+```
+
+The command is quoted for a shell. The URL's query is hidden, so replace the last word with the job's URL from the page, inside single quotes, writing any `'` in it as `'\''`. The URL comes from whoever started the job, so never paste it unquoted: a crafted URL could run commands on your machine, and even an honest one with `&` breaks the command. The proxy and cookies aren't in it: add `--proxy` and `--cookies` yourself if the job needed them.

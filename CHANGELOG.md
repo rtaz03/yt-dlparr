@@ -4,6 +4,23 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Added
+
+- `YTDLPARR_UMASK` sets the permissions of saved files and of the folders created for them (default `022`). Staging, `jobs.jsonl` and existing folders keep their modes.
+- At `debug`, the `yt-dlp argv` log line carries a `command` to paste into a shell. The URL's query and the proxy are hidden, and cookies are a placeholder.
+- The deploy guide gives Unraid's Extra Parameters line, its stop timeout and umask settings, and how to reproduce a job's command.
+
+### Changed
+
+- The image ships yt-dlp's onedir build, so it unpacks nothing at run time. The `/tmp` tmpfs is now `noexec,nosuid` and 64 MiB at any `YTDLPARR_MAX_CONCURRENT`, instead of executable and 512 MiB. Update your `compose.yaml` or Extra Parameters to match.
+- yt-dlp starts faster: about 0.15 seconds instead of 0.37.
+
+### Fixed
+
+- A SIGTERM during startup now logs `stopped during startup` and exits 0, instead of reporting `context canceled` as a failed check.
+- A job's step and bar stay on "Downloading" until the first download line, even when SponsorBlock runs before the download.
+- A killed job no longer leaks about 90 MiB of `/tmp`.
+
 ## [0.1.0] - 2026-12-07
 
 The first release: a self-hosted web UI and Docker image around yt-dlp that downloads one video or audio file per job.
