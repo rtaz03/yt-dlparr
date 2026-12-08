@@ -84,11 +84,12 @@ func TestStepsThroughAVideoJob(t *testing.T) {
 			return ytdlp.Result{ExitCode: -1, Err: err}
 		}
 		return ytdlp.Result{ExitCode: 101, Files: []string{p}}
-	}))
+	}), func(d *jobs.Deps) { d.VideoDir = t.TempDir(); d.VideoTemplate = audioTemplate })
 	h.clock.Freeze()
 	collected := collectProgress(t, h)
-	j := h.create(t, ytdlp.Options{AudioOnly: true})
-	require.Equal(t, jobs.StateCompleted, h.waitTerminal(t, j.ID).State)
+	j := h.create(t, ytdlp.Options{})
+	fin := h.waitTerminal(t, j.ID)
+	require.Equal(t, jobs.StateCompleted, fin.State, fin.Error)
 	got := collected()
 
 	assert.Equal(t, []ytdlp.Step{

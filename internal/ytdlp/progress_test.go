@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,4 +91,36 @@ func TestProgressPass(t *testing.T) {
 		got := tr.Update(ProgressEvent{Format: s.format}).Pass
 		require.Equal(t, s.want, got, "step %d", i)
 	}
+}
+
+func TestSponsorBlockBeforeTheDownloadKeepsThePhase(t *testing.T) {
+	var tr ProgressTracker
+	p, _ := tr.Postprocess(PostprocessEvent{Status: "started", Postprocessor: "SponsorBlock"})
+	require.Equal(t, StepSponsorblock, p.Step)
+	require.Equal(t, PhaseDownloading, p.Phase)
+	p, _ = tr.Postprocess(PostprocessEvent{Status: "finished", Postprocessor: "SponsorBlock"})
+	require.Equal(t, PhaseDownloading, p.Phase)
+	require.NotContains(t, p.DoneSteps, StepSponsorblock)
+
+	p = tr.Update(ProgressEvent{Status: "downloading", Downloaded: new(1.0), Total: new(2.0)})
+	require.Equal(t, PhaseDownloading, p.Phase)
+	require.Equal(t, StepDownload, p.Step)
+
+	p, _ = tr.Postprocess(PostprocessEvent{Status: "started", Postprocessor: "ModifyChapters"})
+	require.Equal(t, PhasePostprocessing, p.Phase)
+	p, _ = tr.Postprocess(PostprocessEvent{Status: "finished", Postprocessor: "ModifyChapters"})
+	require.Contains(t, p.DoneSteps, StepSponsorblock)
+}
+
+func TestPostprocessorsWithoutADownloadLineStayOnDownloading(t *testing.T) {
+	var tr ProgressTracker
+	for _, pp := range []string{"FFmpegMetadata", "ModifyChapters", "EmbedThumbnail"} {
+		p, shown := tr.Postprocess(PostprocessEvent{Status: "started", Postprocessor: pp})
+		require.True(t, shown, pp)
+		assert.Equal(t, PhaseDownloading, p.Phase, pp)
+		p, _ = tr.Postprocess(PostprocessEvent{Status: "finished", Postprocessor: pp})
+		assert.Equal(t, PhaseDownloading, p.Phase, pp)
+		assert.Empty(t, p.DoneSteps, pp)
+	}
+	assert.Equal(t, PhaseSaving, tr.Save(0, 1).Phase)
 }

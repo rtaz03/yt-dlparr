@@ -1102,6 +1102,9 @@ func TestStoreWritesDoNotHoldTheJobLock(t *testing.T) {
 	start := make(chan struct{})
 	h := newHarness(t, runnerFunc(func(_ context.Context, argv []string, on func(ytdlp.Event)) ytdlp.Result {
 		<-start
+		for _, e := range downloadEvents {
+			on(e)
+		}
 		on(ytdlp.PostprocessEvent{Status: "started", Postprocessor: "ExtractAudio"})
 		p, err := stage(argv)
 		if err != nil {

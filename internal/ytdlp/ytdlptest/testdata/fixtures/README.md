@@ -32,6 +32,7 @@ Only yt-dlp's stdout and stderr are kept; the downloaded media is not.
 | `live-skipped` | yt-dlp's `[download] <title> does not pass filter (!is_live), skipping ..` line and no file, exit 0 (as `--match-filter=!is_live` skipping a live stream) |
 | `retry` | yt-dlp's messages, two `Retrying (n/m)` lines (one for a fragment) each followed by `Sleeping N seconds ...`, then one MP3, exit 101 |
 | `chatter-failure` | yt-dlp's messages around two untagged lines, exit 1 with no `ERROR:` line (the messages stay out of the error text) |
+| `sponsorblock` | A `SponsorBlock` post-processor before the first progress line, then one download and `ModifyChapters`, one MP3, exit 101 (for the phase staying `downloading` until the download starts) |
 | `slow` | A metadata line, 30 progress lines over about 6 seconds of replay, then one MP3, exit 101 (for cancel and timeout tests) |
 
 ## Built into the fake

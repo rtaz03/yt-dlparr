@@ -55,6 +55,7 @@ type ProgressTracker struct {
 	ppActive bool
 	finished map[int]bool
 	started  bool
+	dlSeen   bool
 }
 
 func (t *ProgressTracker) init() {
@@ -69,6 +70,9 @@ func (t *ProgressTracker) init() {
 
 func (t *ProgressTracker) snapshot() Progress {
 	t.cur.Phase = phaseOf(t.cur.Step)
+	if !t.dlSeen && t.cur.Step != StepSave {
+		t.cur.Phase = PhaseDownloading
+	}
 	return t.cur.Clone()
 }
 
@@ -79,6 +83,7 @@ func (t *ProgressTracker) Start() Progress {
 
 func (t *ProgressTracker) Update(e ProgressEvent) Progress {
 	t.init()
+	t.dlSeen = true
 	newPass := false
 	if e.Format != "" {
 		if t.format != "" && e.Format != t.format {
@@ -154,7 +159,7 @@ func (t *ProgressTracker) Postprocess(e PostprocessEvent) (Progress, bool) {
 			t.ppActive = false
 			t.cur.StepPercent = new(100.0)
 		}
-		if step != StepOther {
+		if step != StepOther && t.dlSeen {
 			t.markDone(step)
 		}
 		return t.snapshot(), true
