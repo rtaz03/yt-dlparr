@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { useDocumentTitle, useLocalStorage, useMediaQuery } from "usehooks-ts";
-import { getInfo, type Info } from "@/api/client.ts";
+import { getInfo, type Info, isSignInRequired } from "@/api/client.ts";
 import {
   DownloadsPanel,
   wideQuery,
@@ -19,13 +19,14 @@ import {
 import { DownloadForm } from "@/components/form/download-form.tsx";
 import { appName, Header, type Versions } from "@/components/header.tsx";
 import { HealthBanner } from "@/components/health-banner.tsx";
+import { SignedOut } from "@/components/signed-out.tsx";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { YtDlpAge } from "@/components/ytdlp-age.tsx";
 import { i18n } from "@/i18n/i18n.ts";
 import { localeDir } from "@/i18n/locales.ts";
 import { useLocale } from "@/i18n/use-locale.ts";
-import { JobsProvider, useJobsState } from "@/lib/jobs-context.tsx";
+import { JobsProvider, useJobsState, useRefused } from "@/lib/jobs-context.tsx";
 import { useLoadOnce } from "@/lib/use-load-once.ts";
 
 const openKey = "yt-dlparr:panel-open";
@@ -42,11 +43,15 @@ const openStorage = {
 };
 
 export default function App() {
-  const [info] = useLoadOnce(getInfo);
+  const [infoRefused, setInfoRefused] = useState(false);
+  const onInfoError = useCallback((error: unknown) => {
+    if (isSignInRequired(error)) setInfoRefused(true);
+  }, []);
+  const [info] = useLoadOnce(getInfo, onInfoError);
   return (
     <I18nProvider i18n={i18n}>
       <LocaleDirection>
-        <JobsProvider eventsRetryMs={info?.eventsRetryMs}>
+        <JobsProvider eventsRetryMs={info?.eventsRetryMs} refused={infoRefused}>
           <Shell info={info} />
         </JobsProvider>
       </LocaleDirection>
@@ -120,6 +125,8 @@ function Shell({ info }: { info: Info | undefined }) {
     wasOpen.current = panelOpen;
   }, [panelOpen]);
 
+  const refused = useRefused();
+  if (refused) return <SignedOut />;
   return (
     <TooltipProvider>
       <div className="flex min-h-svh">

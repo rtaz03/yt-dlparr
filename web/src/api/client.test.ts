@@ -9,6 +9,7 @@ import {
   getInfo,
   getReadiness,
   type Info,
+  isSignInRequired,
   type Job,
   NetworkError,
   type Options,
@@ -341,5 +342,24 @@ describe("getReadiness", () => {
   it("throws a NetworkError when the server can't be reached", async () => {
     server.use(http.get("*/readyz", () => HttpResponse.error()));
     await expect(getReadiness()).rejects.toBeInstanceOf(NetworkError);
+  });
+});
+
+describe("isSignInRequired", () => {
+  const body = { code: "sign_in_required", params: {}, detail: "Sign in." };
+
+  it("is true for a ProblemError with the sign_in_required code", () => {
+    expect(isSignInRequired(new ProblemError(403, body))).toBe(true);
+  });
+
+  it("is false for other problems and other values", () => {
+    expect(
+      isSignInRequired(
+        new ProblemError(403, { ...body, code: "host_not_allowed" }),
+      ),
+    ).toBe(false);
+    expect(isSignInRequired(new ProblemError(500, {}))).toBe(false);
+    expect(isSignInRequired(new Error("x"))).toBe(false);
+    expect(isSignInRequired(undefined)).toBe(false);
   });
 });

@@ -55,6 +55,10 @@ export class ProblemError extends Error {
   }
 }
 
+export function isSignInRequired(e: unknown): boolean {
+  return e instanceof ProblemError && e.code === "sign_in_required";
+}
+
 function userMessage(v: unknown): MessageLike | undefined {
   if (!isObject(v)) return undefined;
   const code = str(v.code);

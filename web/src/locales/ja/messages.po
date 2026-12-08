@@ -314,6 +314,10 @@ msgstr "音声をダウンロード中"
 msgid "Saving to server"
 msgstr "サーバーに保存中"
 
+#: src/components/signed-out.tsx
+msgid "Reload"
+msgstr "再読み込み"
+
 #: src/components/downloads/format.ts
 msgid "Embedding subtitles"
 msgstr "字幕を埋め込み中"

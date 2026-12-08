@@ -14,6 +14,7 @@ import {
   type CreateJobRequest,
   createJob,
   fileUrl,
+  isSignInRequired,
   type Job,
   type JobState,
   type Options,
@@ -68,9 +69,11 @@ export type JobsProviderProps = {
   loadCookies?: () => Promise<{ text: string } | undefined>;
   startDownload?: (url: string) => void;
   eventsRetryMs?: number;
+  refused?: boolean;
 };
 
 const JobsStateContext = createContext<JobsState | undefined>(undefined);
+const RefusedContext = createContext(false);
 const JobActionsContext = createContext<JobActions | undefined>(undefined);
 
 const terminal: readonly JobState[] = ["completed", "failed", "cancelled"];
@@ -131,6 +134,7 @@ export function JobsProvider({
   loadCookies = loadSavedCookies,
   startDownload = clickDownload,
   eventsRetryMs,
+  refused: refusedByInfo = false,
 }: JobsProviderProps) {
   const retryMs = useRef(eventsRetryMs);
   retryMs.current = eventsRetryMs;
@@ -138,6 +142,12 @@ export function JobsProvider({
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [listed, setListed] = useState(false);
   const [signInRequest, setSignInRequest] = useState(0);
+  const [refusedLater, setRefusedLater] = useState(false);
+  const refused = refusedByInfo || refusedLater;
+  const refuse = useEventCallback((error: unknown) => {
+    if (isSignInRequired(error)) setRefusedLater(true);
+    return error;
+  });
   const createdHere = useRef(new Set<string>());
   const seen = useRef(new Set<string>());
   const lastState = useRef(new Map<string, JobState>());
@@ -196,7 +206,7 @@ export function JobsProvider({
   }, []);
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
+    if (typeof EventSource === "undefined" || refused) return;
     let stopped = false;
     let lastRefetch = 0;
     const refetch = async () => {
@@ -207,6 +217,10 @@ export function JobsProvider({
         if (inFlight.current === flight) inFlight.current = undefined;
       });
       if (stopped || n !== lastRefetch) return;
+      if (res.status === 403) {
+        refuse(new ProblemError(res.status, res.data));
+        return;
+      }
       if (res.status !== 200 || !Array.isArray(res.data)) return;
       const list = res.data
         .filter((j) => !flight.removed.has(j.id))
@@ -258,10 +272,12 @@ export function JobsProvider({
       stopped = true;
       stop();
     };
-  }, [observe]);
+  }, [observe, refuse, refused]);
 
   const submit = useEventCallback(async (request: CreateJobRequest) => {
-    const job = await createJob(request);
+    const job = await createJob(request).catch((e: unknown) => {
+      throw refuse(e);
+    });
     const title = jobTitle(job.url, mainFirst(job.files), job.meta);
     toast(i18n._(msg`Queued ${title}.`));
     createdHere.current.add(job.id);
@@ -276,7 +292,9 @@ export function JobsProvider({
 
   const cancel = useEventCallback(async (id: string) => {
     const res = await gen.cancelJob(encodeURIComponent(id));
-    if (res.status !== 200) throw new ProblemError(res.status, res.data);
+    if (res.status !== 200) {
+      throw refuse(new ProblemError(res.status, res.data));
+    }
     const job = newer(res.data, latest.current.get(id));
     inFlight.current?.touched.add(id);
     observe(job);
@@ -285,7 +303,9 @@ export function JobsProvider({
 
   const remove = useEventCallback(async (id: string) => {
     const res = await gen.deleteJob(encodeURIComponent(id));
-    if (res.status !== 204) throw new ProblemError(res.status, res.data);
+    if (res.status !== 204) {
+      throw refuse(new ProblemError(res.status, res.data));
+    }
     await removeRecord(id);
     inFlight.current?.removed.add(id);
     seen.current.delete(id);
@@ -347,7 +367,9 @@ export function JobsProvider({
   return (
     <JobActionsContext.Provider value={actions}>
       <JobsStateContext.Provider value={state}>
-        {children}
+        <RefusedContext.Provider value={refused}>
+          {children}
+        </RefusedContext.Provider>
       </JobsStateContext.Provider>
     </JobActionsContext.Provider>
   );
@@ -357,6 +379,10 @@ export function useJobsState(): JobsState {
   const v = useContext(JobsStateContext);
   if (!v) throw new Error("useJobsState must be used inside a JobsProvider.");
   return v;
+}
+
+export function useRefused(): boolean {
+  return useContext(RefusedContext);
 }
 
 export function useJobActions(): JobActions {

@@ -328,6 +328,67 @@ describe("App event stream", () => {
   });
 });
 
+describe("App signed-out screen", () => {
+  const refusal = {
+    code: "sign_in_required",
+    params: {},
+    detail: "Sign in through your proxy to use yt-dlparr.",
+  };
+  const message = "Sign in through your proxy to use yt-dlparr.";
+
+  beforeEach(() => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.instances = [];
+  });
+
+  it("replaces the app when /api/info answers 403 and closes the stream for good", async () => {
+    server.use(http.get("*/api/info", () => problem(403, refusal)));
+    render(<App />);
+    await tick(0);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Video URL")).not.toBeInTheDocument();
+    const opened = FakeEventSource.instances.length;
+    await tick(10000);
+    expect(FakeEventSource.instances).toHaveLength(opened);
+    expect(FakeEventSource.instances.every((es) => es.closed)).toBe(true);
+  });
+
+  it("closes the stream and shows the screen when a list refetch answers 403", async () => {
+    render(<App />);
+    await tick(0);
+    const es = FakeEventSource.instances.at(-1);
+    server.use(http.get("*/api/jobs", () => problem(403, refusal)));
+    await act(async () => {
+      es?.open();
+    });
+    await tick(0);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(es?.closed).toBe(true);
+    await tick(10000);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("renders as usual when the answers are not refusals", async () => {
+    render(<App />);
+    await tick(0);
+    expect(screen.getByLabelText("Video URL")).toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("does not treat another 403 as a refusal", async () => {
+    server.use(
+      http.get("*/api/info", () =>
+        problem(403, { code: "host_not_allowed", params: {}, detail: "No." }),
+      ),
+    );
+    render(<App />);
+    await tick(0);
+    expect(screen.getByLabelText("Video URL")).toBeInTheDocument();
+  });
+});
+
 describe("App renders", () => {
   it("re-renders only the moving job's card on progress events", async () => {
     vi.stubGlobal("EventSource", FakeEventSource);

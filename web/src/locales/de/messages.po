@@ -314,6 +314,10 @@ msgstr "Audio wird geladen"
 msgid "Saving to server"
 msgstr "Wird auf Server gespeichert"
 
+#: src/components/signed-out.tsx
+msgid "Reload"
+msgstr "Neu laden"
+
 #: src/components/downloads/format.ts
 msgid "Embedding subtitles"
 msgstr "Untertitel werden eingebettet"

@@ -309,7 +309,7 @@ Post-processor names are yt-dlp's `pp_key` (the class name without `FFmpeg` and 
 | `job-removed` | `{"id": "…"}` | Deleted or expired from memory. |
 | comment `: ping` | | Every 15 s. |
 
-Each subscriber has a viewer and a 64-event channel; an event reaches only subscribers whose viewer sees its job's owner (`Event.Owner`), so unseen events never fill a buffer or disconnect a stream. One that falls behind is disconnected, then reconnects and refetches. Each event carries one deep copy of the job or progress, made when it is published and shared read-only by every subscriber (one copy per event, not per subscriber); nothing in the manager aliases it.
+Each subscriber has a viewer and a 64-event channel; an event reaches only subscribers whose viewer sees its job's owner (`Event.Owner`), so unseen events never fill a buffer or disconnect a stream. One that falls behind is disconnected, then reconnects and refetches. When the API answers 403 `sign_in_required` (on `/api/info`, the job list or any action), the web shows a signed-out screen (the message and a Reload button) in place of the app and closes its stream for good; the stream may open once before `/api/info` answers, and the server refuses it with the same 403, which an `EventSource` never retries. Each event carries one deep copy of the job or progress, made when it is published and shared read-only by every subscriber (one copy per event, not per subscriber); nothing in the manager aliases it.
 
 ### Options
 

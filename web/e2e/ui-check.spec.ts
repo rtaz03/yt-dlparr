@@ -19,11 +19,14 @@ async function check(
   state: string,
   steps: Steps,
   sizes: Viewport[] = viewports,
+  loaded: Steps = async (p) => {
+    await expect(p.getByRole("banner")).toContainText(/yt-dlp \d/);
+  },
 ) {
   for (const { fullPage, ...viewport } of sizes) {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    await expect(page.getByRole("banner")).toContainText(/yt-dlp \d/);
+    await loaded(page);
     await steps(page);
     await page.screenshot({
       path: path.join(outDir, `${state}-${viewport.width}.png`),
@@ -49,6 +52,40 @@ test("empty form", async ({ page }) => {
   await check(page, "empty", async (p) => {
     await expect(p.getByLabel("Video URL")).toBeVisible();
   });
+});
+
+test("signed out", async ({ page }) => {
+  await page.route("/api/**", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/problem+json",
+      json: {
+        type: "about:blank",
+        title: "Forbidden",
+        status: 403,
+        detail: "Sign in through your proxy to use yt-dlparr.",
+        code: "sign_in_required",
+        params: {},
+      },
+    }),
+  );
+  await check(
+    page,
+    "signed-out",
+    async (p) => {
+      await expect(p.getByRole("button", { name: "Reload" })).toBeVisible();
+      await expect(p.getByLabel("Video URL")).toHaveCount(0);
+    },
+    [
+      { width: 390, height: 844, fullPage: true },
+      { width: 1280, height: 900, fullPage: true },
+    ],
+    async (p) => {
+      await expect(
+        p.getByText("Sign in through your proxy to use yt-dlparr."),
+      ).toBeVisible();
+    },
+  );
 });
 
 test("Downloads panel closed by the user at 1280", async ({ page }) => {

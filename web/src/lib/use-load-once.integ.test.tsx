@@ -47,6 +47,28 @@ describe("useLoadOnce", () => {
     expect(result.current[0]).toBeUndefined();
   });
 
+  it("reports a failed load to onError", async () => {
+    const d = deferred<string>();
+    const onError = vi.fn();
+    renderHook(() => useLoadOnce(() => d.promise, onError));
+    const failure = new Error("no");
+    await act(async () => {
+      d.reject(failure);
+    });
+    expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+  });
+
+  it("does not report a failure after unmount", async () => {
+    const d = deferred<string>();
+    const onError = vi.fn();
+    const { unmount } = renderHook(() => useLoadOnce(() => d.promise, onError));
+    unmount();
+    await act(async () => {
+      d.reject(new Error("late"));
+    });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("renders nothing more when the answer comes after unmount", async () => {
     const d = deferred<string>();
     let renders = 0;
