@@ -1,6 +1,6 @@
 # How a download moves through yt-dlparr
 
-A download in yt-dlparr is a job: a record on the server that goes from queued, through a yt-dlp run, to a finished state, while every open browser tab watches it change. This page explains that path and why it is shaped that way; the design holds the exact contracts.
+A download in yt-dlparr is a job: a record on the server that goes from queued, through a yt-dlp run, to a finished state, while every open browser tab watches it change. This page explains that path and why it is shaped that way; the design holds the exact contracts. With `YTDLPARR_TRUSTED_PROXIES` set, every request must first carry a user named by a trusted proxy, and each job and its events belong to that user (see [Signed-in users](../how-to/deploy.md#signed-in-users)).
 
 ## From the form to a file
 

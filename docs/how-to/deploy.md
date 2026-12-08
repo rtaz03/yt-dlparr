@@ -174,10 +174,40 @@ Set both settings, naming the proxy by its Compose service name:
       YTDLPARR_USER_HEADER: Remote-User
 ```
 
-- **Name the proxy, not a network.** Address ranges are refused. Don't use the Docker gateway either: with a published port, every client then looks like the proxy and could send any user name. yt-dlparr looks the names up again every 30 seconds, so a recreated proxy container keeps working.
-- **One Docker network, no `ports:`.** Put yt-dlparr and the proxy on the same network and give yt-dlparr no `ports:` section, so only the proxy can reach it.
+- **Run the proxy in Docker, beside yt-dlparr.** A proxy installed on the host reaches yt-dlparr through a published port and arrives from the Docker gateway, and so would every other client. Signed-in users need the proxy in a container on yt-dlparr's network.
+- **Name the proxy, not a network.** Address ranges and link-local addresses are refused, and a name that resolves to a loopback or link-local address isn't trusted. yt-dlparr looks the names up again every 30 seconds, so a recreated proxy container keeps working. If a name stops resolving for 5 minutes, its old addresses stop being trusted.
+- **One Docker network, no `ports:`.** Put yt-dlparr and the proxy on the same network and give yt-dlparr no `ports:` section, so only the proxy can reach it. Give them a network of their own rather than one shared with other containers, since Docker may hand a removed proxy's address to the next container that joins.
 - **Never bypass sign-in for `/api/`.** A route the proxy forwards without signing the user in sends no trusted name, and yt-dlparr answers it with 403.
-- **Strip the header on every route.** The proxy must overwrite or remove the user header on every route it forwards, so a client can't send its own. In Caddy, use `forward_auth` with `copy_headers`. In nginx, use `auth_request` with `auth_request_set` and `proxy_set_header`. In Traefik, use ForwardAuth with `authResponseHeaders`.
+- **Strip the header on every route.** The proxy must remove or overwrite the user header on every route it forwards, so a client can't send its own.
+
+In Caddy, remove the header first, then let `forward_auth` copy the signed-in user back in. The `route` block keeps that order, which Caddy's default directive order would not. Take the `forward_auth` address and `uri` from your sign-in service's Caddy guide:
+
+```caddyfile
+yt-dlparr.example.net {
+    route {
+        request_header -Remote-User
+        forward_auth authelia:9091 {
+            uri /api/authz/forward-auth
+            copy_headers Remote-User
+        }
+        reverse_proxy yt-dlparr:8080
+    }
+}
+```
+
+In nginx, set the header from the sign-in answer with `auth_request_set` and `proxy_set_header`. nginx drops inherited `proxy_set_header` lines in any `location` that sets one of its own, so repeat the `Remote-User` line in every such `location`, including one you add for `/api/events`:
+
+```nginx
+location / {
+    auth_request /internal/authelia/authz;
+    auth_request_set $user $upstream_http_remote_user;
+    proxy_set_header Remote-User $user;
+    proxy_set_header Host $http_host;
+    proxy_pass http://yt-dlparr:8080;
+}
+```
+
+The `auth_request` location itself comes from your sign-in service's nginx guide. In Traefik, ForwardAuth with `authResponseHeaders` replaces the header for you.
 
 The header name depends on the sign-in service:
 
@@ -188,17 +218,26 @@ The header name depends on the sign-in service:
 | oauth2-proxy, proxy mode | `X-Forwarded-User` |
 | oauth2-proxy, `auth_request` with `--set-xauthrequest` | `X-Auth-Request-User` |
 
-Check it from outside, without a session. A request that claims a user must reach a login redirect or a 403, never the app:
+Check it from outside, twice. First without a session: a request that claims a user must get a login redirect or a 403, never the app:
 
 ```sh
 curl -i -H 'Remote-User: probe' https://yt-dlparr.example.net/api/jobs
 ```
 
+Then signed in. Copy your session cookie from the browser and claim someone else's name. `user` in the answer must still be your own name, or the request must be refused:
+
+```sh
+curl -s -b '<session cookie>' -H 'Remote-User: someone-else' https://yt-dlparr.example.net/api/info
+```
+
+Repeat the signed-in check on `/api/events` and on any other path your proxy configures separately.
+
 What to expect:
 
 - Each user sees only their own jobs, and the events and files that go with them. Another user's job answers as if it didn't exist.
-- There is no admin. To act on someone else's job, unset `YTDLPARR_TRUSTED_PROXIES`, restart, act, and set it again. While it is unset, every job is visible to everyone.
-- Jobs made before you turn it on belong to no one. Nobody sees them, and they expire after `YTDLPARR_STAGING_TTL`.
+- There is no admin. To act on someone else's job, unset `YTDLPARR_TRUSTED_PROXIES`, restart, act on it, then set it again and restart. While it is unset, every job is visible to everyone.
+- Every request that doesn't come through a trusted proxy with a user gets 403, so opening yt-dlparr directly, such as `http://nas:8080`, stops working. The health checks `/livez` and `/readyz` still answer.
+- Jobs made before you turn it on belong to no one. Nobody sees or cancels them; queued ones still run, and once finished they expire after `YTDLPARR_STAGING_TTL`.
 - Limits stay global: the queue, the number of jobs kept, concurrency and free space are shared by all users, so one user can fill the queue for the others.
 - The save folders are a shared library. This feature doesn't separate files on disk.
 - When the proxy forwards a request without a user, the page shows a signed-out screen with a Reload button.
