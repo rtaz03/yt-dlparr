@@ -25,9 +25,11 @@ const (
 var errLookupDown = errors.New("lookup down")
 
 type resolver struct {
-	mu    sync.Mutex
-	addrs []netip.Addr
-	err   error
+	mu          sync.Mutex
+	addrs       []netip.Addr
+	err         error
+	hosts       []string
+	noDeadlines int
 }
 
 func (r *resolver) answer(addrs []netip.Addr, err error) {
@@ -36,13 +38,23 @@ func (r *resolver) answer(addrs []netip.Addr, err error) {
 	r.addrs, r.err = addrs, err
 }
 
-func (r *resolver) lookup(_ context.Context, _, host string) ([]netip.Addr, error) {
+func (r *resolver) lookup(ctx context.Context, _, host string) ([]netip.Addr, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if host != "proxy.test" {
+	r.hosts = append(r.hosts, host)
+	if _, ok := ctx.Deadline(); !ok {
+		r.noDeadlines++
+	}
+	if host != "proxy.test." {
 		return nil, errLookupDown
 	}
 	return r.addrs, r.err
+}
+
+func (r *resolver) seen() ([]string, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.hosts...), r.noDeadlines
 }
 
 type manualTicker struct {
@@ -86,30 +98,31 @@ func TestTrustedProxyNamesAreResolvedAgainOnTheTicker(t *testing.T) {
 	require.Len(t, failed, 1)
 	assert.Equal(t, "proxy.test", failed[0].Attrs[logattr.Host])
 
+	res.answer([]netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil)
+	tick.ticks <- time.Time{}
+	require.Eventually(t, func() bool { return len(in.logs.Find("trusted proxy lookup recovered")) == 1 }, 10*time.Second, 20*time.Millisecond)
+
 	res.answer([]netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil)
 	tick.ticks <- time.Time{}
-	require.Eventually(t, func() bool {
-		r, err := in.get(t, "/api/jobs")
-		return err == nil && r.status == http.StatusOK
-	}, 10*time.Second, 20*time.Millisecond)
-
-	res.answer(nil, errLookupDown)
 	tick.ticks <- time.Time{}
-	tick.ticks <- time.Time{}
+	require.Eventually(t, func() bool { return len(in.logs.Find("trusted proxy lookup failed")) == 2 }, 10*time.Second, 20*time.Millisecond,
+		"a loopback answer is not a usable proxy address")
 	r, err = in.get(t, "/api/jobs")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, r.status, "a failed lookup keeps the last addresses")
-	assert.Len(t, in.logs.Find("trusted proxy lookup failed"), 2, "once per change")
+	assert.Equal(t, http.StatusForbidden, r.status)
 
 	in.shutdown(t)
 	intervals, stopped := tick.state()
 	assert.Contains(t, intervals, 30*time.Second)
 	assert.True(t, stopped)
+	hosts, noDeadlines := res.seen()
+	assert.Equal(t, []string{"proxy.test.", "proxy.test.", "proxy.test.", "proxy.test."}, hosts, "lookups are rooted, so no search domain is tried")
+	assert.Zero(t, noDeadlines, "every lookup has a deadline")
 }
 
 func TestUsersOwnTheirJobsThroughTheApp(t *testing.T) {
 	f := newFolders(t)
-	in := start(t, f, map[string]string{trustedProxiesEnv: "127.0.0.1"})
+	in := start(t, f, map[string]string{trustedProxiesEnv: "127.0.0.1", "YTDLPARR_LOG_LEVEL": "debug"})
 	in.header = map[string]string{userHeader: "alice"}
 	j := in.create(t, "https://fixtures.invalid/audio", false)
 	in.waitState(t, j.ID, "completed")
@@ -137,7 +150,7 @@ func TestUsersOwnTheirJobsThroughTheApp(t *testing.T) {
 	require.Len(t, starting, 1)
 	assert.Equal(t, "127.0.0.1", starting[0].Attrs["config.trusted_proxies"])
 	assert.Equal(t, userHeader, starting[0].Attrs["config.user_header"])
-	for _, msg := range []string{"job created", "job started", "job completed"} {
+	for _, msg := range []string{"job created", "job started", "yt-dlp argv", "job completed"} {
 		recs := in.logs.FindWith(msg, logattr.JobID, j.ID)
 		require.Len(t, recs, 1, msg)
 		assert.Equal(t, "alice", recs[0].Attrs[logattr.User], msg)

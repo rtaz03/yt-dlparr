@@ -364,3 +364,45 @@ func TestJobLinesCarryTheOwnerOnlyWhenSet(t *testing.T) {
 		assert.True(t, seen[msg], "an owned %q line", msg)
 	}
 }
+
+var errBroken = errors.New("broken")
+
+func TestFailureLinesCarryTheOwnerOnlyWhenSet(t *testing.T) {
+	for _, tt := range []struct {
+		msg    string
+		runner jobs.Runner
+		tweak  func(*jobs.Deps)
+	}{
+		{"publish", succeed(), func(d *jobs.Deps) { d.Publisher = &fakePublisher{err: errBroken} }},
+		{"yt-dlp run failed", returning(ytdlp.Result{ExitCode: -1, Err: errBroken}), func(*jobs.Deps) {}},
+	} {
+		t.Run(tt.msg, func(t *testing.T) {
+			c := &testutil.LogCapture{}
+			h := newHarness(t, tt.runner, capturing(c), tt.tweak)
+			owned := h.createAs(t, owner, audioOptions()).ID
+			ownerless := h.createAs(t, jobs.Anyone, audioOptions()).ID
+			h.waitTerminal(t, owned)
+			h.waitTerminal(t, ownerless)
+
+			byJob := map[string]testutil.LogRecord{}
+			for _, r := range c.Find(tt.msg) {
+				byJob[r.Attrs[logattr.JobID]] = r
+			}
+			require.Len(t, byJob, 2, "%s", c.String())
+			assert.Equal(t, "owner", byJob[owned].Attrs[logattr.User])
+			assert.NotContains(t, byJob[ownerless].Attrs, logattr.User)
+		})
+	}
+}
+
+func TestTheRunContextCarriesTheOwnerOnlyWhenSet(t *testing.T) {
+	seen := make(chan string, 2)
+	h := newHarness(t, runnerFunc(func(ctx context.Context, _ []string, _ func(ytdlp.Event)) ytdlp.Result {
+		seen <- logattr.UserFrom(ctx)
+		return ytdlp.Result{ExitCode: 1, ErrorText: "ERROR: stop"}
+	}))
+	h.waitTerminal(t, h.createAs(t, owner, audioOptions()).ID)
+	assert.Equal(t, "owner", <-seen, "yt-dlp's debug lines carry the job's owner")
+	h.waitTerminal(t, h.createAs(t, jobs.Anyone, audioOptions()).ID)
+	assert.Empty(t, <-seen)
+}

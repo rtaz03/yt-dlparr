@@ -45,6 +45,9 @@ func TestLoadTrustedProxiesRefused(t *testing.T) {
 		{"multicast IPv4", "224.0.0.1", ""},
 		{"multicast IPv6", "ff02::1", ""},
 		{"a zone", "fe80::1%eth0", ""},
+		{"link-local IPv4", "169.254.10.1", ""},
+		{"link-local IPv6", "fe80::1", ""},
+		{"link-local IPv6 at the range's end", "febf::1", ""},
 		{"a port", "caddy:443", ""},
 		{"a URL", "http://caddy", ""},
 		{"a space inside", "my proxy", ""},
@@ -68,6 +71,11 @@ func TestLoadTrustedProxiesRefused(t *testing.T) {
 			assert.ErrorContains(t, err, trustedProxiesEnv)
 		})
 	}
+}
+
+func TestLoadTrustedProxiesNamesALinkLocalRefusal(t *testing.T) {
+	_, err := Load(nil, anyHost(map[string]string{trustedProxiesEnv: "169.254.10.1"}))
+	assert.ErrorContains(t, err, `"169.254.10.1" is a link-local address`)
 }
 
 func TestLoadUserHeader(t *testing.T) {
@@ -157,4 +165,10 @@ func TestUsageListsIdentitySettings(t *testing.T) {
 
 func TestProxyResolveTiming(t *testing.T) {
 	assert.Equal(t, 30*time.Second, DefaultTimings().ProxyResolve)
+}
+
+func TestProxyLookupEndsBeforeTheNextRefresh(t *testing.T) {
+	d := DefaultTimings()
+	assert.Positive(t, d.ProxyLookup)
+	assert.Less(t, d.ProxyLookup, d.ProxyResolve)
 }

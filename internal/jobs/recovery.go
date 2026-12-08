@@ -33,7 +33,7 @@ func (m *Manager) recover(ctx context.Context) error {
 	now := m.d.Now()
 
 	var expired []Record
-	var clean []string
+	var clean []jobRef
 	m.mu.Lock()
 	for _, r := range recs {
 		if r.ExpiresAt != nil && !now.Before(*r.ExpiresAt) {
@@ -49,20 +49,20 @@ func (m *Manager) recover(ctx context.Context) error {
 			m.log.InfoContext(ctx, "job recovered", m.jobAttrs(e, slog.String(logattr.State, string(r.State)), slog.Int(logattr.Attempt, r.Attempts+1))...)
 		}
 		if m.recoverLocked(e) {
-			clean = append(clean, r.ID)
+			clean = append(clean, r.ref())
 		}
 	}
 	m.unlock(ctx)
 
 	for _, r := range expired {
-		m.log.InfoContext(ctx, "job expired", ownedAttrs(r.ID, r.Owner)...)
+		m.log.InfoContext(ctx, "job expired", r.ref().attrs()...)
 		if err := m.d.Store.Delete(ctx, r.ID); err != nil {
-			m.log.ErrorContext(ctx, "job store delete failed", slog.String(logattr.JobID, r.ID), slog.Any(logattr.Err, err))
+			m.log.ErrorContext(ctx, "job store delete failed", r.ref().attrs(slog.Any(logattr.Err, err))...)
 		}
-		m.removeStaging(r.ID)
+		m.removeStaging(r.ref())
 	}
-	for _, id := range clean {
-		m.removeStaging(id)
+	for _, ref := range clean {
+		m.removeStaging(ref)
 	}
 	return nil
 }
@@ -129,8 +129,7 @@ func (m *Manager) expireLoop(ctx context.Context, ticks <-chan time.Time) {
 func (m *Manager) expire(ctx context.Context) {
 	now := m.d.Now()
 	type gone struct {
-		id         string
-		owner      string
+		ref        jobRef
 		useCookies bool
 	}
 	var removed []gone
@@ -138,14 +137,14 @@ func (m *Manager) expire(ctx context.Context) {
 	for _, id := range slices.Sorted(maps.Keys(m.jobs)) {
 		e := m.jobs[id]
 		if e.rec.State.Terminal() && e.rec.ExpiresAt != nil && !now.Before(*e.rec.ExpiresAt) {
-			removed = append(removed, gone{id: id, owner: e.rec.Owner, useCookies: e.rec.Options.UseCookies})
+			removed = append(removed, gone{ref: e.rec.ref(), useCookies: e.rec.Options.UseCookies})
 			m.removeLocked(e)
 		}
 	}
 	m.unlock(ctx)
 	for _, g := range removed {
-		m.log.InfoContext(ctx, "job expired", ownedAttrs(g.id, g.owner)...)
-		m.removeStaging(g.id)
-		m.removeCookies(g.id, g.useCookies)
+		m.log.InfoContext(ctx, "job expired", g.ref.attrs()...)
+		m.removeStaging(g.ref)
+		m.removeCookies(g.ref, g.useCookies)
 	}
 }

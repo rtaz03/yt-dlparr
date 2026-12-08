@@ -122,7 +122,7 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 
 	var proxies *httpapi.TrustedProxies
 	if o.userHeader != "" {
-		proxies = httpapi.NewTrustedProxies([]string{"127.0.0.1"}, nil, logger)
+		proxies = httpapi.NewTrustedProxies([]string{"127.0.0.1"}, nil, 0, logger)
 	}
 	srv := httptest.NewUnstartedServer(httpapi.New(httpapi.Deps{
 		UserHeader:     o.userHeader,

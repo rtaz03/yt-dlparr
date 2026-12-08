@@ -39,6 +39,7 @@ const (
 	DefaultHealthcheck         = 3 * time.Second
 	DefaultVersionCheck        = 30 * time.Second
 	DefaultProxyResolve        = 30 * time.Second
+	DefaultProxyLookup         = 5 * time.Second
 
 	minSocketTimeout = time.Second
 	maxSocketTimeout = 10 * time.Minute
@@ -74,6 +75,7 @@ type Timings struct {
 	Healthcheck         time.Duration
 	VersionCheck        time.Duration
 	ProxyResolve        time.Duration
+	ProxyLookup         time.Duration
 }
 
 func DefaultTimings() Timings {
@@ -105,6 +107,7 @@ func DefaultTimings() Timings {
 		Healthcheck:         DefaultHealthcheck,
 		VersionCheck:        DefaultVersionCheck,
 		ProxyResolve:        DefaultProxyResolve,
+		ProxyLookup:         DefaultProxyLookup,
 	}
 }
 

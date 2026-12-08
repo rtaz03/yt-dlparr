@@ -67,6 +67,17 @@ func RequestIDFrom(ctx context.Context) string {
 	return id
 }
 
+type userKey struct{}
+
+func WithUser(ctx context.Context, user string) context.Context {
+	return context.WithValue(ctx, userKey{}, user)
+}
+
+func UserFrom(ctx context.Context) string {
+	user, _ := ctx.Value(userKey{}).(string)
+	return user
+}
+
 type ContextHandler struct {
 	slog.Handler
 }
@@ -74,6 +85,9 @@ type ContextHandler struct {
 func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if id := RequestIDFrom(ctx); id != "" && !hasAttr(r, RequestID) {
 		r.AddAttrs(slog.String(RequestID, id))
+	}
+	if user := UserFrom(ctx); user != "" && !hasAttr(r, User) {
+		r.AddAttrs(slog.String(User, user))
 	}
 	return h.Handler.Handle(ctx, r)
 }

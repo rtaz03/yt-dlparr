@@ -313,7 +313,7 @@ func trustedProxies(ctx context.Context, e Env, cfg config.Config, log *slog.Log
 	if len(cfg.TrustedProxies) == 0 {
 		return nil
 	}
-	proxies := httpapi.NewTrustedProxies(cfg.TrustedProxies, e.LookupNetIP, log)
+	proxies := httpapi.NewTrustedProxies(cfg.TrustedProxies, e.LookupNetIP, cfg.Timings.ProxyLookup, log)
 	proxies.Refresh(ctx)
 	return proxies
 }

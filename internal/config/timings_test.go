@@ -45,6 +45,7 @@ func TestDefaultTimings(t *testing.T) {
 		Healthcheck:         3 * time.Second,
 		VersionCheck:        30 * time.Second,
 		ProxyResolve:        30 * time.Second,
+		ProxyLookup:         5 * time.Second,
 	}, DefaultTimings())
 }
 

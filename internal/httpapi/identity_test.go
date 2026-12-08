@@ -30,7 +30,7 @@ const (
 
 func withUsers(d *Deps) {
 	d.UserHeader = userHeader
-	d.TrustedProxies = NewTrustedProxies([]string{"192.0.2.1"}, nil, nil)
+	d.TrustedProxies = NewTrustedProxies([]string{"192.0.2.1"}, nil, 0, nil)
 }
 
 func asUser(r *http.Request, user string) *http.Request {

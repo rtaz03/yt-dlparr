@@ -63,14 +63,14 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	m.mu.Lock()
 	rec := e.rec.Clone()
 	m.release()
-	id, useCookies := rec.ID, rec.Options.UseCookies
+	id, ref, useCookies := rec.ID, rec.ref(), rec.Options.UseCookies
 
 	var cookiesFile string
 	if useCookies && m.d.Cookies != nil {
 		p, err := m.d.Cookies.Path(id)
 		if err != nil {
-			m.log.ErrorContext(m.ctx, "cookies file path", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-			m.removeCookies(id, useCookies)
+			m.log.ErrorContext(m.ctx, "cookies file path", ref.attrs(slog.Any(logattr.Err, err))...)
+			m.removeCookies(ref, useCookies)
 			m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 			return
 		}
@@ -79,8 +79,8 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 	dir, err := m.d.Stager.Create(id)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "create staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-		m.removeCookies(id, useCookies)
+		m.log.ErrorContext(m.ctx, "create staging folder", ref.attrs(slog.Any(logattr.Err, err))...)
+		m.removeCookies(ref, useCookies)
 		m.fail(id, failure{code: ErrorCodeStorage, msg: errStorage})
 		return
 	}
@@ -114,7 +114,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	sizes.stop()
 	stall.end()
 	stop()
-	m.removeCookies(id, useCookies)
+	m.removeCookies(ref, useCookies)
 
 	m.mu.Lock()
 	killed := errors.Is(res.Err, context.Canceled)
@@ -123,27 +123,27 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 	switch {
 	case res.Succeeded():
 	case cancelled:
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		m.finish(id, StateCancelled, failure{})
 		return
 	case m.ctx.Err() != nil:
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		m.requeue(id)
 		return
 	case timedOut:
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		m.fail(id, failure{code: ErrorCodeTimeout, msg: errTimedOut})
 		return
 	case stalled:
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		m.fail(id, failure{code: ErrorCodeStalled, msg: errStalled})
 		return
 	default:
 		f := runFailure(res, m.d.MaxFilesize)
 		f.text = hidePaths(f.text, map[string]string{home: stagingPlaceholder, dir: stagingPlaceholder, cfg.CookiesFile: cookiesPlaceholder})
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		if res.Err != nil {
-			m.log.WarnContext(m.ctx, "yt-dlp run failed", slog.String(logattr.JobID, id), slog.Int(logattr.ExitCode, res.ExitCode), slog.Any(logattr.Err, res.Err))
+			m.log.WarnContext(m.ctx, "yt-dlp run failed", ref.attrs(slog.Int(logattr.ExitCode, res.ExitCode), slog.Any(logattr.Err, res.Err))...)
 		}
 		m.fail(id, f, slog.Int(logattr.ExitCode, res.ExitCode))
 		return
@@ -151,7 +151,7 @@ func (m *Manager) run(e *entry, runYtdlp func(argv []string, on func(ytdlp.Event
 
 	out := m.collect(id, rec, dir, home, res.Files[0], meta)
 	if out.cancelled || !m.settle(id, out) {
-		m.removeStaging(id)
+		m.removeStaging(ref)
 		m.finish(id, StateCancelled, failure{})
 	}
 }
@@ -196,24 +196,24 @@ func failed(code ErrorCode, msg ytdlp.UserError) outcome {
 func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta *ytdlp.MetaEvent) outcome {
 	realDir, err := files.Contained(dir, dir)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "resolve staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		m.log.ErrorContext(m.ctx, "resolve staging folder", rec.ref().attrs(slog.Any(logattr.Err, err))...)
 		return failed(ErrorCodeStorage, errStorage)
 	}
 	p, err := files.Contained(home, staged)
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "reported file outside its folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
-		m.removeStray(id, dir, staged, strings.Count(m.template(rec.Kind), "/"), rec.Options.FileExts())
+		m.log.ErrorContext(m.ctx, "reported file outside its folder", rec.ref().attrs(slog.Any(logattr.Err, err))...)
+		m.removeStray(rec.ref(), dir, staged, strings.Count(m.template(rec.Kind), "/"), rec.Options.FileExts())
 		return failed(ErrorCodeYtdlp, errOutsideStage)
 	}
 	rel, err := filepath.Rel(realDir, p)
 	info, statErr := os.Lstat(p)
 	if err != nil || rel == "." || statErr != nil || !info.Mode().IsRegular() {
-		m.log.ErrorContext(m.ctx, "reported file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, errors.Join(err, statErr)))
+		m.log.ErrorContext(m.ctx, "reported file", rec.ref().attrs(slog.Any(logattr.Err, errors.Join(err, statErr)))...)
 		return failed(ErrorCodeYtdlp, errFileMissing)
 	}
 
 	if rec.Options.SaveToServer == nil || !*rec.Options.SaveToServer {
-		sidecar := m.writeNFO(id, rec, p, meta)
+		sidecar := m.writeNFO(rec, p, meta)
 		fs := []File{{Name: filepath.Base(rel), Size: info.Size(), StagedPath: filepath.ToSlash(rel), Role: FileRoleMain}}
 		if sidecar.path != "" {
 			nfoRel := filepath.Join(filepath.Dir(rel), filepath.Base(sidecar.path))
@@ -230,11 +230,11 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta 
 		m.saved(id, done, total)
 	})
 	if err != nil && m.ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		m.log.WarnContext(m.ctx, "publish stopped by shutdown", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		m.log.WarnContext(m.ctx, "publish stopped by shutdown", rec.ref().attrs(slog.Any(logattr.Err, err))...)
 		return failed(ErrorCodeInterrupted, errSaveShutdown)
 	}
 	if err != nil {
-		m.log.ErrorContext(m.ctx, "publish", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		m.log.ErrorContext(m.ctx, "publish", rec.ref().attrs(slog.Any(logattr.Err, err))...)
 		return failed(ErrorCodeStorage, errStorage)
 	}
 	mode := publishLink
@@ -242,12 +242,12 @@ func (m *Manager) collect(id string, rec Record, dir, home, staged string, meta 
 		mode = publishCopy
 	}
 	fs := []File{savedFile(saved, info.Size(), FileRoleMain)}
-	if sidecar := m.writeNFO(id, rec, p, meta); sidecar.path != "" {
-		if f, ok := m.publishNFO(id, rec, home, sidecar, saved); ok {
+	if sidecar := m.writeNFO(rec, p, meta); sidecar.path != "" {
+		if f, ok := m.publishNFO(rec, home, sidecar, saved); ok {
 			fs = append(fs, f)
 		}
 	}
-	m.removeStaging(id)
+	m.removeStaging(rec.ref())
 	return outcome{files: fs, publish: mode}
 }
 
@@ -261,7 +261,7 @@ type stagedNFO struct {
 	size int64
 }
 
-func (m *Manager) writeNFO(id string, rec Record, mainPath string, meta *ytdlp.MetaEvent) stagedNFO {
+func (m *Manager) writeNFO(rec Record, mainPath string, meta *ytdlp.MetaEvent) stagedNFO {
 	if meta == nil || rec.Kind != ytdlp.KindVideo || rec.Options.EmbedMetadata == nil || !*rec.Options.EmbedMetadata {
 		return stagedNFO{}
 	}
@@ -279,18 +279,18 @@ func (m *Manager) writeNFO(id string, rec Record, mainPath string, meta *ytdlp.M
 			return stagedNFO{path: path, size: int64(len(body))}
 		}
 	}
-	m.log.WarnContext(m.ctx, "nfo not written", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+	m.log.WarnContext(m.ctx, "nfo not written", rec.ref().attrs(slog.Any(logattr.Err, err))...)
 	return stagedNFO{}
 }
 
-func (m *Manager) publishNFO(id string, rec Record, home string, sidecar stagedNFO, mainSaved string) (File, bool) {
+func (m *Manager) publishNFO(rec Record, home string, sidecar stagedNFO, mainSaved string) (File, bool) {
 	saved, err := m.d.Publisher.PublishSidecar(m.ctx, sidecar.path, home, m.saveDir(rec.Kind), mainSaved)
 	switch {
 	case errors.Is(err, files.ErrSidecarExists):
-		m.log.WarnContext(m.ctx, "nfo skipped", slog.String(logattr.JobID, id), slog.String(logattr.Reason, "exists"))
+		m.log.WarnContext(m.ctx, "nfo skipped", rec.ref().attrs(slog.String(logattr.Reason, "exists"))...)
 		return File{}, false
 	case err != nil:
-		m.log.WarnContext(m.ctx, "nfo not published", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+		m.log.WarnContext(m.ctx, "nfo not published", rec.ref().attrs(slog.Any(logattr.Err, err))...)
 		return File{}, false
 	}
 	return savedFile(saved, sidecar.size, FileRoleNFO), true
@@ -452,9 +452,9 @@ func (m *Manager) requeue(id string) {
 	m.mu.Lock()
 	e := m.jobs[id]
 	if e.cancelAsked {
-		useCookies := e.rec.Options.UseCookies
+		useCookies, ref := e.rec.Options.UseCookies, e.rec.ref()
 		m.release()
-		m.removeCookies(id, useCookies)
+		m.removeCookies(ref, useCookies)
 		m.finish(id, StateCancelled, failure{})
 		return
 	}
@@ -468,20 +468,20 @@ func (m *Manager) requeue(id string) {
 	m.putLocked(e)
 }
 
-func (m *Manager) removeStray(id, dir, staged string, maxFolders int, exts []string) {
+func (m *Manager) removeStray(ref jobRef, dir, staged string, maxFolders int, exts []string) {
 	if _, err := files.Contained(dir, staged); err != nil {
 		if err := m.d.Stager.RemoveStray(staged, maxFolders, exts); err != nil {
-			m.log.ErrorContext(m.ctx, "remove stray file", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+			m.log.ErrorContext(m.ctx, "remove stray file", ref.attrs(slog.Any(logattr.Err, err))...)
 		} else {
-			m.log.WarnContext(m.ctx, "stray file removed", slog.String(logattr.JobID, id))
+			m.log.WarnContext(m.ctx, "stray file removed", ref.attrs()...)
 		}
 	}
-	m.removeStaging(id)
+	m.removeStaging(ref)
 }
 
-func (m *Manager) removeStaging(id string) {
-	if err := m.d.Stager.Remove(id); err != nil {
-		m.log.ErrorContext(m.ctx, "remove staging folder", slog.String(logattr.JobID, id), slog.Any(logattr.Err, err))
+func (m *Manager) removeStaging(ref jobRef) {
+	if err := m.d.Stager.Remove(ref.id); err != nil {
+		m.log.ErrorContext(m.ctx, "remove staging folder", ref.attrs(slog.Any(logattr.Err, err))...)
 	}
 }
 

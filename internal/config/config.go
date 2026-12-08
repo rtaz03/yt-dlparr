@@ -44,6 +44,7 @@ var (
 	errProxyRange       = errors.New("is an address range; name the proxy or give its single address")
 	errProxyMapped      = errors.New("is an IPv4-mapped IPv6 address; give the IPv4 address")
 	errProxyNotUnicast  = errors.New("is not a single unicast address")
+	errProxyLinkLocal   = errors.New("is a link-local address; name the proxy or give an address on its network")
 	errProxyZone        = errors.New("has a zone; give the address without one")
 	errNotProxyName     = errors.New("is not a host name or a single IP address")
 	errHeaderUnderscore = errors.New("has an underscore, which proxies such as nginx drop")
@@ -646,6 +647,8 @@ func parseTrustedProxy(entry string) (string, error) {
 			return "", errProxyMapped
 		case a.IsUnspecified(), a.IsMulticast():
 			return "", errProxyNotUnicast
+		case a.IsLinkLocalUnicast():
+			return "", errProxyLinkLocal
 		}
 		return a.String(), nil
 	}

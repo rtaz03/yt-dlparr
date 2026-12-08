@@ -5,34 +5,40 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
-const lookupNetwork = "ip"
+const (
+	lookupNetwork  = "ip"
+	staleRefreshes = 10
+)
 
-var errNoAddresses = errors.New("httpapi: the name resolved to no addresses")
+var errNoAddresses = errors.New("httpapi: the name resolved to no usable addresses")
 
 type LookupNetIP func(ctx context.Context, network, host string) ([]netip.Addr, error)
 
 type TrustedProxies struct {
-	names  []string
-	fixed  []netip.Addr
-	lookup LookupNetIP
-	log    *slog.Logger
+	names   []string
+	fixed   []netip.Addr
+	lookup  LookupNetIP
+	timeout time.Duration
+	log     *slog.Logger
 
 	mu       sync.RWMutex
 	resolved map[string][]netip.Addr
-	failing  map[string]bool
+	failures map[string]int
 	trusted  map[netip.Addr]bool
 }
 
-func NewTrustedProxies(entries []string, lookup LookupNetIP, log *slog.Logger) *TrustedProxies {
+func NewTrustedProxies(entries []string, lookup LookupNetIP, timeout time.Duration, log *slog.Logger) *TrustedProxies {
 	if log == nil {
 		log = discardLogger()
 	}
-	t := &TrustedProxies{lookup: lookup, log: log, resolved: map[string][]netip.Addr{}, failing: map[string]bool{}}
+	t := &TrustedProxies{lookup: lookup, timeout: timeout, log: log, resolved: map[string][]netip.Addr{}, failures: map[string]int{}}
 	for _, e := range entries {
 		if a, err := netip.ParseAddr(e); err == nil {
 			t.fixed = append(t.fixed, a.Unmap())
@@ -67,14 +73,19 @@ func (t *TrustedProxies) Refresh(ctx context.Context) {
 }
 
 func (t *TrustedProxies) resolve(ctx context.Context, name string) ([]netip.Addr, error) {
-	found, err := t.lookup(ctx, lookupNetwork, name)
+	if t.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, t.timeout)
+		defer cancel()
+	}
+	found, err := t.lookup(ctx, lookupNetwork, rooted(name))
 	if err != nil {
 		return nil, err
 	}
 	addrs := make([]netip.Addr, 0, len(found))
 	for _, a := range found {
-		if a.IsValid() {
-			addrs = append(addrs, a.Unmap())
+		if a = a.Unmap(); usableProxyAddr(a) {
+			addrs = append(addrs, a)
 		}
 	}
 	if len(addrs) == 0 {
@@ -83,23 +94,45 @@ func (t *TrustedProxies) resolve(ctx context.Context, name string) ([]netip.Addr
 	return addrs, nil
 }
 
+func rooted(name string) string {
+	if strings.HasSuffix(name, ".") {
+		return name
+	}
+	return name + "."
+}
+
+func usableProxyAddr(a netip.Addr) bool {
+	return a.IsValid() && !a.IsLoopback() && !a.IsUnspecified() && !a.IsMulticast() &&
+		!a.IsLinkLocalUnicast() && !a.IsLinkLocalMulticast()
+}
+
 func (t *TrustedProxies) record(ctx context.Context, name string, addrs []netip.Addr, err error) {
 	t.mu.Lock()
-	wasFailing := t.failing[name]
+	failures := t.failures[name]
+	dropped := false
 	if err == nil {
 		t.resolved[name] = addrs
-		t.failing[name] = false
+		t.failures[name] = 0
 		t.rebuildLocked()
 	} else {
-		t.failing[name] = true
+		t.failures[name] = failures + 1
+		if _, held := t.resolved[name]; held && failures+1 >= staleRefreshes {
+			delete(t.resolved, name)
+			t.rebuildLocked()
+			dropped = true
+		}
 	}
 	t.mu.Unlock()
 
+	host := slog.String(logattr.Host, name)
 	switch {
-	case err != nil && !wasFailing:
-		t.log.WarnContext(ctx, "trusted proxy lookup failed", slog.String(logattr.Host, name), slog.Any(logattr.Err, err))
-	case err == nil && wasFailing:
-		t.log.InfoContext(ctx, "trusted proxy lookup recovered", slog.String(logattr.Host, name))
+	case err != nil && failures == 0:
+		t.log.WarnContext(ctx, "trusted proxy lookup failed", host, slog.Any(logattr.Err, err))
+	case err == nil && failures > 0:
+		t.log.InfoContext(ctx, "trusted proxy lookup recovered", host)
+	}
+	if dropped {
+		t.log.WarnContext(ctx, "trusted proxy addresses dropped", host)
 	}
 }
 

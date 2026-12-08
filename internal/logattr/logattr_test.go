@@ -41,3 +41,23 @@ func TestContextHandlerKeepsAnExplicitRequestID(t *testing.T) {
 	require.Len(t, recs, 1)
 	assert.Equal(t, "r-0", recs[0].Attrs[logattr.RequestID])
 }
+
+func TestUserRoundTripsThroughTheContext(t *testing.T) {
+	assert.Equal(t, "alice", logattr.UserFrom(logattr.WithUser(t.Context(), "alice")))
+	assert.Empty(t, logattr.UserFrom(t.Context()))
+}
+
+func TestContextHandlerAddsTheUserOnlyWhenSet(t *testing.T) {
+	c := &testutil.LogCapture{}
+	log := slog.New(logattr.ContextHandler{Handler: c})
+
+	log.InfoContext(logattr.WithUser(t.Context(), "alice"), "yt-dlp argv")
+	log.InfoContext(logattr.WithUser(t.Context(), ""), "yt-dlp argv")
+	log.InfoContext(logattr.WithUser(t.Context(), "alice"), "job created", slog.String(logattr.User, "bob"))
+
+	recs := c.Records()
+	require.Len(t, recs, 3)
+	assert.Equal(t, map[string]string{logattr.User: "alice"}, recs[0].Attrs)
+	assert.Empty(t, recs[1].Attrs)
+	assert.Equal(t, "bob", recs[2].Attrs[logattr.User])
+}
