@@ -7,10 +7,10 @@ import (
 
 const (
 	Addr          = "addr"
-	Argv          = "argv"
 	Attempt       = "attempt"
 	Bytes         = "bytes"
 	Check         = "check"
+	Command       = "command"
 	Commit        = "commit"
 	Component     = "component"
 	Config        = "config"

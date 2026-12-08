@@ -333,7 +333,8 @@ func TestRunRedactsTheURLQueryAndCookiesPathInLogs(t *testing.T) {
 
 	out := logs.String()
 	assert.Contains(t, out, "[generic] Extracting URL: https://example.com/v?<redacted>")
-	assert.Contains(t, out, "--cookies=<cookies>")
+	assert.Contains(t, out, `command="yt-dlp -c `)
+	assert.Contains(t, out, `'--cookies=<cookies>' -- 'https://example.com/v?<redacted>'`)
 	assert.Contains(t, out, "reading <cookies>")
 	assert.NotContains(t, out, planted)
 	assert.NotContains(t, out, "SENTINEL-cookies-dir")
@@ -342,7 +343,9 @@ func TestRunRedactsTheURLQueryAndCookiesPathInLogs(t *testing.T) {
 func TestRunLogsTheArgvAtDebug(t *testing.T) {
 	logs := runLogged(t, "failure", slog.LevelDebug)
 	assert.Contains(t, logs, `msg="yt-dlp argv"`)
-	assert.Contains(t, logs, "https://fixtures.invalid/failure")
+	assert.Contains(t, logs, `command="yt-dlp --paths=`)
+	assert.Contains(t, logs, ` -- https://fixtures.invalid/failure"`)
+	assert.NotContains(t, logs, "argv=")
 
 	logs = runLogged(t, "failure", slog.LevelInfo)
 	assert.NotContains(t, logs, "yt-dlp argv")

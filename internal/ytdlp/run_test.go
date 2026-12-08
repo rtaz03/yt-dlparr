@@ -99,3 +99,58 @@ func TestUntaggedLinesAreCutToTheLineCap(t *testing.T) {
 	assert.True(t, strings.HasPrefix(long, got))
 	assert.Equal(t, "short", capLine("short"))
 }
+
+func TestShellQuote(t *testing.T) {
+	tests := []struct {
+		words []string
+		want  string
+	}{
+		{[]string{"yt-dlp", "--no-mtime", "--paths=/data/staging/J", "-x", "a,b@c%d+e"}, "yt-dlp --no-mtime --paths=/data/staging/J -x a,b@c%d+e"},
+		{[]string{"two words"}, "'two words'"},
+		{[]string{"it's"}, `'it'\''s'`},
+		{[]string{"$HOME"}, "'$HOME'"},
+		{[]string{"%(title)s"}, "'%(title)s'"},
+		{[]string{"a\nb"}, "'a\nb'"},
+		{[]string{""}, "''"},
+		{[]string{"a", "", "b"}, "a '' b"},
+		{[]string{"x?y", "a*b", "~/c", "a;b", "a|b", "a&b", "a`b", `a"b`, `a\b`}, `'x?y' 'a*b' '~/c' 'a;b' 'a|b' 'a&b' 'a` + "`" + `b' 'a"b' 'a\b'`},
+		{[]string{"=word", ":x", ",x", "@x", "%x", "+x", "a=b", "-x", "/x", ".x", "_x"}, "'=word' ':x' ',x' '@x' '%x' '+x' a=b -x /x .x _x"},
+		{nil, ""},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, shellQuote(tt.words), "%q", tt.words)
+	}
+}
+
+func TestDebugCommandIsTheArgvReadyToPaste(t *testing.T) {
+	c := ArgvConfig{StagingDir: "/data/staging/J", CacheDir: "/data/cache", DenoPath: "/usr/local/bin/deno", Template: "%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s"}
+	argv := BuildArgv(c, Options{}, "https://www.youtube.com/watch?v=yTdLpArR000&t=1")
+	got := debugCommand(argv, redactor(""))
+
+	assert.True(t, strings.HasPrefix(got, "yt-dlp --ignore-config "), got)
+	assert.Contains(t, got, "(?P<channel>_)")
+	assert.Contains(t, got, `'--output=%(channel,uploader|Unknown).80B/%(title)s [%(id)s].%(ext)s'`)
+	assert.NotContains(t, got, tagPrefix)
+	assert.NotContains(t, got, "--progress-template")
+	assert.NotContains(t, got, "--print")
+	assert.True(t, strings.HasSuffix(got, " -- 'https://www.youtube.com/watch?<redacted>'"), got)
+	assert.NotContains(t, got, "yTdLpArR000")
+}
+
+func TestDebugCommandHidesTheCookiesProxyAndQuery(t *testing.T) {
+	const (
+		jar   = "/data/SENTINEL-cookies-dir/JOB.txt"
+		plant = "SENTINEL-pw%40x"
+	)
+	proxy := "http://user:" + plant + "@proxy.lan:3128"
+	argv := []string{
+		"--cookies=" + jar, "--cookies", jar, "--paths=" + jar + "/x",
+		"--downloader=native", "--proxy=" + proxy, "SENTINEL-pw@x", "SENTINEL-pw%40x",
+		"--", "https://example.com/v?token=SENTINEL-q#SENTINEL-frag", "https://example.com/w?SENTINEL-second",
+	}
+	got := debugCommand(argv, redactor(proxy))
+
+	assert.Contains(t, got, "yt-dlp '--cookies=<cookies>' --cookies '<cookies>' '--paths=<cookies>/x' ")
+	assert.Contains(t, got, "'https://example.com/v?<redacted>' 'https://example.com/w?<redacted>'")
+	assert.NotContains(t, got, "SENTINEL")
+}

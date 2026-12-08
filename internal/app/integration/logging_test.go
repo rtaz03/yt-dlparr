@@ -95,10 +95,37 @@ func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
 	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, jwtHead, jwtBody, plusPlant, spacePlant, fragPlant, filepath.Join(f.data, "cookies")} {
 		assert.NotContains(t, logs, secret)
 	}
+	argv := in.logs.FindWith("yt-dlp argv", logattr.JobID, j.ID)
+	require.Len(t, argv, 1)
+	command := argv[0].Attrs[logattr.Command]
+	assert.Contains(t, command, " '--cookies=<cookies>' ")
+	assert.Contains(t, command, " --downloader=native ")
+	assert.True(t, strings.HasSuffix(command, " -- 'https://fixtures.invalid/cookies-warning?<redacted>'"), command)
+	assert.NotContains(t, command, "proxy.invalid")
 	created := in.logs.FindWith("job created", logattr.JobID, j.ID)
 	require.Len(t, created, 1)
 	assert.Equal(t, "fixtures.invalid", created[0].Attrs[logattr.URLHost])
 	assert.Equal(t, "https://fixtures.invalid/cookies-warning?<redacted>", created[0].Attrs[logattr.URL])
+}
+
+func TestTheDebugCommandIsReadyToPaste(t *testing.T) {
+	in := start(t, newFolders(t), map[string]string{"YTDLPARR_LOG_LEVEL": "debug"})
+	r, err := in.do(t, http.MethodPost, "/api/jobs", `{"url": "https://fixtures.invalid/video?v=1", "options": {"audioOnly": false, "saveToServer": false}}`)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, r.status, string(r.body))
+	var j job
+	require.NoError(t, json.Unmarshal(r.body, &j))
+	in.waitState(t, j.ID, "completed")
+	in.shutdown(t)
+
+	argv := in.logs.FindWith("yt-dlp argv", logattr.JobID, j.ID)
+	require.Len(t, argv, 1)
+	command := argv[0].Attrs[logattr.Command]
+	assert.True(t, strings.HasPrefix(command, "yt-dlp --ignore-config "), command)
+	assert.Contains(t, command, "(?P<channel>_)")
+	assert.NotContains(t, command, "<redacted>)")
+	assert.NotContains(t, command, "YTDLPARR_")
+	assert.True(t, strings.HasSuffix(command, " -- 'https://fixtures.invalid/video?<redacted>'"), command)
 }
 
 func TestRequestIDRoundTripsIntoTheProblemAndTheJobsLines(t *testing.T) {

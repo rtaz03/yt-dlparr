@@ -64,6 +64,7 @@ func TestAnOversizedMetadataLineLeavesNoTraceOfItsDescription(t *testing.T) {
 		assert.NotContains(t, text, "YTDLPARR_M", name)
 	}
 	assert.NotContains(t, in.logs.String(), sentinel)
+	assert.NotContains(t, in.logs.String(), "YTDLPARR_M")
 	assert.Empty(t, in.logs.Find("yt-dlp output"))
 	assert.Contains(t, string(one.body), `"state":"failed"`)
 }

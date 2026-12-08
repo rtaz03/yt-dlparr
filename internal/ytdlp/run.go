@@ -32,12 +32,14 @@ const (
 
 	cookiesPlaceholder = "<cookies>"
 	cookiesFlag        = "--cookies="
+	cookiesWord        = "--cookies"
 	endOfFlags         = "--"
+	commandName        = "yt-dlp"
 
-	logKeyPID  = "pid"
-	logKeyLine = "line"
-	logKeyArgv = "argv"
-	logKeyJob  = "job_id"
+	logKeyPID     = "pid"
+	logKeyLine    = "line"
+	logKeyCommand = "command"
+	logKeyJob     = "job_id"
 )
 
 type jobIDKey struct{}
@@ -105,7 +107,7 @@ func (r Runner) Run(ctx context.Context, argv []string, on func(Event)) Result {
 	}
 	pgid := cmd.Process.Pid
 	if r.Log != nil {
-		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.Any(logKeyArgv, loggedArgv(argv, forLog)))...)
+		r.Log.DebugContext(ctx, "yt-dlp argv", withJob(ctx, slog.Int(logKeyPID, pgid), slog.String(logKeyCommand, debugCommand(argv, hide)))...)
 	}
 
 	lines := make(chan string, 64)
@@ -298,19 +300,51 @@ func redactForLog(s string, forLog *strings.Replacer) string {
 	return urlTail.ReplaceAllString(forLog.Replace(s), "${1}"+redacted)
 }
 
-func loggedArgv(argv []string, forLog *strings.Replacer) []string {
-	out := make([]string, len(argv))
+var sentinelFlags = []string{"--progress-template=", "--print="}
+
+func debugCommand(argv []string, hide func(string) string) string {
+	var cookies []string
 	for i, a := range argv {
-		switch {
-		case strings.HasPrefix(a, cookiesFlag):
-			out[i] = cookiesFlag + cookiesPlaceholder
-		case i > 0 && argv[i-1] == endOfFlags:
-			out[i] = RedactURL(a)
-		default:
-			out[i] = redactForLog(a, forLog)
+		if a == endOfFlags {
+			break
+		}
+		if p, ok := strings.CutPrefix(a, cookiesFlag); ok && p != "" {
+			cookies = append(cookies, p, cookiesPlaceholder)
+		}
+		if a == cookiesWord && i+1 < len(argv) && argv[i+1] != "" {
+			cookies = append(cookies, argv[i+1], cookiesPlaceholder)
 		}
 	}
-	return out
+	hideCookies := strings.NewReplacer(cookies...)
+	words := []string{commandName}
+	positional := false
+	for _, a := range argv {
+		switch {
+		case positional:
+			words = append(words, RedactURL(a))
+		case a == endOfFlags:
+			positional = true
+			words = append(words, a)
+		case slices.ContainsFunc(sentinelFlags, func(f string) bool { return strings.HasPrefix(a, f) }):
+		default:
+			words = append(words, hide(hideCookies.Replace(a)))
+		}
+	}
+	return shellQuote(words)
+}
+
+var bareWord = regexp.MustCompile(`^[A-Za-z0-9_./-][A-Za-z0-9_./:=,@%+-]*$`)
+
+func shellQuote(words []string) string {
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		if bareWord.MatchString(w) {
+			quoted[i] = w
+			continue
+		}
+		quoted[i] = "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
+	}
+	return strings.Join(quoted, " ")
 }
 
 func readLines(f *os.File, out chan<- string) {
