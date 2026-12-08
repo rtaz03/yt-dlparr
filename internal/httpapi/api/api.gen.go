@@ -209,6 +209,7 @@ const (
 	MessageCodeSaveFolderMissing    MessageCode = "save_folder_missing"
 	MessageCodeSaveShutdown         MessageCode = "save_shutdown"
 	MessageCodeSavedFileMissing     MessageCode = "saved_file_missing"
+	MessageCodeSignInRequired       MessageCode = "sign_in_required"
 	MessageCodeStalled              MessageCode = "stalled"
 	MessageCodeStorageFailed        MessageCode = "storage_failed"
 	MessageCodeStoredInvalid        MessageCode = "stored_invalid"
@@ -324,6 +325,8 @@ func (e MessageCode) Valid() bool {
 	case MessageCodeSaveShutdown:
 		return true
 	case MessageCodeSavedFileMissing:
+		return true
+	case MessageCodeSignInRequired:
 		return true
 	case MessageCodeStalled:
 		return true
@@ -569,8 +572,11 @@ type Info struct {
 	SaveFolders SaveFolders `json:"saveFolders"`
 
 	// Tools Versions reported at startup.
-	Tools   Tools  `json:"tools"`
-	Version string `json:"version"`
+	Tools Tools `json:"tools"`
+
+	// User The user the sign-in proxy named for this request, or null when per-user jobs are off.
+	User    *string `json:"user"`
+	Version string  `json:"version"`
 }
 
 // Job Also the `job` event's data; never includes cookies.
@@ -940,7 +946,7 @@ type ServerInterface interface {
 	// GetInfo Capabilities and versions, for the UI. Never the configuration.
 	// (GET /api/info)
 	GetInfo(w http.ResponseWriter, r *http.Request)
-	// ListJobs Every job the server still holds, newest first.
+	// ListJobs Every job the server still holds that the caller may see, newest first.
 	// (GET /api/jobs)
 	ListJobs(w http.ResponseWriter, r *http.Request)
 	// CreateJob Create a job. The response never includes cookies.
@@ -2110,7 +2116,7 @@ type StrictServerInterface interface {
 	// GetInfo Capabilities and versions, for the UI. Never the configuration.
 	// (GET /api/info)
 	GetInfo(ctx context.Context, request GetInfoRequestObject) (GetInfoResponseObject, error)
-	// ListJobs Every job the server still holds, newest first.
+	// ListJobs Every job the server still holds that the caller may see, newest first.
 	// (GET /api/jobs)
 	ListJobs(ctx context.Context, request ListJobsRequestObject) (ListJobsResponseObject, error)
 	// CreateJob Create a job. The response never includes cookies.

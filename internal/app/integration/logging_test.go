@@ -57,12 +57,21 @@ func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
 		plusPlant    = "SENTINEL-after-plus-4c8d"
 		spacePlant   = "SENTINEL-after-space-61b0"
 		fragPlant    = "SENTINEL-fragment-9d3a"
+		headerPlant  = "SENTINEL-user-header-3f1e"
 	)
 	f := newFolders(t)
 	in := start(t, f, map[string]string{
-		"YTDLPARR_LOG_LEVEL": "debug",
-		"YTDLPARR_PROXY":     "http://user:" + proxySecret + "@proxy.invalid:3128",
+		"YTDLPARR_LOG_LEVEL":       "debug",
+		"YTDLPARR_PROXY":           "http://user:" + proxySecret + "@proxy.invalid:3128",
+		"YTDLPARR_TRUSTED_PROXIES": "127.0.0.1",
 	})
+	for _, refused := range []string{headerPlant + ",other", headerPlant + "\u202e", headerPlant + strings.Repeat("x", 256)} {
+		in.header = map[string]string{"Remote-User": refused}
+		r, err := in.get(t, "/api/jobs")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusForbidden, r.status)
+	}
+	in.header = map[string]string{"Remote-User": "alice", "Remote-User-Shadow": headerPlant}
 	cookies := "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tname\t" + cookieSecret + "\n"
 	body, err := json.Marshal(map[string]any{
 		"url":     "https://fixtures.invalid/cookies-warning?token=" + urlPlant,
@@ -92,7 +101,8 @@ func TestPlantedSecretsNeverReachTheLog(t *testing.T) {
 	require.NotEmpty(t, in.logs.Find("yt-dlp argv"), "debug lines were captured")
 	require.NotEmpty(t, in.logs.Find("yt-dlp output"))
 	require.NotEmpty(t, in.logs.FindWith("yt-dlp output", logattr.JobID, e.ID), "the echo-url scenario printed its lines")
-	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, jwtHead, jwtBody, plusPlant, spacePlant, fragPlant, filepath.Join(f.data, "cookies")} {
+	require.Len(t, in.logs.FindWith("request refused", logattr.Reason, "user"), 3, "the planted header values were refused")
+	for _, secret := range []string{cookieSecret, proxySecret, urlPlant, jwtHead, jwtBody, plusPlant, spacePlant, fragPlant, headerPlant, filepath.Join(f.data, "cookies")} {
 		assert.NotContains(t, logs, secret)
 	}
 	argv := in.logs.FindWith("yt-dlp argv", logattr.JobID, j.ID)

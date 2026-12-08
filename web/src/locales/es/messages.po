@@ -663,6 +663,12 @@ msgstr "El archivo guardado se movió o se eliminó."
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
+msgid "msg.sign_in_required"
+msgstr "Inicia sesión a través de tu proxy para usar yt-dlparr."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
 msgid "msg.stalled"
 msgstr "La descarga dejó de avanzar."
 

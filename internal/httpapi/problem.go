@@ -29,6 +29,7 @@ var (
 	errContentType      = ytdlp.UserError{Code: ytdlp.CodeRequestNotJSON}
 	errCrossOrigin      = ytdlp.UserError{Code: ytdlp.CodeCrossOrigin}
 	errHostNotAllowed   = ytdlp.UserError{Code: ytdlp.CodeHostNotAllowed}
+	errSignInRequired   = ytdlp.UserError{Code: ytdlp.CodeSignInRequired}
 	errNotReady         = ytdlp.UserError{Code: ytdlp.CodeNotReady}
 	errTooManyStreams   = ytdlp.UserError{Code: ytdlp.CodeTooManyStreams}
 	errTooManyDownloads = ytdlp.UserError{Code: ytdlp.CodeTooManyDownloads}

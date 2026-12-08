@@ -27,7 +27,8 @@ func TestGetInfo(t *testing.T) {
 		"tools": {"ytDlp": "2026.12.06", "ffmpeg": "9.1", "deno": "2.9.8"},
 		"saveFolders": {"video": null, "audio": "/media/audio"},
 		"limits": {"maxFilesize": "500M", "maxQueued": 50},
-		"eventsRetryMs": 3000
+		"eventsRetryMs": 3000,
+		"user": null
 	}`, w.Body.String())
 }
 

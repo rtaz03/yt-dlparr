@@ -44,6 +44,7 @@ func TestDefaultTimings(t *testing.T) {
 		FolderCheck:         30 * time.Second,
 		Healthcheck:         3 * time.Second,
 		VersionCheck:        30 * time.Second,
+		ProxyResolve:        30 * time.Second,
 	}, DefaultTimings())
 }
 

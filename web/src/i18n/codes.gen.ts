@@ -37,6 +37,7 @@ export const messageTemplates = {
   request_not_json: { template: "Send the request as application/json.", params: [] },
   cross_origin: { template: "Requests from other sites aren't allowed.", params: [] },
   host_not_allowed: { template: "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS.", params: [] },
+  sign_in_required: { template: "Sign in through your proxy to use yt-dlparr.", params: [] },
   not_ready: { template: "The server isn't ready. Try again in a few seconds.", params: [] },
   too_many_streams: { template: "Too many event streams are open. Close another tab and try again.", params: [] },
   too_many_downloads: { template: "Too many downloads are in progress. Try again when one has finished.", params: [] },

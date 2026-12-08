@@ -40,6 +40,11 @@ func realTicker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
+	v, err := viewerFrom(r.Context())
+	if err != nil {
+		s.hooks.responseError(w, r, err)
+		return
+	}
 	select {
 	case s.streams <- struct{}{}:
 		defer func() { <-s.streams }()
@@ -57,7 +62,7 @@ func (s *server) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	if err := rc.SetReadDeadline(time.Time{}); err != nil {
 		s.log.WarnContext(ctx, "event stream read deadline not cleared", slog.Any(logattr.Err, err))
 	}
-	events, unsubscribe := s.jobs.Subscribe(jobs.Anyone)
+	events, unsubscribe := s.jobs.Subscribe(v)
 	defer unsubscribe()
 	ticks, stop := s.ticker(s.ping)
 	defer stop()

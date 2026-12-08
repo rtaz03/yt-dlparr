@@ -65,7 +65,12 @@ func ticks() func() time.Time {
 type serverOptions struct {
 	readTimeout time.Duration
 	now         func() time.Time
+	userHeader  string
 }
+
+const userHeader = "Remote-User"
+
+func withUsers(o *serverOptions) { o.userHeader = userHeader }
 
 func farFuture() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) }
 
@@ -115,18 +120,24 @@ func startServer(t *testing.T, opts ...func(*serverOptions)) env {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Shutdown(context.WithoutCancel(t.Context())) })
 
+	var proxies *httpapi.TrustedProxies
+	if o.userHeader != "" {
+		proxies = httpapi.NewTrustedProxies([]string{"127.0.0.1"}, nil, logger)
+	}
 	srv := httptest.NewUnstartedServer(httpapi.New(httpapi.Deps{
-		Jobs:         m,
-		AllowedHosts: []string{"127.0.0.1"},
-		Info:         httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
-		StagingDir:   staging,
-		FileRoots:    []string{e.videoDir, e.audioDir},
-		DataDir:      e.dataDir,
-		Ready:        httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
-		Logger:       logger,
-		Now:          o.now,
-		Ping:         15 * time.Second,
-		RetryAfter:   5 * time.Second,
+		UserHeader:     o.userHeader,
+		TrustedProxies: proxies,
+		Jobs:           m,
+		AllowedHosts:   []string{"127.0.0.1"},
+		Info:           httpapi.Info{Version: "test", VideoDir: e.videoDir, AudioDir: e.audioDir},
+		StagingDir:     staging,
+		FileRoots:      []string{e.videoDir, e.audioDir},
+		DataDir:        e.dataDir,
+		Ready:          httpapi.ReadyChecks{{Name: "startup", Check: func(context.Context) error { return nil }}},
+		Logger:         logger,
+		Now:            o.now,
+		Ping:           15 * time.Second,
+		RetryAfter:     5 * time.Second,
 	}))
 	srv.Config.ReadTimeout = o.readTimeout
 	srv.Start()

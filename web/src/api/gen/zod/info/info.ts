@@ -32,6 +32,9 @@ export const getInfoResponseLimitsMaxQueuedMin = 1;
 
 export const getInfoResponseEventsRetryMsMin = 1;
 
+export const getInfoResponseUserMin = 1;
+export const getInfoResponseUserMax = 256;
+
 
 
 export const GetInfoResponse = zod.object({
@@ -51,6 +54,7 @@ export const GetInfoResponse = zod.object({
   "maxFilesize": zod.string().regex(getInfoResponseLimitsMaxFilesizeRegExp).nullable().describe('yt-dlp\'s `--max-filesize`, or null for no limit.'),
   "maxQueued": zod.int().min(getInfoResponseLimitsMaxQueuedMin)
 }),
-  "eventsRetryMs": zod.int().min(getInfoResponseEventsRetryMsMin).describe('How long a client waits before reopening an event stream the browser gave up on.')
+  "eventsRetryMs": zod.int().min(getInfoResponseEventsRetryMsMin).describe('How long a client waits before reopening an event stream the browser gave up on.'),
+  "user": zod.string().min(getInfoResponseUserMin).max(getInfoResponseUserMax).nullable().describe('The user the sign-in proxy named for this request, or null when per-user jobs are off.')
 })
 

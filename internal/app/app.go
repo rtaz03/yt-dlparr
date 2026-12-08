@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -45,6 +46,8 @@ type Env struct {
 	Listen      func(ctx context.Context, address string) (net.Listener, error)
 	DeviceID    func(path string) (uint64, error)
 	HTTP        httpDoer
+	LookupNetIP func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	NewTicker   func(d time.Duration) (<-chan time.Time, func())
 	Version     string
 	Commit      string
 }
@@ -60,6 +63,12 @@ func Run(ctx context.Context, e Env) int {
 	}
 	if e.DeviceID == nil {
 		e.DeviceID = files.DeviceID
+	}
+	if e.LookupNetIP == nil {
+		e.LookupNetIP = net.DefaultResolver.LookupNetIP
+	}
+	if e.NewTicker == nil {
+		e.NewTicker = newTicker
 	}
 	root := slog.New(logattr.ContextHandler{Handler: e.Log.Handler()})
 	e.Log = withComponent(root, componentApp)
@@ -233,6 +242,8 @@ func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, too
 		log:   e.Log,
 	}
 	httpLog := withComponent(root, componentHTTP)
+	proxies := trustedProxies(ctx, e, cfg, httpLog)
+	defer refreshProxies(ctx, proxies, e.NewTicker, t.ProxyResolve)()
 	handler := httpapi.New(httpapi.Deps{
 		Jobs: manager,
 		Info: httpapi.Info{
@@ -256,6 +267,8 @@ func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, too
 		RetryAfter:   t.RetryAfter,
 
 		FileWriteWindow: t.WriteTimeout,
+		UserHeader:      cfg.UserHeader,
+		TrustedProxies:  proxies,
 	})
 
 	srv := newHTTPServer(ctx, handler, httpLog, t)
@@ -294,6 +307,47 @@ func serve(ctx context.Context, e Env, root *slog.Logger, cfg config.Config, too
 		code = 1
 	}
 	return code, context.WithoutCancel(shutdownCtx)
+}
+
+func trustedProxies(ctx context.Context, e Env, cfg config.Config, log *slog.Logger) *httpapi.TrustedProxies {
+	if len(cfg.TrustedProxies) == 0 {
+		return nil
+	}
+	proxies := httpapi.NewTrustedProxies(cfg.TrustedProxies, e.LookupNetIP, log)
+	proxies.Refresh(ctx)
+	return proxies
+}
+
+func refreshProxies(ctx context.Context, proxies *httpapi.TrustedProxies, ticker func(time.Duration) (<-chan time.Time, func()), every time.Duration) func() {
+	if proxies == nil {
+		return func() {}
+	}
+	ticks, stopTicker := ticker(every)
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticks:
+				proxies.Refresh(ctx)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-finished
+		stopTicker()
+	}
+}
+
+func newTicker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
 }
 
 func listenTCP(ctx context.Context, address string) (net.Listener, error) {

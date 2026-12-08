@@ -37,7 +37,11 @@ type strictServer struct {
 
 var _ api.StrictServerInterface = (*strictServer)(nil)
 
-func (s *strictServer) GetInfo(context.Context, api.GetInfoRequestObject) (api.GetInfoResponseObject, error) {
+func (s *strictServer) GetInfo(ctx context.Context, _ api.GetInfoRequestObject) (api.GetInfoResponseObject, error) {
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
 	i := s.d.Info
 	return api.GetInfo200JSONResponse{
 		Version:   orUnknown(i.Version),
@@ -51,11 +55,16 @@ func (s *strictServer) GetInfo(context.Context, api.GetInfoRequestObject) (api.G
 		SaveFolders:   api.SaveFolders{Video: orNull(i.VideoDir), Audio: orNull(i.AudioDir)},
 		Limits:        api.Limits{MaxFilesize: orNull(i.MaxFilesize), MaxQueued: i.MaxQueued},
 		EventsRetryMs: int(i.EventsRetry.Milliseconds()),
+		User:          orNull(v.User),
 	}, nil
 }
 
 func (s *strictServer) ListJobs(ctx context.Context, _ api.ListJobsRequestObject) (api.ListJobsResponseObject, error) {
-	out, err := toJobs(s.d.Jobs.List(ctx, jobs.Anyone))
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := toJobs(s.d.Jobs.List(ctx, v))
 	if err != nil {
 		return nil, err
 	}
@@ -63,12 +72,16 @@ func (s *strictServer) ListJobs(ctx context.Context, _ api.ListJobsRequestObject
 }
 
 func (s *strictServer) CreateJob(ctx context.Context, req api.CreateJobRequestObject) (api.CreateJobResponseObject, error) {
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
 	o := toOptions(req.Body.Options)
 	cookieText := deref(req.Body.Cookies)
 	if err := validateCookies(cookieText); err != nil {
 		return invalid(ctx, s.cookieFields(req.Body.Url, o, err)), nil
 	}
-	j, err := s.d.Jobs.Create(ctx, jobs.Anyone, req.Body.Url, o, cookieText)
+	j, err := s.d.Jobs.Create(ctx, v, req.Body.Url, o, cookieText)
 	switch {
 	case err == nil:
 	case errors.Is(err, jobs.ErrShuttingDown):
@@ -119,7 +132,11 @@ func invalid(ctx context.Context, fields ytdlp.FieldErrors) api.CreateJob400Appl
 }
 
 func (s *strictServer) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {
-	j, err := s.d.Jobs.Get(ctx, jobs.Anyone, req.JobId.String())
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	j, err := s.d.Jobs.Get(ctx, v, req.JobId.String())
 	if errors.Is(err, jobs.ErrNotFound) {
 		return api.GetJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
 	}
@@ -138,7 +155,11 @@ func (s *strictServer) GetJobFile(context.Context, api.GetJobFileRequestObject) 
 }
 
 func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestObject) (api.CancelJobResponseObject, error) {
-	j, err := s.d.Jobs.Cancel(ctx, jobs.Anyone, req.JobId.String())
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	j, err := s.d.Jobs.Cancel(ctx, v, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		return api.CancelJob404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, errNoJob)), nil
@@ -155,7 +176,11 @@ func (s *strictServer) CancelJob(ctx context.Context, req api.CancelJobRequestOb
 }
 
 func (s *strictServer) DeleteJob(ctx context.Context, req api.DeleteJobRequestObject) (api.DeleteJobResponseObject, error) {
-	err := s.d.Jobs.Delete(ctx, jobs.Anyone, req.JobId.String())
+	v, err := viewerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = s.d.Jobs.Delete(ctx, v, req.JobId.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		return api.DeleteJob204Response{}, nil

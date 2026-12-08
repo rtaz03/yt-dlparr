@@ -663,6 +663,12 @@ msgstr "O arquivo salvo foi movido ou apagado."
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
+msgid "msg.sign_in_required"
+msgstr "Entre pelo seu proxy para usar o yt-dlparr."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
 msgid "msg.stalled"
 msgstr "O download parou de avançar."
 

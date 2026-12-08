@@ -57,11 +57,15 @@ type Deps struct {
 	NewID        func() string
 
 	FileWriteWindow time.Duration
+
+	UserHeader     string
+	TrustedProxies *TrustedProxies
 }
 
 var (
-	errNoClock = errors.New("httpapi: Deps.Now is required")
-	errNoPing  = errors.New("httpapi: Deps.Ping must be positive")
+	errNoClock  = errors.New("httpapi: Deps.Now is required")
+	errNoPing   = errors.New("httpapi: Deps.Ping must be positive")
+	errNoViewer = errors.New("httpapi: the request has no viewer")
 )
 
 type server struct {
@@ -96,7 +100,8 @@ func New(d Deps) http.Handler {
 	}
 	hooks := errorHooks{log: d.Logger}
 	mux := newMux(d, hooks)
-	inner := secure(crossOrigin(policyMiddleware(mux, d.AllowedHosts, d.Ready, d.RetryAfter, d.Logger), d.Logger))
+	id := identity{header: d.UserHeader, proxies: d.TrustedProxies}
+	inner := secure(crossOrigin(policyMiddleware(mux, d.AllowedHosts, id, d.Ready, d.RetryAfter, d.Logger), d.Logger))
 	return observe(inner, mux, d.NewID, d.Now, d.Logger)
 }
 

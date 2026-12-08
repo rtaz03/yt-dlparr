@@ -38,6 +38,7 @@ const (
 	DefaultFolderCheck         = 30 * time.Second
 	DefaultHealthcheck         = 3 * time.Second
 	DefaultVersionCheck        = 30 * time.Second
+	DefaultProxyResolve        = 30 * time.Second
 
 	minSocketTimeout = time.Second
 	maxSocketTimeout = 10 * time.Minute
@@ -72,6 +73,7 @@ type Timings struct {
 	FolderCheck         time.Duration
 	Healthcheck         time.Duration
 	VersionCheck        time.Duration
+	ProxyResolve        time.Duration
 }
 
 func DefaultTimings() Timings {
@@ -102,6 +104,7 @@ func DefaultTimings() Timings {
 		FolderCheck:         DefaultFolderCheck,
 		Healthcheck:         DefaultHealthcheck,
 		VersionCheck:        DefaultVersionCheck,
+		ProxyResolve:        DefaultProxyResolve,
 	}
 }
 

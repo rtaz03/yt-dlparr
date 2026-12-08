@@ -32,6 +32,7 @@ const (
 	CodeRequestNotJSON       Code = "request_not_json"
 	CodeCrossOrigin          Code = "cross_origin"
 	CodeHostNotAllowed       Code = "host_not_allowed"
+	CodeSignInRequired       Code = "sign_in_required"
 	CodeNotReady             Code = "not_ready"
 	CodeTooManyStreams       Code = "too_many_streams"
 	CodeTooManyDownloads     Code = "too_many_downloads"
@@ -102,6 +103,7 @@ var templates = map[Code]string{
 	CodeRequestNotJSON:       "Send the request as application/json.",
 	CodeCrossOrigin:          "Requests from other sites aren't allowed.",
 	CodeHostNotAllowed:       "This host name isn't allowed. Check YTDLPARR_ALLOWED_HOSTS.",
+	CodeSignInRequired:       "Sign in through your proxy to use yt-dlparr.",
 	CodeNotReady:             "The server isn't ready. Try again in a few seconds.",
 	CodeTooManyStreams:       "Too many event streams are open. Close another tab and try again.",
 	CodeTooManyDownloads:     "Too many downloads are in progress. Try again when one has finished.",

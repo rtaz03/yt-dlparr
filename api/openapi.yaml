@@ -28,7 +28,7 @@ paths:
     get:
       operationId: listJobs
       tags: [jobs]
-      summary: Every job the server still holds, newest first.
+      summary: Every job the server still holds that the caller may see, newest first.
       responses:
         "200":
           description: OK, without pagination
@@ -287,6 +287,7 @@ components:
           request_not_json,
           cross_origin,
           host_not_allowed,
+          sign_in_required,
           not_ready,
           too_many_streams,
           too_many_downloads,
@@ -372,7 +373,16 @@ components:
     Info:
       type: object
       required:
-        [version, commit, goVersion, tools, saveFolders, limits, eventsRetryMs]
+        [
+          version,
+          commit,
+          goVersion,
+          tools,
+          saveFolders,
+          limits,
+          eventsRetryMs,
+          user,
+        ]
       properties:
         version: { type: string, minLength: 1 }
         commit: { type: string, minLength: 1 }
@@ -384,6 +394,11 @@ components:
           type: integer
           minimum: 1
           description: How long a client waits before reopening an event stream the browser gave up on.
+        user:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 256
+          description: The user the sign-in proxy named for this request, or null when per-user jobs are off.
     Tools:
       type: object
       description: Versions reported at startup.

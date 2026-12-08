@@ -51,14 +51,15 @@ func newFolders(t *testing.T) folders {
 }
 
 type instance struct {
-	url  string
-	logs *testutil.LogCapture
-	stop context.CancelFunc
-	done chan struct{}
-	code int
+	url    string
+	logs   *testutil.LogCapture
+	stop   context.CancelFunc
+	done   chan struct{}
+	code   int
+	header map[string]string
 }
 
-func start(t *testing.T, f folders, settings map[string]string) *instance {
+func start(t *testing.T, f folders, settings map[string]string, opts ...func(*app.Env)) *instance {
 	t.Helper()
 	envs := map[string]string{
 		"YTDLPARR_DATA_DIR":       f.data,
@@ -74,20 +75,24 @@ func start(t *testing.T, f folders, settings map[string]string) *instance {
 	in := &instance{url: "http://" + ln.Addr().String(), logs: &testutil.LogCapture{}, stop: stop, done: make(chan struct{})}
 	var level slog.LevelVar
 	in.logs.Level = &level
+	env := app.Env{
+		Getenv:   func(k string) string { return envs[k] },
+		Stdout:   io.Discard,
+		Log:      slog.New(in.logs),
+		LogLevel: &level,
+		LookPath: func(name string) (string, error) { return filepath.Join(fakeDir, name), nil },
+		ToolVersion: func(context.Context, string, ...string) (string, error) {
+			return "1.0", nil
+		},
+		Listen:  func(context.Context, string) (net.Listener, error) { return ln, nil },
+		Version: "test",
+	}
+	for _, o := range opts {
+		o(&env)
+	}
 	go func() {
 		defer close(in.done)
-		in.code = app.Run(ctx, app.Env{
-			Getenv:   func(k string) string { return envs[k] },
-			Stdout:   io.Discard,
-			Log:      slog.New(in.logs),
-			LogLevel: &level,
-			LookPath: func(name string) (string, error) { return filepath.Join(fakeDir, name), nil },
-			ToolVersion: func(context.Context, string, ...string) (string, error) {
-				return "1.0", nil
-			},
-			Listen:  func(context.Context, string) (net.Listener, error) { return ln, nil },
-			Version: "test",
-		})
+		in.code = app.Run(ctx, env)
 	}()
 	t.Cleanup(func() {
 		stop()
@@ -130,6 +135,9 @@ func (in *instance) do(t *testing.T, method, path, body string) (reply, error) {
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	for k, v := range in.header {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return reply{}, err
@@ -149,6 +157,7 @@ type job struct {
 	State    string `json:"state"`
 	Error    string `json:"error"`
 	Attempts int    `json:"attempts"`
+	Owner    string `json:"owner"`
 	Files    []struct {
 		ID string `json:"id"`
 	} `json:"files"`

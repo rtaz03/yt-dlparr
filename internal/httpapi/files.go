@@ -22,6 +22,11 @@ const maxFileDownloads = 64
 var errNotServable = errors.New("httpapi: file is outside every file root or not a regular file")
 
 func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.JobId, fileID api.FileId) {
+	v, err := viewerFrom(r.Context())
+	if err != nil {
+		s.hooks.responseError(w, r, err)
+		return
+	}
 	select {
 	case s.downloads <- struct{}{}:
 		defer func() { <-s.downloads }()
@@ -29,7 +34,7 @@ func (s *server) GetJobFile(w http.ResponseWriter, r *http.Request, jobID api.Jo
 		writeUnavailable(w, r, s.retryAfter, errTooManyDownloads)
 		return
 	}
-	p, err := s.jobs.FilePath(r.Context(), jobs.Anyone, jobID.String(), fileID.String())
+	p, err := s.jobs.FilePath(r.Context(), v, jobID.String(), fileID.String())
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
 		writeProblem(w, r, http.StatusNotFound, errNoFile)

@@ -1,16 +1,20 @@
 package httpapi
 
 import (
+	"context"
 	"log/slog"
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rtaz03/yt-dlparr/internal/httpapi/api"
+	"github.com/rtaz03/yt-dlparr/internal/jobs"
 	"github.com/rtaz03/yt-dlparr/internal/logattr"
 )
 
@@ -19,6 +23,19 @@ const noncePlaceholder = "CSP_NONCE"
 const (
 	refusedHost        = "host"
 	refusedCrossOrigin = "cross-origin"
+	refusedUser        = "user"
+)
+
+const (
+	userUntrustedPeer = "untrusted_peer"
+	userMissing       = "missing"
+	userMultiple      = "multiple"
+	userInvalid       = "invalid"
+)
+
+const (
+	maxUserBytes = 256
+	staticRoute  = "/"
 )
 
 func cspWithStyles(styleSrc string) string {
@@ -85,7 +102,89 @@ func policyFor(pattern string) api.Policy {
 	return api.DefaultPolicy
 }
 
-func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChecks, retryAfter time.Duration, log *slog.Logger) http.Handler {
+type identity struct {
+	header  string
+	proxies *TrustedProxies
+}
+
+func (id identity) on() bool { return id.header != "" }
+
+func exempt(p api.Policy, pattern string) bool {
+	return p.Probe || pattern == staticRoute
+}
+
+func (id identity) user(r *http.Request) (user, refusal string) {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !id.proxies.Contains(peer.Addr().Unmap()) {
+		return "", userUntrustedPeer
+	}
+	var values []string
+	for name, vs := range r.Header {
+		if strings.EqualFold(name, id.header) {
+			values = append(values, vs...)
+		}
+	}
+	switch {
+	case len(values) == 0 || len(values) == 1 && values[0] == "":
+		return "", userMissing
+	case len(values) > 1 || strings.Contains(values[0], ","):
+		return "", userMultiple
+	case !validUser(values[0]):
+		return "", userInvalid
+	}
+	return values[0], ""
+}
+
+func validUser(v string) bool {
+	if len(v) > maxUserBytes || !utf8.ValidString(v) || strings.HasPrefix(v, " ") || strings.HasSuffix(v, " ") {
+		return false
+	}
+	for _, c := range v {
+		if !unicode.IsPrint(c) {
+			return false
+		}
+	}
+	return true
+}
+
+func peerIP(remoteAddr string) string {
+	if ap, err := netip.ParseAddrPort(remoteAddr); err == nil {
+		return ap.Addr().Unmap().String()
+	}
+	return capHost(remoteAddr)
+}
+
+func (id identity) admit(w http.ResponseWriter, r *http.Request, p api.Policy, pattern string, log *slog.Logger) (v jobs.Viewer, known, ok bool) {
+	if !id.on() {
+		return jobs.Anyone, true, true
+	}
+	if exempt(p, pattern) {
+		return jobs.Viewer{}, false, true
+	}
+	user, refusal := id.user(r)
+	if refusal != "" {
+		log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedUser),
+			slog.String(logattr.Peer, peerIP(r.RemoteAddr)), slog.String(logattr.Detail, refusal))
+		writeProblem(w, r, http.StatusForbidden, errSignInRequired)
+		return jobs.Viewer{}, false, false
+	}
+	if holder := userHolderFrom(r.Context()); holder != nil {
+		holder.user = user
+	}
+	return jobs.Viewer{User: user}, true, true
+}
+
+type viewerKey struct{}
+
+func viewerFrom(ctx context.Context) (jobs.Viewer, error) {
+	v, ok := ctx.Value(viewerKey{}).(jobs.Viewer)
+	if !ok {
+		return jobs.Viewer{}, errNoViewer
+	}
+	return v, nil
+}
+
+func policyMiddleware(mux *http.ServeMux, allowedHosts []string, id identity, ready ReadyChecks, retryAfter time.Duration, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		p := policyFor(pattern)
@@ -94,6 +193,13 @@ func policyMiddleware(mux *http.ServeMux, allowedHosts []string, ready ReadyChec
 			log.WarnContext(r.Context(), "request refused", slog.String(logattr.Reason, refusedHost), slog.String(logattr.Host, capHost(r.Host)))
 			writeProblem(w, r, http.StatusForbidden, errHostNotAllowed)
 			return
+		}
+		v, known, ok := id.admit(w, r, p, pattern, log)
+		if !ok {
+			return
+		}
+		if known {
+			r = r.WithContext(context.WithValue(r.Context(), viewerKey{}, v))
 		}
 		if len(p.ContentTypes) > 0 && !contentTypeAllowed(r.Header.Get("Content-Type"), p.ContentTypes) {
 			writeProblem(w, r, http.StatusUnsupportedMediaType, errContentType)

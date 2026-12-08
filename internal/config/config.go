@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"net/netip"
+	"net/textproto"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -38,6 +40,16 @@ var (
 	errNotLogFormat     = errors.New("is not text or json")
 	errNotUmask         = errors.New("is not three octal digits starting with 0, such as 022, or four with a leading 0")
 	errBelowActive      = errors.New("is below YTDLPARR_MAX_QUEUED + YTDLPARR_MAX_CONCURRENT")
+	errSetButEmpty      = errors.New("is set but names nothing; unset it instead")
+	errProxyRange       = errors.New("is an address range; name the proxy or give its single address")
+	errProxyMapped      = errors.New("is an IPv4-mapped IPv6 address; give the IPv4 address")
+	errProxyNotUnicast  = errors.New("is not a single unicast address")
+	errProxyZone        = errors.New("has a zone; give the address without one")
+	errNotProxyName     = errors.New("is not a host name or a single IP address")
+	errHeaderUnderscore = errors.New("has an underscore, which proxies such as nginx drop")
+	errHeaderReserved   = errors.New("is a header HTTP itself uses")
+	errNotHeaderName    = errors.New("is not an HTTP header name")
+	errHeaderNoProxies  = errors.New("needs YTDLPARR_TRUSTED_PROXIES")
 )
 
 type UserError string
@@ -51,7 +63,10 @@ const (
 	stallTimeoutEnv = "YTDLPARR_STALL_TIMEOUT"
 	stagingDirEnv   = "YTDLPARR_STAGING_DIR"
 	stagingFolder   = "staging"
+	defaultUserHdr  = "Remote-User"
 )
+
+var reservedHeaders = []string{"Host", "Cookie", "Authorization", "Connection", "Content-Length", "Content-Type", "Transfer-Encoding"}
 
 var logFormats = []string{"text", "json"}
 
@@ -83,6 +98,8 @@ type Config struct {
 	LogLevel          slog.Level
 	LogFormat         string
 	Umask             fs.FileMode
+	TrustedProxies    []string
+	UserHeader        string
 }
 
 const envPrefix = "YTDLPARR_"
@@ -93,12 +110,13 @@ const (
 )
 
 type setting struct {
-	env   string
-	def   string
-	usage string
-	bool  bool
-	apply func(c *Config, v string) error
-	show  func(c Config) any
+	env     string
+	def     string
+	usage   string
+	bool    bool
+	noEmpty bool
+	apply   func(c *Config, v string) error
+	show    func(c Config) any
 }
 
 var settings = []setting{
@@ -204,6 +222,22 @@ var settings = []setting{
 		usage: "time without any yt-dlp output after which a job is killed (1m to the job timeout; unset with a job timeout of 10m or less turns it off)",
 		apply: func(c *Config, v string) (err error) {
 			c.Timings.StallTimeout, err = parseDurationIn(v, minStallTimeout, 0)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_TRUSTED_PROXIES", show: func(c Config) any { return strings.Join(c.TrustedProxies, ",") }, noEmpty: true,
+		usage: "comma-separated host names or single IP addresses of the sign-in proxies whose user header is trusted; empty turns per-user jobs off",
+		apply: func(c *Config, v string) (err error) {
+			c.TrustedProxies, err = parseTrustedProxies(v)
+			return err
+		},
+	},
+	{
+		env: "YTDLPARR_USER_HEADER", show: func(c Config) any { return c.UserHeader }, noEmpty: true,
+		usage: "header the trusted proxies send the signed-in user's name in; empty means Remote-User when YTDLPARR_TRUSTED_PROXIES is set",
+		apply: func(c *Config, v string) (err error) {
+			c.UserHeader, err = parseUserHeader(v)
 			return err
 		},
 	},
@@ -422,6 +456,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		if s.env == stallTimeoutEnv {
 			stallSet = set
 		}
+		if set && s.noEmpty && strings.TrimSpace(v) == "" {
+			errs = append(errs, fmt.Errorf("%s: %w", s.env, errSetButEmpty))
+			continue
+		}
 		if err := s.apply(&c, v); err != nil {
 			if _, ok := errors.AsType[UserError](err); !ok {
 				err = fmt.Errorf("%s: %w", s.env, err)
@@ -436,6 +474,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		c.StagingDir = filepath.Join(c.DataDir, stagingFolder)
 	}
 	if err := applyMaxJobs(&c); err != nil {
+		return Config{}, err
+	}
+	if err := applyUserHeader(&c); err != nil {
 		return Config{}, err
 	}
 	if !stallSet && c.Timings.JobTimeout <= c.Timings.StallTimeout {
@@ -552,4 +593,91 @@ func validPort(p string) error {
 		return fmt.Errorf("port %w", err)
 	}
 	return nil
+}
+
+func applyUserHeader(c *Config) error {
+	if len(c.TrustedProxies) == 0 {
+		if c.UserHeader != "" {
+			return fmt.Errorf("YTDLPARR_USER_HEADER: %w", errHeaderNoProxies)
+		}
+		return nil
+	}
+	if c.UserHeader == "" {
+		c.UserHeader = defaultUserHdr
+	}
+	return nil
+}
+
+func parseTrustedProxies(v string) ([]string, error) {
+	if v == "" {
+		return nil, nil
+	}
+	var out []string
+	for raw := range strings.SplitSeq(v, ",") {
+		entry := strings.TrimSpace(raw)
+		if entry == "" {
+			continue
+		}
+		p, err := parseTrustedProxy(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%q %w", entry, err)
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, errSetButEmpty
+	}
+	return out, nil
+}
+
+func parseTrustedProxy(entry string) (string, error) {
+	if strings.Contains(entry, "/") {
+		if _, err := netip.ParsePrefix(entry); err == nil {
+			return "", errProxyRange
+		}
+		return "", errNotProxyName
+	}
+	if strings.Contains(entry, "%") {
+		return "", errProxyZone
+	}
+	if a, err := netip.ParseAddr(entry); err == nil {
+		switch {
+		case a.Is4In6():
+			return "", errProxyMapped
+		case a.IsUnspecified(), a.IsMulticast():
+			return "", errProxyNotUnicast
+		}
+		return a.String(), nil
+	}
+	name := strings.ToLower(entry)
+	for _, r := range name {
+		ok := r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.' || r == '_'
+		if !ok {
+			return "", errNotProxyName
+		}
+	}
+	return name, nil
+}
+
+func parseUserHeader(v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	if strings.Contains(v, "_") {
+		return "", fmt.Errorf("%q %w", v, errHeaderUnderscore)
+	}
+	for _, r := range v {
+		if !isTokenChar(r) {
+			return "", fmt.Errorf("%q %w", v, errNotHeaderName)
+		}
+	}
+	name := textproto.CanonicalMIMEHeaderKey(v)
+	if slices.Contains(reservedHeaders, name) {
+		return "", fmt.Errorf("%q %w", v, errHeaderReserved)
+	}
+	return name, nil
+}
+
+func isTokenChar(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("!#$%&'*+-.^`|~", r)
 }

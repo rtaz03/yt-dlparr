@@ -59,6 +59,13 @@ export interface Info {
      * @minimum 1
      */
   eventsRetryMs: number;
+  /**
+     * The user the sign-in proxy named for this request, or null when per-user jobs are off.
+     * @minLength 1
+     * @maxLength 256
+     * @nullable
+     */
+  user: string | null;
 }
 
 /**
@@ -324,6 +331,7 @@ export const MessageCode = {
   request_not_json: 'request_not_json',
   cross_origin: 'cross_origin',
   host_not_allowed: 'host_not_allowed',
+  sign_in_required: 'sign_in_required',
   not_ready: 'not_ready',
   too_many_streams: 'too_many_streams',
   too_many_downloads: 'too_many_downloads',

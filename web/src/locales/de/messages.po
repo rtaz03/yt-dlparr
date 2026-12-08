@@ -663,6 +663,12 @@ msgstr "Die gespeicherte Datei wurde verschoben oder gelöscht."
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
+msgid "msg.sign_in_required"
+msgstr "Melden Sie sich über Ihren Proxy an, um yt-dlparr zu verwenden."
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
 msgid "msg.stalled"
 msgstr "Der Download macht keine Fortschritte mehr."
 

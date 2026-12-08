@@ -663,6 +663,12 @@ msgstr "保存したファイルが移動または削除されました。"
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
+msgid "msg.sign_in_required"
+msgstr "yt-dlparr を使うには、プロキシ経由でログインしてください。"
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
 msgid "msg.stalled"
 msgstr "ダウンロードが進まなくなりました。"
 

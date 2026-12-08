@@ -33,8 +33,16 @@ type eventStream struct {
 
 func (e env) events(t *testing.T) *eventStream {
 	t.Helper()
+	return e.eventsWith(t, nil)
+}
+
+func (e env) eventsWith(t *testing.T, header map[string]string) *eventStream {
+	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/events", nil)
 	require.NoError(t, err)
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })

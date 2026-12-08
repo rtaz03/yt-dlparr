@@ -663,6 +663,12 @@ msgstr "已保存的文件被移动或删除。"
 #. A message from the server.
 #. js-lingui-explicit-id
 #: src/i18n/codes.gen.ts
+msgid "msg.sign_in_required"
+msgstr "请通过代理登录以使用 yt-dlparr。"
+
+#. A message from the server.
+#. js-lingui-explicit-id
+#: src/i18n/codes.gen.ts
 msgid "msg.stalled"
 msgstr "下载停止了进展。"
 

@@ -64,7 +64,7 @@ export const getListJobsUrl = () => {
 }
 
 /**
- * @summary Every job the server still holds, newest first.
+ * @summary Every job the server still holds that the caller may see, newest first.
  */
 export const listJobs = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listJobsResponse> => {
 

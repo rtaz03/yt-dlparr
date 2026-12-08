@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -36,6 +37,17 @@ func (r *recorder) Write(b []byte) (int, error) {
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+type userHolder struct {
+	user string
+}
+
+type userHolderKey struct{}
+
+func userHolderFrom(ctx context.Context) *userHolder {
+	h, _ := ctx.Value(userHolderKey{}).(*userHolder)
+	return h
+}
+
 func observe(next http.Handler, mux *http.ServeMux, newID func() string, now func() time.Time, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := now()
@@ -45,6 +57,8 @@ func observe(next http.Handler, mux *http.ServeMux, newID func() string, now fun
 			w.Header().Set(requestIDHeader, id)
 			r = r.WithContext(logattr.WithRequestID(r.Context(), id))
 		}
+		holder := &userHolder{}
+		r = r.WithContext(context.WithValue(r.Context(), userHolderKey{}, holder))
 		rec := &recorder{ResponseWriter: w}
 		defer finishRequest(log, r, route, rec, func() time.Duration { return now().Sub(start) })
 		next.ServeHTTP(rec, r)
@@ -80,13 +94,19 @@ func logAccess(log *slog.Logger, r *http.Request, route string, rec *recorder, t
 	if status >= http.StatusBadRequest || !readOnly(r.Method) {
 		level = slog.LevelInfo
 	}
-	log.LogAttrs(r.Context(), level, "request",
+	attrs := []slog.Attr{
 		slog.String(logattr.Method, r.Method),
 		slog.String(logattr.Route, route),
 		slog.Int(logattr.Status, status),
 		slog.Int64(logattr.Bytes, rec.bytes),
 		slog.Int64(logattr.DurationMS, took.Milliseconds()),
-	)
+	}
+	if holder := userHolderFrom(r.Context()); holder != nil {
+		if holder.user != "" {
+			attrs = append(attrs, slog.String(logattr.User, holder.user))
+		}
+	}
+	log.LogAttrs(r.Context(), level, "request", attrs...)
 }
 
 func readOnly(method string) bool {

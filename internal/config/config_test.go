@@ -133,6 +133,7 @@ func TestLoadFlagNames(t *testing.T) {
 		"audio-template", "restrict-filenames", "max-concurrent", "allowed-hosts",
 		"max-queued", "job-timeout", "staging-ttl", "min-free-space", "max-filesize",
 		"log-level", "staging-dir", "socket-timeout", "retries", "stall-timeout", "proxy", "limit-rate", "max-jobs",
+		"trusted-proxies", "user-header",
 	} {
 		_, err := Load([]string{"--" + name + "=x"}, envMap(nil))
 		if err != nil {

@@ -63,15 +63,27 @@ type fakeJobs struct {
 	events       chan jobs.Event
 	subscribes   int
 	unsubscribes int
+	viewers      []jobs.Viewer
+}
+
+func (f *fakeJobs) seen(v jobs.Viewer) {
+	f.viewers = append(f.viewers, v)
+}
+
+func (f *fakeJobs) viewerCalls() []jobs.Viewer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.viewers)
 }
 
 func newFakeJobs() *fakeJobs {
 	return &fakeJobs{jobs: map[string]jobs.Job{}, paths: map[string]string{}, events: make(chan jobs.Event, 64)}
 }
 
-func (f *fakeJobs) Create(ctx context.Context, _ jobs.Viewer, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
+func (f *fakeJobs) Create(ctx context.Context, v jobs.Viewer, url string, o ytdlp.Options, cookies string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	f.creates = append(f.creates, createCall{url: url, o: o, cookies: cookies, requestID: logattr.RequestIDFrom(ctx)})
 	if f.createErr != nil {
 		return jobs.Job{}, f.createErr
@@ -83,9 +95,10 @@ func (f *fakeJobs) Create(ctx context.Context, _ jobs.Viewer, url string, o ytdl
 	return j, nil
 }
 
-func (f *fakeJobs) List(context.Context, jobs.Viewer) []jobs.Job {
+func (f *fakeJobs) List(_ context.Context, v jobs.Viewer) []jobs.Job {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	out := make([]jobs.Job, 0, len(f.jobs))
 	for _, j := range f.jobs {
 		out = append(out, j)
@@ -93,9 +106,10 @@ func (f *fakeJobs) List(context.Context, jobs.Viewer) []jobs.Job {
 	return out
 }
 
-func (f *fakeJobs) Get(_ context.Context, _ jobs.Viewer, id string) (jobs.Job, error) {
+func (f *fakeJobs) Get(_ context.Context, v jobs.Viewer, id string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	j, ok := f.jobs[id]
 	if !ok {
 		return jobs.Job{}, jobs.ErrNotFound
@@ -103,9 +117,10 @@ func (f *fakeJobs) Get(_ context.Context, _ jobs.Viewer, id string) (jobs.Job, e
 	return j, nil
 }
 
-func (f *fakeJobs) FilePath(_ context.Context, _ jobs.Viewer, jID, fID string) (string, error) {
+func (f *fakeJobs) FilePath(_ context.Context, v jobs.Viewer, jID, fID string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	if f.pathErr != nil {
 		return "", f.pathErr
 	}
@@ -116,9 +131,10 @@ func (f *fakeJobs) FilePath(_ context.Context, _ jobs.Viewer, jID, fID string) (
 	return p, nil
 }
 
-func (f *fakeJobs) Cancel(_ context.Context, _ jobs.Viewer, id string) (jobs.Job, error) {
+func (f *fakeJobs) Cancel(_ context.Context, v jobs.Viewer, id string) (jobs.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	f.cancels = append(f.cancels, id)
 	if f.cancelErr != nil {
 		return jobs.Job{}, f.cancelErr
@@ -131,9 +147,10 @@ func (f *fakeJobs) Cancel(_ context.Context, _ jobs.Viewer, id string) (jobs.Job
 	return j, nil
 }
 
-func (f *fakeJobs) Delete(_ context.Context, _ jobs.Viewer, id string) error {
+func (f *fakeJobs) Delete(_ context.Context, v jobs.Viewer, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	f.deletes = append(f.deletes, id)
 	if f.deleteErr != nil {
 		return f.deleteErr
@@ -145,9 +162,10 @@ func (f *fakeJobs) Delete(_ context.Context, _ jobs.Viewer, id string) error {
 	return nil
 }
 
-func (f *fakeJobs) Subscribe(jobs.Viewer) (<-chan jobs.Event, func()) {
+func (f *fakeJobs) Subscribe(v jobs.Viewer) (<-chan jobs.Event, func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.seen(v)
 	f.subscribes++
 	return f.events, func() {
 		f.mu.Lock()
