@@ -44,14 +44,21 @@ const openStorage = {
 
 export default function App() {
   const [infoRefused, setInfoRefused] = useState(false);
+  const [infoFailed, setInfoFailed] = useState(false);
   const onInfoError = useCallback((error: unknown) => {
+    setInfoFailed(true);
     if (isSignInRequired(error)) setInfoRefused(true);
   }, []);
   const [info] = useLoadOnce(getInfo, onInfoError);
+  const infoPending = info === undefined && !infoFailed;
   return (
     <I18nProvider i18n={i18n}>
       <LocaleDirection>
-        <JobsProvider eventsRetryMs={info?.eventsRetryMs} refused={infoRefused}>
+        <JobsProvider
+          eventsRetryMs={info?.eventsRetryMs}
+          eventsHeld={infoPending}
+          refused={infoRefused}
+        >
           <Shell info={info} />
         </JobsProvider>
       </LocaleDirection>

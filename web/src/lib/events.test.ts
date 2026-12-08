@@ -257,6 +257,83 @@ describe("connectEvents", () => {
     expect(FakeEventSource.instances).toHaveLength(2);
   });
 
+  describe("with a check before reopening", () => {
+    function connectChecked(check: () => Promise<boolean>) {
+      const onGiveUp = vi.fn(check);
+      const close = connectEvents(
+        { onOpen: vi.fn(), onEvent: vi.fn(), onGiveUp },
+        { create: (url) => new FakeEventSource(url), schemas },
+      );
+      return { onGiveUp, close };
+    }
+
+    it("asks once when the browser gives up, not on a passing error", async () => {
+      const { onGiveUp } = connectChecked(async () => true);
+      FakeEventSource.instances[0]?.fail(false);
+      expect(onGiveUp).not.toHaveBeenCalled();
+      FakeEventSource.instances[0]?.fail(true);
+      expect(onGiveUp).toHaveBeenCalledOnce();
+    });
+
+    it("reopens after the delay when the check allows it", async () => {
+      connectChecked(async () => true);
+      FakeEventSource.instances[0]?.fail(true);
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(FakeEventSource.instances).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(FakeEventSource.instances).toHaveLength(2);
+    });
+
+    it("stays closed for good when the check refuses", async () => {
+      connectChecked(async () => false);
+      FakeEventSource.instances[0]?.fail(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(FakeEventSource.instances).toHaveLength(1);
+      expect(FakeEventSource.instances[0]?.closed).toBe(true);
+    });
+
+    it("waits for a slow check before reopening", async () => {
+      let answer: (ok: boolean) => void = () => {};
+      connectChecked(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      FakeEventSource.instances[0]?.fail(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(FakeEventSource.instances).toHaveLength(1);
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(FakeEventSource.instances).toHaveLength(2);
+    });
+
+    it("reopens when the check itself fails", async () => {
+      connectChecked(async () => {
+        throw new Error("offline");
+      });
+      FakeEventSource.instances[0]?.fail(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(FakeEventSource.instances).toHaveLength(2);
+    });
+
+    it("does not reopen when closed while the check runs", async () => {
+      let answer: (ok: boolean) => void = () => {};
+      const { close } = connectChecked(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      FakeEventSource.instances[0]?.fail(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      close();
+      answer(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+  });
+
   it("closes the stream and stops reconnecting", () => {
     const { close } = connect();
     const es = FakeEventSource.instances[0];

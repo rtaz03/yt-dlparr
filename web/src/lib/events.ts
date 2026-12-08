@@ -17,6 +17,7 @@ export type EventSourceLike = {
 export type EventHandlers = {
   onOpen: () => void;
   onEvent: (event: JobEvent) => void;
+  onGiveUp?: () => Promise<boolean>;
 };
 
 export type EventSchemas = {
@@ -140,7 +141,16 @@ export function connectEvents(
     es.onerror = () => {
       if (es.readyState !== closed || stopped) return;
       es.close();
-      timer = setTimeout(open, retryMs());
+      if (!handlers.onGiveUp) {
+        timer = setTimeout(open, retryMs());
+        return;
+      }
+      const reopen = handlers.onGiveUp().catch(() => true);
+      timer = setTimeout(() => {
+        void reopen.then((ok) => {
+          if (ok && !stopped) open();
+        });
+      }, retryMs());
     };
     for (const type of ["job", "progress", "job-removed"]) {
       es.addEventListener(type, (e) => {

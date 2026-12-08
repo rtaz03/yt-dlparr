@@ -1,5 +1,6 @@
 import { faker } from "@faker-js/faker";
 import { HttpResponse, http } from "msw";
+import { toast } from "sonner";
 import {
   afterEach,
   beforeAll,
@@ -9,7 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { act, fireEvent, render, screen } from "@/test-render.tsx";
+import { act, fireEvent, render, screen, within } from "@/test-render.tsx";
 import App from "./App.tsx";
 import type { Job } from "./api/client.ts";
 import {
@@ -335,26 +336,84 @@ describe("App signed-out screen", () => {
     detail: "Sign in through your proxy to use yt-dlparr.",
   };
   const message = "Sign in through your proxy to use yt-dlparr.";
+  const heading = { level: 1, name: "yt-dlparr" } as const;
 
   beforeEach(() => {
     vi.stubGlobal("EventSource", FakeEventSource);
     FakeEventSource.instances = [];
   });
 
-  it("replaces the app when /api/info answers 403 and closes the stream for good", async () => {
-    server.use(http.get("*/api/info", () => problem(403, refusal)));
-    render(<App />);
-    await tick(0);
+  function expectSignedOut() {
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Video URL")).not.toBeInTheDocument();
-    const opened = FakeEventSource.instances.length;
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  }
+
+  it("replaces the app when /api/info answers 403 and opens no stream", async () => {
+    server.use(http.get("*/api/info", () => problem(403, refusal)));
+    render(<App />);
+    await tick(0);
+    expectSignedOut();
     await tick(10000);
-    expect(FakeEventSource.instances).toHaveLength(opened);
-    expect(FakeEventSource.instances.every((es) => es.closed)).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(0);
   });
 
-  it("closes the stream and shows the screen when a list refetch answers 403", async () => {
+  it("moves focus to the heading and keeps the app's tab title", async () => {
+    document.title = "elsewhere";
+    server.use(http.get("*/api/info", () => problem(403, refusal)));
+    render(<App />);
+    await tick(0);
+    expect(screen.getByRole("heading", heading)).toHaveFocus();
+    expect(document.title).toBe("yt-dlparr");
+  });
+
+  it("opens the stream only once /api/info has answered", async () => {
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get("*/api/info", async () => {
+        await answered;
+        return HttpResponse.json(info);
+      }),
+    );
+    render(<App />);
+    await tick(0);
+    expect(FakeEventSource.instances).toHaveLength(0);
+    answer();
+    await tick(0);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("shows the screen and stops reconnecting when the browser gives up on the stream and /api/info answers 403", async () => {
+    render(<App />);
+    await tick(0);
+    const es = FakeEventSource.instances.at(-1);
+    server.use(http.get("*/api/info", () => problem(403, refusal)));
+    await act(async () => {
+      es?.fail(true);
+    });
+    await tick(0);
+    expectSignedOut();
+    await tick(10000);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(es?.closed).toBe(true);
+  });
+
+  it("reconnects as before when the browser gives up and /api/info still answers", async () => {
+    render(<App />);
+    await tick(0);
+    const requests = trackRequests();
+    FakeEventSource.instances.at(-1)?.fail(true);
+    await tick(3000);
+    expect(requests.to("GET", "/api/info")).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(screen.getByLabelText("Video URL")).toBeInTheDocument();
+  });
+
+  it("closes the stream and shows the screen when a list refetch after an open answers 403", async () => {
     render(<App />);
     await tick(0);
     const es = FakeEventSource.instances.at(-1);
@@ -363,10 +422,96 @@ describe("App signed-out screen", () => {
       es?.open();
     });
     await tick(0);
-    expect(screen.getByText(message)).toBeInTheDocument();
+    expectSignedOut();
     expect(es?.closed).toBe(true);
     await tick(10000);
     expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  describe("when an action is refused", () => {
+    const running = job({
+      id: "run-1",
+      state: "running",
+      phase: "downloading",
+      progress: null,
+      meta: { title: "Running clip" },
+    });
+    const done = job({
+      id: "done-1",
+      state: "completed",
+      meta: { title: "Finished clip" },
+    });
+
+    async function renderWithJobs() {
+      server.use(getListJobsMockHandler([running, done]));
+      render(<App />);
+      await tick(0);
+      const es = FakeEventSource.instances.at(-1);
+      await openStream(es);
+      return es;
+    }
+
+    async function clickIn(card: string, name: string) {
+      const article = screen.getByRole("article", { name: card });
+      await act(async () => {
+        fireEvent.click(within(article).getByRole("button", { name }));
+      });
+    }
+
+    const cases = [
+      {
+        action: "create",
+        handler: http.post("*/api/jobs", () => problem(403, refusal)),
+        act: () => submit("https://example.com/watch?v=1"),
+      },
+      {
+        action: "cancel",
+        handler: http.post("*/api/jobs/:id/cancel", () =>
+          problem(403, refusal),
+        ),
+        act: () => clickIn("Running clip", "Cancel"),
+      },
+      {
+        action: "delete",
+        handler: http.delete("*/api/jobs/:id", () => problem(403, refusal)),
+        act: () => clickIn("Finished clip", "Remove"),
+      },
+    ];
+
+    it.each(cases)(
+      "shows the screen with no error when $action answers 403 sign_in_required",
+      async ({ handler, act: run }) => {
+        const errors = vi.spyOn(toast, "error");
+        const notes = vi.spyOn(toast, "info");
+        const es = await renderWithJobs();
+        server.use(handler);
+        await run();
+        await tick(0);
+        expectSignedOut();
+        expect(es?.closed).toBe(true);
+        expect(errors).not.toHaveBeenCalled();
+        expect(notes).not.toHaveBeenCalled();
+        await tick(10000);
+        expect(FakeEventSource.instances).toHaveLength(1);
+        expect(errors).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps the app and shows the error when an action answers another 403", async () => {
+      const es = await renderWithJobs();
+      server.use(
+        http.post("*/api/jobs/:id/cancel", () =>
+          problem(403, { code: "host_not_allowed", params: {}, detail: "No." }),
+        ),
+      );
+      const errors = vi.spyOn(toast, "error");
+      await clickIn("Running clip", "Cancel");
+      await tick(0);
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Video URL")).toBeInTheDocument();
+      expect(errors).toHaveBeenCalledOnce();
+      expect(es?.closed).toBe(false);
+    });
   });
 
   it("renders as usual when the answers are not refusals", async () => {
@@ -386,6 +531,7 @@ describe("App signed-out screen", () => {
     render(<App />);
     await tick(0);
     expect(screen.getByLabelText("Video URL")).toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(1);
   });
 });
 
@@ -398,6 +544,7 @@ describe("App renders", () => {
     );
     server.use(getListJobsMockHandler(running));
     render(<App />);
+    await tick(0);
     const es = FakeEventSource.instances.at(-1);
     await openStream(es);
     await act(() =>
@@ -439,6 +586,7 @@ describe("App title", () => {
     });
     server.use(getListJobsMockHandler([]), getCreateJobMockHandler(queued));
     const view = render(<App />);
+    await tick(0);
     const es = FakeEventSource.instances.at(-1);
     await openStream(es);
     expect(document.title).toBe("yt-dlparr");

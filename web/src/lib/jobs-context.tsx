@@ -14,6 +14,7 @@ import {
   type CreateJobRequest,
   createJob,
   fileUrl,
+  getInfo,
   isSignInRequired,
   type Job,
   type JobState,
@@ -69,6 +70,7 @@ export type JobsProviderProps = {
   loadCookies?: () => Promise<{ text: string } | undefined>;
   startDownload?: (url: string) => void;
   eventsRetryMs?: number;
+  eventsHeld?: boolean;
   refused?: boolean;
 };
 
@@ -111,6 +113,10 @@ const stateRank: Record<JobState, number> = {
   cancelled: 2,
 };
 
+function never(): Promise<never> {
+  return new Promise<never>(() => {});
+}
+
 function newer(answer: Job, known: Job | undefined): Job {
   return known && stateRank[known.state] >= stateRank[answer.state]
     ? known
@@ -134,6 +140,7 @@ export function JobsProvider({
   loadCookies = loadSavedCookies,
   startDownload = clickDownload,
   eventsRetryMs,
+  eventsHeld = false,
   refused: refusedByInfo = false,
 }: JobsProviderProps) {
   const retryMs = useRef(eventsRetryMs);
@@ -144,9 +151,14 @@ export function JobsProvider({
   const [signInRequest, setSignInRequest] = useState(0);
   const [refusedLater, setRefusedLater] = useState(false);
   const refused = refusedByInfo || refusedLater;
-  const refuse = useEventCallback((error: unknown) => {
-    if (isSignInRequired(error)) setRefusedLater(true);
-    return error;
+  const refuse = useEventCallback((error: unknown): boolean => {
+    if (!isSignInRequired(error)) return false;
+    setRefusedLater(true);
+    return true;
+  });
+  const fail = useEventCallback((error: unknown): Promise<never> => {
+    if (refuse(error)) return never();
+    throw error;
   });
   const createdHere = useRef(new Set<string>());
   const seen = useRef(new Set<string>());
@@ -206,7 +218,7 @@ export function JobsProvider({
   }, []);
 
   useEffect(() => {
-    if (typeof EventSource === "undefined" || refused) return;
+    if (typeof EventSource === "undefined" || refused || eventsHeld) return;
     let stopped = false;
     let lastRefetch = 0;
     const refetch = async () => {
@@ -265,6 +277,11 @@ export function JobsProvider({
           }
           setJobs((js) => applyEvent(js, event));
         },
+        onGiveUp: () =>
+          getInfo().then(
+            () => true,
+            (error: unknown) => !refuse(error),
+          ),
       },
       { retryMs: () => retryMs.current ?? defaultRetryMs },
     );
@@ -272,12 +289,10 @@ export function JobsProvider({
       stopped = true;
       stop();
     };
-  }, [observe, refuse, refused]);
+  }, [observe, refuse, refused, eventsHeld]);
 
   const submit = useEventCallback(async (request: CreateJobRequest) => {
-    const job = await createJob(request).catch((e: unknown) => {
-      throw refuse(e);
-    });
+    const job = await createJob(request).catch(fail);
     const title = jobTitle(job.url, mainFirst(job.files), job.meta);
     toast(i18n._(msg`Queued ${title}.`));
     createdHere.current.add(job.id);
@@ -293,7 +308,7 @@ export function JobsProvider({
   const cancel = useEventCallback(async (id: string) => {
     const res = await gen.cancelJob(encodeURIComponent(id));
     if (res.status !== 200) {
-      throw refuse(new ProblemError(res.status, res.data));
+      return fail(new ProblemError(res.status, res.data));
     }
     const job = newer(res.data, latest.current.get(id));
     inFlight.current?.touched.add(id);
@@ -304,7 +319,7 @@ export function JobsProvider({
   const remove = useEventCallback(async (id: string) => {
     const res = await gen.deleteJob(encodeURIComponent(id));
     if (res.status !== 204) {
-      throw refuse(new ProblemError(res.status, res.data));
+      return fail(new ProblemError(res.status, res.data));
     }
     await removeRecord(id);
     inFlight.current?.removed.add(id);
