@@ -4,6 +4,8 @@ All notable changes to yt-dlparr are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - `YTDLPARR_TRUSTED_PROXIES` names the sign-in proxies (host names or single IP addresses) whose user header yt-dlparr trusts, and `YTDLPARR_USER_HEADER` sets that header (default `Remote-User`). See [Signed-in users](docs/how-to/deploy.md#signed-in-users).
@@ -103,5 +105,6 @@ The first release: a self-hosted web UI and Docker image around yt-dlp that down
 - The page checks job events and the records it reads back from the browser's storage against the API's schemas, and drops any that don't match. A test keeps HTML and code sinks such as `innerHTML` and `eval` out of the web code.
 - The deploy guide shows how to put yt-dlparr behind a reverse proxy, limit what yt-dlp can reach, keep the proxy setting in a private `env_file`, and cap the container's memory, processes and CPU. The README states that jobs have no owner.
 
-[Unreleased]: https://github.com/rtaz03/yt-dlparr/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rtaz03/yt-dlparr/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rtaz03/yt-dlparr/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rtaz03/yt-dlparr/releases/tag/v0.1.0
