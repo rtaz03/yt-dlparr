@@ -8,7 +8,7 @@
 
 ## Goal
 
-Fix what the first outside deployment of v0.1.0 (Unraid, a busy array) ran into, and make the next report easier to diagnose: the container no longer dies on a slow first start or logs three failures for one SIGTERM, saved files can follow a share's group-write convention, a SponsorBlock job's phase never goes backwards, the debug log gives a command a person can paste, and the Unraid notes match what Unraid does. Job owners are [Phase 11](../2026-12-07-phase-11-job-owners.md); blocking private addresses and an Unraid template are not planned (owner, 2026-12-07). Reviewed on 2026-12-07; the findings are applied.
+Fix what the first outside deployment of v0.1.0 (Unraid, a busy array) ran into, and make the next report easier to diagnose: the container no longer dies on a slow first start or logs three failures for one SIGTERM, saved files can follow a share's group-write convention, a SponsorBlock job's phase never goes backwards, the debug log gives a command a person can paste, and the Unraid notes match what Unraid does. Job owners are [Phase 11](2026-12-07-phase-11-job-owners.md); blocking private addresses and an Unraid template are not planned (owner, 2026-12-07). Reviewed on 2026-12-07; the findings are applied.
 
 ## Done when
 
