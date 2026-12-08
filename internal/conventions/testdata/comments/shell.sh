@@ -9,3 +9,9 @@ TEXT
 # shellcheck disable=SC2016 # with a reason
 # shellcheck disable=SC2016
 # renovate: datasource=github-tags depName=x/y
+y="$(grep -c 'a "' f)" # caught after a quote inside a command substitution
+x=$'it\'s' # caught after ANSI-C quoting
+body='
+f x
+# caught inside a quoted script
+'

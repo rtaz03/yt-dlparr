@@ -7,3 +7,8 @@ run: |
   echo hi # a comment inside a block scalar
 value: x # trailing, caught
 uses: owner/repo@0123456789abcdef # v1.2.3
+name: Collect FFmpeg's source # caught after an apostrophe in a plain value
+script: |
+  awk '
+  { print }
+  ' f # caught after a quoted script in a block scalar

@@ -91,9 +91,11 @@ func isDirective(kind commentKind, text string) bool {
 func scanComments(kind commentKind, src string) []foundComment {
 	switch kind {
 	case kindShell, kindJust:
-		return scanHash(src, true)
-	case kindDockerfile, kindHash:
-		return scanHash(src, false)
+		return scanHash(src, hashShell)
+	case kindDockerfile:
+		return scanHash(src, hashDockerfile)
+	case kindHash:
+		return scanHash(src, hashYAML)
 	case kindSlash:
 		return scanSlash(src, false)
 	case kindCSS:
@@ -106,10 +108,18 @@ func scanComments(kind commentKind, src string) []foundComment {
 	return nil
 }
 
-func scanHash(src string, skipHeredocs bool) []foundComment {
+type hashLang int
+
+const (
+	hashShell hashLang = iota
+	hashDockerfile
+	hashYAML
+)
+
+func scanHash(src string, lang hashLang) []foundComment {
 	var out []foundComment
 	var heredocEnd string
-	var quote byte
+	var stack []byte
 	lineStart := 0
 	for i, line := range strings.Split(src, "\n") {
 		offset := lineStart
@@ -120,33 +130,78 @@ func scanHash(src string, skipHeredocs bool) []foundComment {
 			}
 			continue
 		}
-		start := -1
-		for j := 0; j < len(line) && start < 0; j++ {
-			c := line[j]
-			switch {
-			case quote != 0:
-				if c == '\\' && quote != '\'' {
-					j++
-				} else if c == quote {
-					quote = 0
-				}
-			case c == '\\':
-				j++
-			case c == '\'' || c == '"' || c == '`':
-				quote = c
-			case c == '#' && (j == 0 || strings.ContainsRune(" \t;&|(", rune(line[j-1]))):
-				start = j
-			}
+		start := len(line) - len(strings.TrimLeft(line, " \t"))
+		if start == len(line) || line[start] != '#' {
+			start = scanHashLine(line, &stack, lang)
 		}
 		if start >= 0 {
 			out = append(out, foundComment{Line: i + 1, Text: strings.TrimRight(line[start:], " \t\r"), Start: offset + start, End: offset + len(line)})
 			continue
 		}
-		if m := heredocStart.FindStringSubmatch(line); skipHeredocs && m != nil {
+		if m := heredocStart.FindStringSubmatch(line); lang == hashShell && m != nil {
 			heredocEnd = m[1] + m[2] + m[3]
 		}
 	}
 	return out
+}
+
+func scanHashLine(line string, stack *[]byte, lang hashLang) int {
+	push := func(c byte) { *stack = append(*stack, c) }
+	pop := func() { *stack = (*stack)[:len(*stack)-1] }
+	for j := 0; j < len(line); j++ {
+		c, next, top := line[j], byte(0), byte(0)
+		if j+1 < len(line) {
+			next = line[j+1]
+		}
+		if len(*stack) > 0 {
+			top = (*stack)[len(*stack)-1]
+		}
+		switch {
+		case top == '\'':
+			if c == '\'' {
+				pop()
+			}
+		case top == '$', top == '`':
+			if c == '\\' {
+				j++
+			} else if c == '\'' && top == '$' || c == '`' && top == '`' {
+				pop()
+			}
+		case top == '"':
+			switch {
+			case c == '\\':
+				j++
+			case c == '"':
+				pop()
+			case lang != hashYAML && c == '$' && next == '(':
+				push('(')
+				j++
+			case lang != hashYAML && c == '`':
+				push('`')
+			}
+		case c == '\\':
+			j++
+		case c == '#' && (j == 0 || strings.ContainsRune(" \t;&|(", rune(line[j-1]))):
+			return j
+		case lang == hashYAML:
+			if (c == '\'' || c == '"') && (j == 0 || strings.ContainsRune(" \t[{,", rune(line[j-1]))) {
+				push(c)
+			}
+		case c == '$' && next == '\'':
+			push('$')
+			j++
+		case c == '$' && next == '(', c == '(' && top == '(':
+			push('(')
+			if c == '$' {
+				j++
+			}
+		case c == ')' && top == '(':
+			pop()
+		case c == '\'' || c == '"' || c == '`':
+			push(c)
+		}
+	}
+	return -1
 }
 
 func scanHTML(src string) []foundComment {
